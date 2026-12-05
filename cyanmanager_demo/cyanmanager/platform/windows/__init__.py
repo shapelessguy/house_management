@@ -33,6 +33,9 @@ def create() -> Platform:
     from .power import WindowsPower
     from cyanmanager.services.timer import NAME as TIMER
     from .timer import WindowsTimer
+    from cyanmanager.services.hwmonitor import NAME as HWMONITOR
+    from ..common.sensors import Combined, NvmlSensors, PsutilSensors
+    from .sensors import Helper as SensorsHelper
     import os
     import winsound
 
@@ -61,6 +64,7 @@ def create() -> Platform:
         PROGRAMS: Programs(cfg / "tools", known),
         POWER: WindowsPower(old / "tools" / "MultiMonitorTool" / "MultiMonitorTool.exe"),
         AUDIO_STREAM: WindowsCapture(),
+        HWMONITOR: Combined(PsutilSensors(), NvmlSensors(), SensorsHelper(helper)),
         TIMER: WindowsTimer(old / "tools" / "Timer" / "Timer" / "bin" / "Release" / "net10.0-windows" / "Timer.exe"),
     }
     catalog = StartMenuCatalog()

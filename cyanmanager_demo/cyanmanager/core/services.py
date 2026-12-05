@@ -362,6 +362,7 @@ class ServiceManager:
                         "missing": absent,
                         "installable": self.installable(s), "installing": s.name in self._installing,
                         "log": s.name in self._logs,
+                        "page": getattr(s, "page", None),      # a page of its own, while it runs
                         "error": error,
                         "settings": [{**p.to_dict(), "value": v, "options": self._options(s, p.name)}
                                      for p, v in zip(self._params(s), self.settings(s.name).values())]})

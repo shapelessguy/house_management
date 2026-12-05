@@ -21,6 +21,7 @@ dependencies = [
     "openrgb-python>=0.3",
     "keyring>=25",
     "PyAudioWPatch>=0.2.12; sys_platform == 'win32'",
+    "nvidia-ml-py>=12",
 ]
 
 [project.optional-dependencies]
@@ -41,4 +42,4 @@ filterwarnings = ["ignore::DeprecationWarning"]
 "cyanmanager.platform.windows" = ["pnp.ids", "3rvx/*", "3rvx/*/*", "3rvx/*/*/*", "3rvx/*/*/*/*"]
 "cyanmanager.platform.common.osd" = ["*.png"]
 "cyanmanager.services.desk" = ["sounds/*"]
-"cyanmanager.services" = ["*/requirements.txt", "*/install.sh", "*/install.ps1"]
+"cyanmanager.services" = ["*/requirements.txt", "*/install.sh", "*/install.ps1", "*/static/*"]

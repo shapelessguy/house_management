@@ -1,0 +1,171 @@
+"""Hardware Monitor: the PC's sensors (CPU, GPU, memory, network, disks, temperatures, fans,
+a game's FPS where the OS has them) read every few seconds and kept for a while, shown in
+graphs on a page of its own, on its own port (app.py), as MSI Afterburner shows them.
+
+What there is to read, and how, is the platform's (port.py); other machines' sensors may come
+from a plugin (plugin.py), a script set as "Plugin". The graphs,
+as set on the page, are kept in the profile ("hwmonitor").
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections import deque
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from cyanmanager.core.actions import Param
+from ..base import BaseService
+from .plugin import Plugin
+from .port import NAME
+
+if TYPE_CHECKING:
+    from .port import SensorsBackend
+
+log = logging.getLogger(__name__)
+PORT = 8766
+SECTION = "hwmonitor"
+
+
+class HardwareMonitorService(BaseService):
+    name = NAME
+    description = "The PC's sensors (CPU, GPU, memory, network, temperatures, fans) in graphs, on a page of its own."
+    default_enabled = False
+    settings = (
+        Param("Port", "integer", "where its page is, on this PC", default=PORT),
+        Param("Interval", "number", "seconds between readings", default=1.0),
+        Param("History", "integer", "minutes of readings kept", default=60),
+        Param("Plugin", "string", "a Python script with fetch(), for other machines' sensors (empty: none)",
+              required=False, default=""),
+    )
+
+    def __init__(self, cm, sensors: "SensorsBackend | None"):
+        super().__init__(cm)
+        self.sensors = sensors
+        self._lock = threading.Lock()
+        self.meta: dict[str, dict] = {}         # id -> {"group", "name", "unit"}
+        self.samples: deque = deque()           # (time, {id: value})
+        self.notes: list[str] = []
+        self.read_ms = 0.0                      # the CPU time one reading takes, averaged
+        self._server = None
+        self._server_thread: threading.Thread | None = None
+        self.plugin: Plugin | None = None
+        self.plugin_error = ""          # why the plugin set did not load
+
+    @property
+    def available(self) -> str | None:
+        return None if self.sensors is not None else "no sensors on this platform yet"
+
+    @property
+    def page(self) -> str | None:
+        """Its page, while it runs."""
+        return f"http://127.0.0.1:{self.setting('Port')}/" if self.running else None
+
+    # ------------------------------------------------------------ lifecycle
+
+    def on_start(self) -> None:
+        import uvicorn
+        from .app import create_app
+        interval = max(0.2, float(self.setting("Interval")))
+        self.loop_every = interval
+        with self._lock:
+            self.samples = deque(maxlen=max(1, int(float(self.setting("History")) * 60 / interval)))
+            self.meta, self.notes, self.read_ms = {}, [], 0.0
+        self._load_plugin()
+        port = int(self.setting("Port"))
+        self._server = uvicorn.Server(uvicorn.Config(create_app(self), host="127.0.0.1", port=port,
+                                                     log_level="warning", timeout_graceful_shutdown=2))
+        self._server_thread = threading.Thread(target=self._serve, name="hardware monitor page", daemon=True)
+        self._server_thread.start()
+        for _ in range(100):                  # up, or failed (the port taken)
+            if self._server.started or not self._server_thread.is_alive():
+                break
+            self._server_thread.join(0.05)
+        if not self._server.started:
+            self.on_stop()
+            raise RuntimeError(f"cannot listen on port {port} (taken?)")
+
+    def _load_plugin(self) -> None:
+        """The script set as "Plugin", if one is: one that does not load is said in the log."""
+        self.plugin, self.plugin_error = None, ""
+        path = str(self.setting("Plugin") or "").strip()
+        if not path:
+            return
+        full = Path(path).expanduser()
+        if not full.is_absolute():
+            full = Path(self.cm.platform.config_dir) / full
+        plugin = Plugin(full)
+        try:
+            if not full.is_file():
+                raise ValueError(f"there is no {full}")
+            plugin.load()
+        except Exception as e:
+            log.warning("hardware monitor plugin %s did not load: %s", full, e)
+            self.plugin_error = f"Plugin {full.name}: did not load: " + (str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}")
+            return
+        self.plugin = plugin
+        log.info("hardware monitor plugin %s loaded", full)
+
+    def _serve(self) -> None:
+        try:
+            self._server.run()
+        except SystemExit:          # uvicorn's way to say it did not start
+            pass
+
+    def on_stop(self) -> None:
+        if self.plugin is not None:
+            self.plugin.stop()
+            self.plugin = None
+        if self._server is not None:
+            self._server.should_exit = True
+            self._server_thread.join(10)
+            self._server = None
+
+    def tick(self) -> None:
+        start = time.thread_time()
+        readings, notes = self.sensors.read()
+        cost = (time.thread_time() - start) * 1000
+        # the plugin's last answer (its fetch() runs in its own thread: not this one's cost)
+        if self.plugin is not None:          # what goes wrong with it: in the log (plugin.py)
+            readings = readings + self.plugin.read(stale=max(10.0, 3 * self.loop_every))
+        now = time.time()
+        with self._lock:
+            for r in readings:
+                self.meta[r["id"]] = {"group": r["group"], "name": r["name"], "unit": r["unit"],
+                                      "machine": r.get("machine")}    # None: this PC
+            self.samples.append((round(now, 3), {r["id"]: round(float(r["value"]), 3) for r in readings}))
+            self.notes = list(notes)
+            self.read_ms = cost if not self.read_ms else self.read_ms * 0.9 + cost * 0.1
+
+    # ------------------------------------------------------------ what the page asks
+
+    def current(self) -> dict:
+        """The sensors there are now (those the last reading had: hardware plugged in or out
+        comes and goes), with their value; what cannot be read; the reading's cost."""
+        with self._lock:
+            last = self.samples[-1][1] if self.samples else {}
+            return {"sensors": [{"id": i, **self.meta[i], "value": v} for i, v in last.items()],
+                    "notes": list(self.notes), "interval": self.loop_every,
+                    "read_ms": round(self.read_ms, 3)}
+
+    def history(self, since: float = 0.0, seconds: float | None = None) -> dict:
+        """The readings after `since` (and in the last `seconds`): {"t": [...], "values": {id: [...]}},
+        a value None where that sensor was not read."""
+        with self._lock:
+            rows = list(self.samples)
+        if seconds is not None and rows:
+            since = max(since, rows[-1][0] - seconds)
+        rows = [r for r in rows if r[0] > since]
+        ids = {i for _, values in rows for i in values}
+        return {"t": [t for t, _ in rows],
+                "values": {i: [values.get(i) for _, values in rows] for i in ids}}
+
+    def graphs(self) -> dict:
+        return self.cm.store.section(SECTION, {}) or {}
+
+    def set_graphs(self, config: dict) -> dict:
+        if not isinstance(config, dict) or not isinstance(config.get("graphs", []), list):
+            raise ValueError("the graphs are {\"graphs\": [...], ...}")
+        self.cm.store.put_section(SECTION, config)
+        return config

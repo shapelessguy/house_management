@@ -36,6 +36,9 @@
 
   button { font: inherit; font-size: 12px; color: var(--text); background: #1d2530; border: 1px solid var(--line);
            border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+  a.btn { font-size: 12px; color: var(--text); background: #1d2530; border: 1px solid var(--line); border-radius: 6px;
+    padding: 4px 9px; text-decoration: none; }
+  a.btn:hover { border-color: var(--cyan); color: #fff; }
   button:hover:not(:disabled) { border-color: var(--cyan); color: #fff; }
   button:disabled { opacity: .45; cursor: default; }
   button.on { background: var(--cyan-dim); border-color: var(--cyan); }
@@ -1415,6 +1418,7 @@ function renderServices() {
     row.innerHTML = `
       <div class="name"><div class="title"><span class="pill ${status}"><i></i>${SV_TEXT[status] || status}</span>${esc(s.name)}</div>
         <div class="meta">${esc(s.error || s.why || s.description)}</div></div>
+      ${s.page ? `<a class="btn" href="${esc(s.page)}" target="_blank" rel="noopener" title="Its page, in a new tab">Open</a>` : ""}
       ${s.log ? `<button data-log>${openLogs.has(s.name) ? "Hide log" : "Log"}</button>` : ""}
       ${canInstall ? `<button data-install ${s.installing ? "disabled" : ""}>Install</button>`
         : `<button data-restart ${s.running || s.error ? "" : "disabled"}>Restart</button>`}

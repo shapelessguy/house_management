@@ -19,6 +19,7 @@ from cyanmanager.services.audio_stream import NAME as AUDIO_STREAM
 from cyanmanager.services.ports import INPUT, PROGRAMS, SOUND
 from cyanmanager.services.power import NAME as POWER
 from cyanmanager.services.timer import NAME as TIMER
+from cyanmanager.services.hwmonitor import NAME as HWMONITOR
 from .common.rules import PosixRules
 from .windows.legacy import upgrade_profile
 
@@ -340,6 +341,22 @@ class FakePrograms:
         pass
 
 
+class FakeSensors:
+    """Two sensors, a third that comes and goes with `plugged`."""
+
+    def __init__(self):
+        self.n = 0
+        self.plugged = False
+
+    def read(self):
+        self.n += 1
+        out = [{"id": "cpu:load", "group": "CPU", "name": "CPU usage", "unit": "%", "value": self.n % 100},
+               {"id": "cpu:temp", "group": "CPU", "name": "CPU package", "unit": "\u00b0C", "value": 40}]
+        if self.plugged:
+            out.append({"id": "gpu:load", "group": "GPU", "name": "GPU usage", "unit": "%", "value": 5})
+        return out, ([] if self.plugged else ["GPU: not plugged in"])
+
+
 def create(config_dir: Path | None = None) -> Platform:
     if config_dir is None:
         env = os.environ.get("CYANMANAGER_CONFIG")
@@ -350,6 +367,6 @@ def create(config_dir: Path | None = None) -> Platform:
                     rules=PosixRules(), upgrade_profile=upgrade_profile,
                     audio=volume, backends={HOTKEYS: FakeHotkeys(), VOLUME: volume, INPUT: FakeInput(), SOUND: FakeSound(),
                               POWER: FakePower(), AUDIO_STREAM: FakeCapture(), PROGRAMS: FakePrograms(),
-                              TIMER: FakeTimer()},
+                              TIMER: FakeTimer(), HWMONITOR: FakeSensors()},
                     icons=FakeIcons(),
                     launcher=FakeLauncher())

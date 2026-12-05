@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hardware Monitor · CyanManager</title>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#0d1117">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --panel2: #1b2330; --line: #263040; --grid: #1c2533;
+    --text: #dbe4ee; --muted: #8b98a8; --cyan: #22d3ee; --err: #f2777a; --amber: #f0b45e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { overflow-y: auto; }
+  header, #graphs, .menu, #panel h2, #panel h3, summary, .slist { user-select: none; -webkit-user-select: none; }
+  header { padding: 10px 16px 0; color: var(--amber); font-size: 12px; }
+  header:empty { display: none; }
+  body.with-panel header { margin-right: 380px; }
+  #graphs { display: grid; gap: 10px; padding: 14px 16px 40px; transition: margin-right .15s; min-height: 100%; align-content: start; }
+  body.with-panel #graphs { margin-right: 380px; }
+  .graph { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px 6px; min-width: 0; }
+  .graph.warn { border-color: var(--err); box-shadow: 0 0 0 1px var(--err) inset; }
+  .graph.editing { border-color: var(--cyan); }
+  .ghead { display: flex; align-items: baseline; column-gap: 14px; row-gap: 2px; flex-wrap: wrap; margin-bottom: 4px; min-width: 0; }
+  .ghead .title { font-weight: 600; letter-spacing: .02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* a chip fits its box: its name gives way, with an ellipsis */
+  .chip { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap;
+    min-width: 0; max-width: 100%; overflow: hidden; }
+  .chip i { width: 8px; height: 8px; border-radius: 2px; flex: none; align-self: center; }
+  .chip .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .chip .nm:empty { display: none; }
+  .chip .v { flex: none; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font: 600 15px/1 ui-monospace, "Cascadia Mono", monospace; }
+  .chip.gone .v { color: var(--muted); font-weight: 400; font-size: 12px; }
+  canvas { display: block; width: 100%; cursor: crosshair; }
+  /* Auto height: the graphs share the window's height, each row as tall as the others */
+  body.auto-h { display: flex; flex-direction: column; overflow: hidden; }
+  body.auto-h #graphs { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); align-content: stretch; padding-bottom: 16px; }
+  body.auto-h .graph { display: flex; flex-direction: column; min-height: 0; }
+  body.auto-h canvas { flex: 1; min-height: 30px; }
+  .hrow { display: flex; align-items: center; gap: 10px; }
+  .hrow input[type=range]:disabled { opacity: .35; }
+  .hrow label { display: flex; align-items: center; gap: 5px; color: var(--text); white-space: nowrap; cursor: pointer; }
+  .empty { color: var(--muted); text-align: center; padding: 60px 20px; }
+
+  .menu { position: fixed; z-index: 20; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 4px; min-width: 170px; box-shadow: 0 8px 24px #0008; }
+  .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text);
+    padding: 7px 10px; border-radius: 5px; font: inherit; cursor: pointer; }
+  .menu button:hover { background: var(--line); }
+
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 370px; background: var(--panel); border-left: 1px solid var(--line);
+    z-index: 10; transform: translateX(100%); transition: transform .15s;
+    display: flex; flex-direction: column; overflow: hidden; }
+  .gscroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; border-top: 1px solid var(--line); }
+  body.with-panel #panel { transform: none; }
+  #panel h2 { display: flex; align-items: center; margin: 0; padding: 14px 16px 6px; font-size: 15px; }
+  #panel h2 button { margin-left: auto; }
+  #panel h3 { margin: 14px 16px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .field { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; padding: 3px 16px; }
+  .field label { color: var(--muted); }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 3px 0; }
+  .three label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: 11px; }
+  input, select, button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+  input[type=text], input[type=number], select { height: 28px; padding: 0 8px; width: 100%; min-width: 0; }
+  input[type=range] { width: 100%; }
+  input[type=color] { width: 22px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; }
+  button { padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--cyan); }
+  button.icon { padding: 2px 7px; background: none; }
+  button.add { margin: 8px 16px; width: calc(100% - 32px); padding: 7px; border-style: dashed; background: none; }
+  details { margin: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+  details[open] { border-color: var(--cyan); }
+  summary { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary .n { color: var(--muted); font-size: 11px; }
+  summary .sp { flex: 1; }
+  .gbody { padding: 4px 10px 10px; display: grid; gap: 6px; }
+  .gbody > label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: 11px; }
+  .slist { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; }
+  .slist .grp { position: sticky; top: 0; background: var(--panel2); color: var(--muted); font-size: 11px;
+    text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; }
+  .srow { display: flex; align-items: center; gap: 6px; padding: 2px 8px; }
+  .srow:hover { background: var(--panel2); }
+  .srow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .val { color: var(--muted); font: 11px ui-monospace, monospace; }
+  .srow.other { opacity: .35; cursor: not-allowed; }
+  .srow.gone .nm { color: var(--muted); text-decoration: line-through; }
+  .srow input[type=checkbox] { margin: 0; }
+  .srow .ren { visibility: hidden; padding: 0 5px; border: 0; color: var(--muted); }
+  .srow:hover .ren { visibility: visible; }
+  .srow .ren:hover { color: var(--cyan); }
+  .srow input.rename { height: 22px; flex: 1; }
+</style>
+</head>
+<body>
+<header id="notes"></header>
+<main id="graphs"></main>
+<aside id="panel"></aside>
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const COLORS = ["#22d3ee", "#a78bfa", "#f0b45e", "#7ee08f", "#f2777a", "#60a5fa", "#f472b6", "#facc15", "#2dd4bf", "#fb923c"];
+const WINDOWS = [[60, "1 min"], [300, "5 min"], [900, "15 min"], [1800, "30 min"], [3600, "1 hour"]];
+const UNIT_WORDS = { "°C": "temperature", "%": "usage load", "MHz": "clock frequency", "W": "power", "RPM": "fan",
+  "B": "memory", "B/s": "speed rate", "fps": "framerate", "ms": "frametime" };
+// the widest a value in each unit gets ("1023 KB/s"), in characters
+const WIDTH = { "B": 7, "B/s": 9, "%": 5, "°C": 6, "W": 6, "ms": 7, "MHz": 8, "RPM": 8, "fps": 8 };
+const KEEP = 3600;            // seconds of readings kept here, for the longest window
+
+let sensors = new Map();      // id -> {id, group, name, unit, value}: those there are now
+let names = new Map();        // id -> sensor, every one seen (a graph keeps showing one that went)
+let notes = [], readMs = 0, interval = 1;
+let T = [], V = {};           // the readings: times, and per sensor its values (null: not read)
+let cfg = null;               // the graphs, as saved
+let hoverT = null, editing = null;
+
+const api = async (method, path, body) => {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.json();
+};
+
+// ------------------------------------------------------------------ values
+
+function fmt(v, unit) {
+  if (v == null || Number.isNaN(v)) return "–";
+  const big = (x, units, k) => { let i = 0; while (Math.abs(x) >= k && i < units.length - 1) { x /= k; i++; }
+    return `${x >= 100 || i === 0 ? x.toFixed(0) : x.toFixed(1)} ${units[i]}`; };
+  switch (unit) {
+    case "B": return big(v, ["B", "KB", "MB", "GB", "TB"], 1024);
+    case "B/s": return big(v, ["B/s", "KB/s", "MB/s", "GB/s"], 1024);
+    case "%": return `${v.toFixed(0)} %`;
+    case "°C": return `${v.toFixed(0)} °C`;
+    case "W": return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} W`;
+    case "ms": return `${v.toFixed(1)} ms`;
+    case "MHz": case "RPM": case "fps": return `${v.toFixed(0)} ${unit}`;
+    default: return `${Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)}${unit ? " " + unit : ""}`;
+  }
+}
+
+function firstIndex(t0) {          // the first reading at or after t0
+  let lo = 0, hi = T.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] < t0) lo = m + 1; else hi = m; }
+  return lo;
+}
+
+function nearest(t) {
+  const i = firstIndex(t);
+  if (i >= T.length) return T.length - 1;
+  return i > 0 && t - T[i - 1] < T[i] - t ? i - 1 : i;
+}
+
+function addReadings(h) {
+  const n = T.length, m = h.t.length;
+  if (!m) return;
+  T.push(...h.t);
+  for (const id of Object.keys(V)) if (!(id in h.values)) V[id].push(...new Array(m).fill(null));
+  for (const [id, vals] of Object.entries(h.values)) {
+    if (!(id in V)) V[id] = new Array(n).fill(null);
+    V[id].push(...vals);
+  }
+  const cut = firstIndex(T[T.length - 1] - KEEP);
+  if (cut > 0) { T.splice(0, cut); for (const id in V) V[id].splice(0, cut); }
+}
+
+// ------------------------------------------------------------------ the graphs' setup
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+// a sensor's name: as renamed on this page, or as read
+// (another machine's, from the plugin, with its machine's name: "NAS CPU usage")
+const ownName = (id) => { const s = names.get(id); return s ? (s.machine ? `${s.machine} ${s.name}` : s.name) : id; };
+const label = (id) => cfg?.names?.[id] || ownName(id);
+
+function defaults() {
+  const all = [...sensors.values()].filter((s) => !s.machine);      // this PC's
+  const find = (f) => all.find(f);
+  const one = (title, s, extra = {}) => s ? { uid: uid(), title, sensors: [{ id: s.id, color: extra.color || COLORS[0] }], style: "area", min: null, max: null, warn: extra.warn ?? null } : null;
+  const graphs = [
+    one("CPU usage", find((s) => s.id === "cpu:load") || find((s) => s.group === "CPU" && s.unit === "%")),
+    one("CPU temperature", find((s) => s.group === "CPU" && s.unit === "°C" && /package/i.test(s.name)) || find((s) => s.group === "CPU" && s.unit === "°C"), { color: COLORS[4], warn: 90 }),
+    one("GPU usage", find((s) => s.group === "GPU" && s.unit === "%" && /usage|load/i.test(s.name)), { color: COLORS[3] }),
+    one("GPU temperature", find((s) => s.group === "GPU" && s.unit === "°C"), { color: COLORS[2], warn: 85 }),
+    one("Memory usage", find((s) => s.id === "mem:load") || find((s) => s.group === "Memory" && s.unit === "%"), { color: COLORS[1] }),
+  ].filter(Boolean);
+  const down = find((s) => s.id === "net:down"), up = find((s) => s.id === "net:up");
+  if (down && up) graphs.push({ uid: uid(), title: "Network", sensors: [{ id: down.id, color: COLORS[5] }, { id: up.id, color: COLORS[6] }], style: "line", min: null, max: null, warn: null });
+  const fps = find((s) => s.group === "FPS" && s.unit === "fps");
+  if (fps) graphs.push(one("Framerate", fps, { color: COLORS[7] }));
+  return { window: 300, columns: 1, height: 110, graphs };
+}
+
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => api("PUT", "/api/graphs", cfg).catch((e) => console.error(e)), 400);
+}
+
+// ------------------------------------------------------------------ drawing
+
+function layout() {
+  document.body.classList.toggle("auto-h", !!cfg.autoHeight);
+  const box = $("#graphs");
+  box.style.gridTemplateColumns = `repeat(${cfg.columns || 1}, minmax(0, 1fr))`;
+  box.innerHTML = "";
+  if (!cfg.graphs.length) {
+    box.innerHTML = `<div class="empty">No graphs. Right-click anywhere, then <b>Settings</b>, to add some.</div>`;
+    return;
+  }
+  for (const g of cfg.graphs) {
+    const el = document.createElement("section");
+    el.className = "graph" + (editing === g.uid ? " editing" : "");
+    el.dataset.uid = g.uid;
+    el.innerHTML = `<div class="ghead"><span class="title" title="${esc(g.title)}">${esc(g.title)}</span>${g.sensors.map((s) => `
+      <span class="chip" data-id="${esc(s.id)}"><i style="background:${esc(s.color)}"></i><span class="nm">${esc(chipName(g, s.id))}</span>
+      <span class="v" style="min-width:${WIDTH[names.get(s.id)?.unit] ?? 8}ch"></span></span>`).join("")}</div><canvas></canvas>`;
+    box.appendChild(el);
+    const cv = $("canvas", el);
+    cv.style.height = cfg.autoHeight ? "" : `${cfg.height || 110}px`;
+    cv.addEventListener("mousemove", (e) => {
+      const r = cv.getBoundingClientRect(), t1 = T[T.length - 1] || 0;
+      hoverT = t1 - cfg.window + (e.clientX - r.left) / r.width * cfg.window;
+      draw();
+    });
+    cv.addEventListener("mouseleave", () => { hoverT = null; draw(); });
+  }
+  draw();
+}
+
+function chipName(g, id) {
+  // the words the title already says are left out: "NVIDIA RTX 4070 SUPER usage" under
+  // "GPU usage" is "NVIDIA RTX 4070 SUPER", "CPU Core 8" under "CPU temperature" is "Core 8"
+  if (cfg.names?.[id]) return cfg.names[id];          // renamed: as written
+  const said = new Set(g.title.toLowerCase().split(/\s+/));
+  return label(id).split(/\s+/).filter((w) => !said.has(w.toLowerCase())).join(" ");
+}
+
+function range(g, i0) {
+  let lo = Infinity, hi = -Infinity;
+  for (const s of g.sensors) for (let i = i0; i < T.length; i++) {
+    const v = V[s.id]?.[i];
+    if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  }
+  const unit = names.get(g.sensors[0]?.id)?.unit;
+  if (lo === Infinity) { lo = 0; hi = 1; }
+  if (unit === "%") { lo = Math.min(lo, 0); hi = Math.max(hi, 100); }
+  else if (["B/s", "B", "W", "RPM", "fps", "MHz", "ms"].includes(unit)) { lo = Math.min(lo, 0); hi = hi <= 0 ? 1 : hi * 1.1; }
+  else { const pad = Math.max((hi - lo) * 0.15, 2); lo = Math.floor(lo - pad); hi = Math.ceil(hi + pad); }
+  if (g.min != null && g.min !== "") lo = +g.min;
+  if (g.max != null && g.max !== "") hi = +g.max;
+  if (hi <= lo) hi = lo + 1;
+  return [lo, hi, unit];
+}
+
+function draw() {
+  if (!cfg) return;
+  const t1 = T.length ? T[T.length - 1] : Date.now() / 1000, t0 = t1 - cfg.window;
+  const i0 = Math.max(0, firstIndex(t0) - 1);
+  const hi_ = hoverT != null && T.length ? nearest(hoverT) : null;
+  const dpr = window.devicePixelRatio || 1;
+  for (const el of document.querySelectorAll(".graph")) {
+    const g = cfg.graphs.find((x) => x.uid === el.dataset.uid);
+    if (!g) continue;
+    const cv = $("canvas", el), w = cv.clientWidth, h = cfg.autoHeight ? cv.clientHeight : cfg.height || 110;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const c = cv.getContext("2d");
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const [lo, hi, unit] = range(g, i0);
+    const X = (t) => (t - t0) / cfg.window * w, Y = (v) => h - 2 - (v - lo) / (hi - lo) * (h - 4);
+    // the grid, its values on the right
+    c.font = "10px ui-monospace, monospace"; c.textAlign = "right"; c.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) {
+      const v = lo + (hi - lo) * k / 4, y = Math.round(Y(v)) + .5;
+      c.strokeStyle = "#1c2533"; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke();
+      if (k > 0 && k < 4) { c.fillStyle = "#5b6878"; c.fillText(fmt(v, unit), w - 4, y - 3); }
+    }
+    // the warning line
+    const warn = g.warn != null && g.warn !== "" ? +g.warn : null;
+    if (warn != null && warn > lo && warn < hi) {
+      c.strokeStyle = "#f2777a"; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(0, Y(warn) + .5); c.lineTo(w, Y(warn) + .5); c.stroke(); c.setLineDash([]);
+    }
+    let over = false;
+    for (const s of g.sensors) {
+      const vals = V[s.id];
+      if (!vals) continue;
+      c.strokeStyle = s.color; c.lineWidth = 1.6; c.lineJoin = "round";
+      const segs = [];            // runs of readings with a value
+      let seg = null;
+      for (let i = i0; i < T.length; i++) {
+        const v = vals[i];
+        if (v == null) { seg = null; continue; }
+        if (!seg) segs.push(seg = []);
+        seg.push([X(T[i]), Y(Math.min(Math.max(v, lo), hi))]);
+      }
+      for (const pts of segs) {
+        c.beginPath(); pts.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+        if (g.style === "area" && pts.length > 1) {
+          c.lineTo(pts[pts.length - 1][0], h); c.lineTo(pts[0][0], h); c.closePath();
+          c.fillStyle = s.color + "2a"; c.fill();
+        }
+      }
+      // its value now (or where the pointer is), and its least and most over the window
+      const at = hi_ != null ? hi_ : T.length - 1;
+      const v = vals[at];
+      let mn = Infinity, mx = -Infinity;
+      for (let i = i0; i < T.length; i++) { const x = vals[i]; if (x != null) { if (x < mn) mn = x; if (x > mx) mx = x; } }
+      const chip = el.querySelector(`.chip[data-id="${CSS.escape(s.id)}"]`);
+      if (chip) {
+        const gone = !sensors.has(s.id);
+        chip.classList.toggle("gone", gone);
+        $(".v", chip).textContent = gone && hi_ == null ? "not here now" : fmt(v, names.get(s.id)?.unit);
+        const u = names.get(s.id)?.unit;
+        chip.title = `${label(s.id)}: ${fmt(v, u)}` + (mn === Infinity ? "" : `, min ${fmt(mn, u)}, max ${fmt(mx, u)} in the time shown`);
+      }
+      if (warn != null && vals[T.length - 1] != null && vals[T.length - 1] >= warn) over = true;
+      if (hi_ != null && v != null) {
+        c.fillStyle = s.color; c.beginPath(); c.arc(X(T[hi_]), Y(Math.min(Math.max(v, lo), hi)), 3, 0, 7); c.fill();
+      }
+    }
+    el.classList.toggle("warn", over);
+    if (hi_ != null) {
+      const x = Math.round(X(T[hi_])) + .5;
+      c.strokeStyle = "#8b98a8aa"; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke();
+      const ago = Math.round(t1 - T[hi_]);
+      c.fillStyle = "#8b98a8"; c.textAlign = x > w - 60 ? "right" : "left";
+      c.fillText(ago ? `${ago} s ago` : "now", x + (x > w - 60 ? -5 : 5), 11);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ menu and settings
+
+function closeMenu() { document.querySelector(".menu")?.remove(); }
+
+function openMenu(x, y, graph) {
+  closeMenu();
+  const m = document.createElement("div");
+  m.className = "menu";
+  m.innerHTML = (graph ? `<button data-a="edit">Edit “${esc(graph.title)}”</button>` : "")
+    + `<button data-a="settings">Settings</button><button data-a="add">Add a graph</button>`;
+  document.body.appendChild(m);
+  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + "px";
+  m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + "px";
+  m.onclick = (e) => {
+    const a = e.target.dataset.a;
+    closeMenu();
+    if (a === "edit") openPanel(graph.uid);
+    else if (a === "settings") openPanel(editing);
+    else if (a === "add") addGraph();
+  };
+}
+
+const IGNORE = "#panel, .menu, button, input, select, label, a, summary";
+function onClick(e) {
+  if (e.target.closest(IGNORE)) return;
+  e.preventDefault();
+  const el = e.target.closest(".graph");
+  openMenu(e.clientX, e.clientY, el && cfg.graphs.find((g) => g.uid === el.dataset.uid));
+}
+// the menu opens on the right button; a left click elsewhere closes it
+document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) closeMenu(); });
+document.addEventListener("contextmenu", (e) => { if (!e.target.closest(IGNORE)) onClick(e); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (document.querySelector(".menu")) closeMenu(); else closePanel(); } });
+
+function openPanel(uid) {
+  editing = uid || null;
+  document.body.classList.add("with-panel");
+  renderPanel();
+  layout();
+  if (uid) setTimeout(() => $(`#panel details[data-uid="${uid}"]`)?.scrollIntoView({ block: "nearest" }), 0);
+}
+
+function closePanel() {
+  document.body.classList.remove("with-panel");
+  editing = null;
+  layout();
+}
+
+function addGraph() {
+  const g = { uid: uid(), title: "New graph", sensors: [], style: "line", min: null, max: null, warn: null };
+  cfg.graphs.push(g);
+  save();
+  openPanel(g.uid);
+}
+
+const filters = {};           // a graph's sensor filter, as typed
+
+function renderPanel() {
+  const p = $("#panel");
+  if (!document.body.classList.contains("with-panel")) return;
+  const scroll = $(".gscroll", p)?.scrollTop || 0;
+  const open = new Set([...p.querySelectorAll("details[open]")].map((d) => d.dataset.uid));
+  const lists = [...p.querySelectorAll("details")].map((d) => [d.dataset.uid, d.querySelector(".slist")?.scrollTop || 0]);
+  if (editing) open.add(editing);
+  p.innerHTML = `
+    <h2>Settings <button class="icon" data-a="close" title="Close (Esc)">✕</button></h2>
+    <h3>Display</h3>
+    <div class="field"><label>Time shown</label><select data-k="window">${WINDOWS.map(([s, n]) => `<option value="${s}" ${+cfg.window === s ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+    <div class="field"><label>Columns</label><select data-k="columns">${[1, 2, 3, 4].map((n) => `<option ${+cfg.columns === n ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+    <div class="field"><label>Graph height</label><div class="hrow">
+      <input type="range" min="50" max="320" step="10" data-k="height" value="${cfg.height || 110}" ${cfg.autoHeight ? "disabled" : ""}>
+      <label title="The graphs fill the window's height"><input type="checkbox" data-k="autoHeight" ${cfg.autoHeight ? "checked" : ""}>Auto</label></div></div>
+    <h3>Graphs</h3>
+    <div class="gscroll">${cfg.graphs.map((g, i) => graphEditor(g, i, open.has(g.uid))).join("")}
+    <button class="add" data-a="add">+ Add a graph</button></div>`;
+  $(".gscroll", p).scrollTop = scroll;
+  for (const [uid, top] of lists) { const l = p.querySelector(`details[data-uid="${uid}"] .slist`); if (l) l.scrollTop = top; }
+}
+
+function rename(button) {
+  const id = button.dataset.rename, nm = button.parentElement.querySelector(".nm");
+  const input = document.createElement("input");
+  input.type = "text"; input.className = "rename"; input.value = label(id);
+  input.placeholder = ownName(id);
+  nm.replaceWith(input); button.hidden = true;
+  input.focus(); input.select();
+  let done = false;
+  const finish = (keep) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim();
+    if (keep) {
+      cfg.names ||= {};
+      if (!v || v === ownName(id)) delete cfg.names[id]; else cfg.names[id] = v;    // empty: its own name again
+      save();
+    }
+    renderPanel(); layout();
+  };
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();                       // Esc cancels the name, not the panel
+    if (e.key === "Enter") finish(true);
+    else if (e.key === "Escape") finish(false);
+  });
+  input.addEventListener("click", (e) => e.preventDefault());     // in a label: not the checkbox
+  input.addEventListener("blur", () => finish(true));
+}
+
+function panelValues() {
+  for (const row of document.querySelectorAll("#panel .srow:not(.gone)")) {
+    const s = sensors.get(row.querySelector("input[data-sensor]")?.dataset.sensor);
+    if (s) row.querySelector(".val").textContent = fmt(s.value, s.unit);
+  }
+}
+
+function graphEditor(g, i, open) {
+  const chosen = new Map(g.sensors.map((s) => [s.id, s.color]));
+  const q = (filters[g.uid] || "").toLowerCase();
+  const groups = new Map();
+  for (const s of sensors.values()) {
+    if (q && !q.split(/\s+/).every((w) => `${s.group} ${s.name} ${label(s.id)} ${s.unit} ${UNIT_WORDS[s.unit] || ""}`.toLowerCase().includes(w)) && !chosen.has(s.id)) continue;
+    const key = s.machine ? `${s.machine} · ${s.group}` : s.group;     // this PC's first, then each machine's
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  const gone = g.sensors.filter((s) => !sensors.has(s.id));
+  // one scale per graph: once it has a sensor, only sensors in the same unit
+  const unit = g.sensors.map((s) => names.get(s.id)?.unit).find((u) => u !== undefined);
+  const other = (s) => unit !== undefined && !chosen.has(s.id) && s.unit !== unit;
+  const row = (s, isGone) => `<label class="srow${isGone ? " gone" : ""}${other(s) ? " other" : ""}"
+      title="${other(s) ? esc(`In ${s.unit || "no unit"}: this graph shows ${unit || "no unit"}`) : esc(s.id)}">
+      <input type="checkbox" data-sensor="${esc(s.id)}" ${chosen.has(s.id) ? "checked" : ""} ${other(s) ? "disabled" : ""}>
+      ${chosen.has(s.id) ? `<input type="color" data-color="${esc(s.id)}" value="${esc(chosen.get(s.id))}">` : ""}
+      <span class="nm"${cfg.names?.[s.id] ? ` title="${esc(`Renamed: it is ${ownName(s.id)}`)}"` : ""}>${esc(label(s.id))}</span>
+      <button class="icon ren" data-rename="${esc(s.id)}" title="Rename">✎</button><span class="val">${isGone ? "not here now" : fmt(s.value, s.unit)}</span></label>`;
+  return `<details data-uid="${g.uid}" ${open ? "open" : ""}>
+    <summary><span>${esc(g.title)}</span><span class="n">${g.sensors.length} sensor${g.sensors.length === 1 ? "" : "s"}</span><span class="sp"></span>
+      <button class="icon" data-a="up" data-i="${i}" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
+      <button class="icon" data-a="down" data-i="${i}" title="Move down" ${i === cfg.graphs.length - 1 ? "disabled" : ""}>↓</button>
+      <button class="icon" data-a="remove" data-i="${i}" title="Remove this graph">✕</button></summary>
+    <div class="gbody" data-i="${i}">
+      <label>Title<input type="text" data-g="title" value="${esc(g.title)}"></label>
+      <label>Style<select data-g="style"><option value="line" ${g.style !== "area" ? "selected" : ""}>Line</option><option value="area" ${g.style === "area" ? "selected" : ""}>Filled area</option></select></label>
+      <div class="three">
+        <label>Min<input type="number" data-g="min" placeholder="auto" value="${g.min ?? ""}"></label>
+        <label>Max<input type="number" data-g="max" placeholder="auto" value="${g.max ?? ""}"></label>
+        <label title="A dashed line; the graph turns red while a value is at or over it">Warning at<input type="number" data-g="warn" placeholder="none" value="${g.warn ?? ""}"></label>
+      </div>
+      <label>Sensors<input type="text" data-filter="${g.uid}" placeholder="Filter: cpu, temperature, gpu…" value="${esc(filters[g.uid] || "")}"></label>
+      <div class="slist">${[...groups].map(([name, list]) => `<div class="grp">${esc(name)}</div>${list.map((s) => row(s, false)).join("")}`).join("")}
+        ${gone.length ? `<div class="grp">Not here now</div>${gone.map((s) => row(names.get(s.id) || { id: s.id, name: s.id }, true)).join("")}` : ""}
+        ${!groups.size && !gone.length ? `<div class="srow"><span class="nm">No sensor matches</span></div>` : ""}</div>
+    </div></details>`;
+}
+
+$("#panel").addEventListener("click", (e) => {
+  const r = e.target.closest("button[data-rename]");
+  if (r) { e.preventDefault(); return rename(r); }
+  const b = e.target.closest("button[data-a]");
+  if (!b) return;
+  e.preventDefault();
+  const i = +b.dataset.i, gs = cfg.graphs;
+  switch (b.dataset.a) {
+    case "close": return closePanel();
+    case "add": return addGraph();
+    case "up": [gs[i - 1], gs[i]] = [gs[i], gs[i - 1]]; break;
+    case "down": [gs[i + 1], gs[i]] = [gs[i], gs[i + 1]]; break;
+    case "remove": gs.splice(i, 1); break;
+  }
+  save(); renderPanel(); layout();
+});
+
+$("#panel").addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (d.tagName !== "DETAILS") return;
+  if (d.open) editing = d.dataset.uid; else if (editing === d.dataset.uid) editing = null;
+  for (const el of document.querySelectorAll(".graph")) el.classList.toggle("editing", el.dataset.uid === editing);
+  if (d.open) document.querySelector(`.graph[data-uid="${d.dataset.uid}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}, true);
+
+$("#panel").addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.dataset.k) {                      // the display
+    cfg[t.dataset.k] = t.type === "checkbox" ? t.checked : +t.value;
+    if (t.dataset.k === "autoHeight") $("#panel input[data-k=height]").disabled = t.checked;
+    save(); layout(); return;
+  }
+  if (t.dataset.filter) {
+    filters[t.dataset.filter] = t.value;
+    const pos = t.selectionStart;
+    renderPanel();
+    const again = $(`#panel input[data-filter="${t.dataset.filter}"]`);
+    again.focus(); again.setSelectionRange(pos, pos);
+    return;
+  }
+  const body = t.closest(".gbody");
+  if (!body) return;
+  const g = cfg.graphs[+body.dataset.i];
+  if (t.dataset.g) {
+    const k = t.dataset.g;
+    g[k] = ["min", "max", "warn"].includes(k) ? (t.value === "" ? null : +t.value) : t.value;
+    if (k === "title") { const s = t.closest("details").querySelector("summary span"); s.textContent = t.value; }
+    save(); k === "title" ? layout() : draw();
+  } else if (t.dataset.color) {
+    g.sensors.find((s) => s.id === t.dataset.color).color = t.value;
+    save(); layout();
+  }
+});
+
+$("#panel").addEventListener("change", (e) => {
+  const t = e.target;
+  if (!t.dataset.sensor) return;
+  const g = cfg.graphs[+t.closest(".gbody").dataset.i];
+  if (t.checked) {
+    const used = new Set(g.sensors.map((s) => s.color));
+    g.sensors.push({ id: t.dataset.sensor, color: COLORS.find((c) => !used.has(c)) || COLORS[g.sensors.length % COLORS.length] });
+    if (g.title === "New graph" && g.sensors.length === 1) g.title = label(t.dataset.sensor);
+  } else {
+    g.sensors = g.sensors.filter((s) => s.id !== t.dataset.sensor);
+  }
+  save(); renderPanel(); layout();
+});
+
+// ------------------------------------------------------------------ polling
+
+async function loadSensors() {
+  const r = await api("GET", "/api/sensors");
+  const before = [...sensors.keys()].sort().join("|");
+  sensors = new Map(r.sensors.map((s) => [s.id, s]));
+  for (const s of r.sensors) names.set(s.id, s);
+  notes = r.notes; readMs = r.read_ms; interval = r.interval || 1;
+  $("#notes").textContent = notes.join(" · ");
+  return before !== [...sensors.keys()].sort().join("|");
+}
+
+async function pollReadings() {
+  try {
+    const since = T.length ? T[T.length - 1] : 0;
+    addReadings(await api("GET", `/api/history?since=${since}`));
+    draw();
+  } catch (e) { console.error(e); }
+  setTimeout(pollReadings, interval * 1000);
+}
+
+async function pollSensors() {           // hardware plugged in or out: what a graph can show
+  try {
+    const changed = await loadSensors();
+    if (changed) {             // hardware came or went: the lists change
+      const typing = document.activeElement?.closest?.("#panel") && document.activeElement.matches("input[type=text], input[type=number]");
+      if (!typing) renderPanel();
+      layout();
+    } else {
+      panelValues();           // the same sensors: only their values, the panel left as it is
+    }
+  } catch (e) { console.error(e); }
+  setTimeout(pollSensors, 10000);
+}
+
+addEventListener("resize", () => draw());
+
+(async () => {
+  await loadSensors();
+  const saved = await api("GET", "/api/graphs");
+  cfg = saved && Array.isArray(saved.graphs) ? { window: 300, columns: 1, height: 110, ...saved } : defaults();
+  for (const g of cfg.graphs) g.uid ||= uid();
+  if (!saved || !Array.isArray(saved.graphs)) save();
+  addReadings(await api("GET", `/api/history?seconds=${KEEP}`));
+  layout();
+  setTimeout(pollReadings, interval * 1000);
+  setTimeout(pollSensors, 10000);
+})();
+</script>
+</body>
+</html>

@@ -68,8 +68,10 @@ def helper_main(address: str, key: str) -> None:
     from .desktop import WinDesktop
     from .input import WindowsInput
     from .launcher import WindowsLauncher
+    from .sensors import SharedMemory
     desktop, keys = WinDesktop(), WindowsInput()
-    handlers = {**{n: getattr(desktop, n) for n in DESKTOP}, **{n: getattr(keys, n) for n in INPUT}}
+    handlers = {**{n: getattr(desktop, n) for n in DESKTOP}, **{n: getattr(keys, n) for n in INPUT},
+                "sensors": SharedMemory().sensors}     # RivaTuner's memory: it runs as administrator
     serve(address, key, handlers, WindowsLauncher(StartMenuCatalog()).launch)   # "runas": no prompt when elevated
 
 

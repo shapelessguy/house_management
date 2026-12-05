@@ -95,6 +95,7 @@ def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
     header = menu.addAction("CyanManager")
     header.setEnabled(False)
     menu.addAction("Open CyanManager", open_page)
+    pages = []                  # the services' own pages (the hardware monitor's), while they run
     profiles = menu.addMenu("Profile")
     menu.addSeparator()
     login = None
@@ -125,6 +126,16 @@ def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
     def refresh() -> None:
         """What the menu shows, read again each time it opens (the page may have changed it)."""
         header.setText(f"CyanManager · {cm.store.profile}")
+        for a in pages:
+            menu.removeAction(a)
+        pages.clear()
+        for svc in cm.services.all():
+            url = getattr(svc, "page", None)
+            if url:
+                a = QAction(f"Open {svc.name}", menu)
+                a.triggered.connect(lambda _=False, u=url: webbrowser.open(u))
+                menu.insertAction(profiles.menuAction(), a)
+                pages.append(a)
         tray.setToolTip(f"CyanManager · {cm.store.profile}")
         profiles.clear()
         group = QActionGroup(profiles)

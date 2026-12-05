@@ -24,6 +24,9 @@ from .volume import KdeVolume
 from cyanmanager.services.audio_stream import NAME as AUDIO_STREAM
 from cyanmanager.services.ports import INPUT, PROGRAMS, SOUND
 from cyanmanager.services.power import NAME as POWER
+from cyanmanager.services.hwmonitor import NAME as HWMONITOR
+from ..common.sensors import Combined, NvmlSensors, PsutilSensors
+from .sensors import IntelGpuSensors, MangoHudFps
 from ..common.programs import Programs
 from ..common.sound import CommandPlayer, Sound
 from .timer import kde_timer
@@ -49,6 +52,7 @@ def create() -> Platform:
         POWER: KdePower(bridge),
         AUDIO_STREAM: KdeCapture(),
         TIMER: kde_timer(bridge),
+        HWMONITOR: Combined(PsutilSensors(), NvmlSensors(), IntelGpuSensors(), MangoHudFps()),
     }
     return Platform(key="linux", name="linux_kde", desktop=KdeDesktop(bridge), processes=PsutilProcesses(),
                     catalog=DesktopEntryCatalog(), config_dir=config_dir(),
