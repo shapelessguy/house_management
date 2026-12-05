@@ -193,6 +193,8 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         try:
             rect = Rect.from_dict(body.rect) if body.rect else None
             state = WindowState(body.state) if body.state else None
+            if state == WindowState.CLOSED:
+                raise ValueError("closed is a layout's state: to close a window, /api/windows/close")
             await run_in_threadpool(cm.set_window, body.window_id, rect, state, body.activate, body.on_top)
         except Exception as e:
             raise bad(e)

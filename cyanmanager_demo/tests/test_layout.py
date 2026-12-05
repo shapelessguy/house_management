@@ -85,3 +85,13 @@ def test_layout_sees_apps_known_only_by_their_installed_entry(cm):
     assert any(a.windows for a in cm.scan().apps if a.name == "KCalc")
     assert cm.apply_layout()["moved"] == ["KCalc"]
     assert cm.capture_layout(["KCalc"]) == ["KCalc"]
+
+
+def test_a_closed_placement_closes_the_windows_when_applied(cm):
+    from cyanmanager.core.models import WindowState
+    cm.app_from_window("w2")
+    cm.set_placement("Konsole", AppPlacement("acme-a24-1", Rect(10, 20, 800, 500), state=WindowState.CLOSED))
+    assert AppPlacement.from_dict(cm.store.get_app("Konsole").placement.to_dict()).state == WindowState.CLOSED
+    report = cm.apply_layout()
+    assert report["closed"] == ["Konsole"] and report["moved"] == [] and report["failed"] == []
+    assert all(w.id != "w2" for a in cm.scan().apps for w in a.windows)

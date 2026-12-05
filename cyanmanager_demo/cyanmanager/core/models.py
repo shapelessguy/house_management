@@ -73,6 +73,7 @@ class WindowState(StrEnum):
     MAXIMIZED = "maximized"
     MINIMIZED = "minimized"
     FULLSCREEN = "fullscreen"
+    CLOSED = "closed"       # a layout's only: applied, the application's windows are closed (it stays in the tray...)
 
 
 @dataclass(frozen=True)

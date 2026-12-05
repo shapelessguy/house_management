@@ -173,8 +173,15 @@ class CyanManager:
         statuses = scan_apps(self.platform, self.store.list_apps(), snap, installed=self.installed_apps()).apps
         moves, skipped = plan(apps, list(statuses), list(snap.displays))
         by_number = {d.number: d.id for d in snap.desktops}
-        moved, failed = [], []
+        moved, closed, failed = [], [], []
         for m in moves:
+            if m.state == WindowState.CLOSED:
+                try:
+                    self.platform.desktop.close_window(m.window_id)
+                    closed.append(m.app)
+                except Exception as e:
+                    failed.append(f"{m.app}: {e}")
+                continue
             ids = [by_number[n] for n in m.desktops]
             try:
                 self.platform.desktop.set_window(m.window_id, m.rect, WindowState(m.state), desktop_ids=ids,
@@ -182,7 +189,7 @@ class CyanManager:
                 moved.append(m.app + (" (primary screen: its screen is not connected)" if m.fallback else ""))
             except Exception as e:
                 failed.append(f"{m.app}: {e}")
-        return {"moved": moved, "skipped": [f"{n}: {r}" for n, r in skipped], "failed": failed,
+        return {"moved": moved, "closed": sorted(set(closed)), "skipped": [f"{n}: {r}" for n, r in skipped], "failed": failed,
                 "created_desktops": created}
 
     # ------------------------------------------------------------ applications

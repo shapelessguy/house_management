@@ -78,6 +78,7 @@
   .wcols { display: flex; gap: 18px; align-items: center; } .wrows { display: grid; gap: 6px; }
   .wgrid { display: grid; grid-template-columns: repeat(2, auto); gap: 4px; } .wgrid.one { grid-template-columns: auto; margin-left: 8px; }
   .wcols .shut:not(:disabled):hover { color: var(--err); border-color: var(--err); }
+  .wcols .shut.on { color: var(--err); border-color: var(--err); background: #4a1f22; }
   .ov .col { display: grid; gap: 4px; justify-items: start; }
   .ov .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .ov .srow { display: flex; gap: 3px; }
@@ -94,7 +95,7 @@
   .win.min { border-style: dashed; opacity: .55; }
   .win.max { background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgba(255,255,255,.04) 8px 16px); }
   .win.dragging { cursor: grabbing; z-index: 100; opacity: .9; }
-  .win.sel { outline: 2px solid #fff; z-index: 50; }
+  .win.sel { outline: 2px solid #fff; }   /* not raised: the smaller windows stay above it, reachable */
   .win .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; pointer-events: none; }
   .geo { font: 500 12px/1.35 ui-monospace, monospace; color: #e8f1f8; font-variant-numeric: tabular-nums; }
   #detail .changed { border-color: var(--amber) !important; box-shadow: 0 0 0 1px var(--amber); }
@@ -479,10 +480,11 @@ function renderDesktops() {
 function applyReport(r) {
   const lines = [];
   if (r.created_desktops.length) lines.push(`Created desktop ${r.created_desktops.join(", ")}`);
-  lines.push(r.moved.length ? `Placed: ${r.moved.join(", ")}` : "Nothing to place");
+  lines.push(r.moved.length ? `Placed: ${r.moved.join(", ")}` : (r.closed || []).length ? "" : "Nothing to place");
+  if ((r.closed || []).length) lines.push(`Closed: ${r.closed.join(", ")}`);
   if (r.skipped.length) lines.push(`Skipped: ${r.skipped.join(", ")}`);
   if (r.failed.length) lines.push(`Failed: ${r.failed.join(", ")}`);
-  return lines.join("\n");
+  return lines.filter(Boolean).join("\n");
 }
 
 // ------------------------------------------------------------------ map items
@@ -559,7 +561,9 @@ function renderMap() {
     s.appendChild(l); map.appendChild(s);
   });
   const items = mapItems();
-  for (const it of items) {
+  // the bigger ones first, the smaller drawn over them: a window inside another stays clickable
+  const area = (it) => it.rect.width * it.rect.height;
+  for (const it of [...items].sort((a, b) => area(b) - area(a))) {
     const el = document.createElement("div");
     el.className = "win " + it.cls + (it.key === selected ? " sel" : "");
     el.dataset.key = it.key;
@@ -603,8 +607,10 @@ function drawPos(el, key, ro = false) {
   el.innerHTML = c ? windowControls(c, ro) : "";
   el.classList.toggle("ro", ro);
   if (!c || ro) return;
-  el.querySelector("[data-close]").onclick = () => act(() => api("POST", "/api/windows/close", { window_id: c.window }), "Window closed");
-  if (view !== "layout") return bindWindowControls(el, winById(key));
+  if (view !== "layout") {
+    el.querySelector("[data-close]").onclick = () => act(() => api("POST", "/api/windows/close", { window_id: c.window }), "Window closed");
+    return bindWindowControls(el, winById(key));
+  }
   const p = layout.apps.find((x) => x.name === key).placement, s = status(key);
   const go = (changes, msg) => act(async () => {
     await savePlacement(key, changes);
@@ -760,6 +766,7 @@ function startDrag(e, el, it, items, g, kind) {
   if (e.button !== 0) return;
   e.preventDefault(); e.stopPropagation();
   el.setPointerCapture(e.pointerId);
+  const before = selected;      // a click where it already is: the one under it is wanted (pointerup)
   selected = it.key;
   const base = { ...it.rect }, lines = snapLines(items, it), thr = SNAP_PX / g.k;
   const st = { acc: { x: 0, y: 0 }, lx: e.clientX, ly: e.clientY, moved: false, rect: base };
@@ -795,7 +802,13 @@ function startDrag(e, el, it, items, g, kind) {
   el.onpointerup = el.onpointercancel = async () => {
     el.onpointermove = el.onpointerup = el.onpointercancel = null;
     clearGuides(); drag = null;
-    if (!st.moved) { render(); return; }
+    if (!st.moved) {
+      // clicked where the selected one is (on top or under others): the next one down the stack
+      // under the pointer, back to the top after the last; elsewhere, the one on top
+      const stack = document.elementsFromPoint(st.lx, st.ly).filter((x) => x.classList.contains("win")).map((x) => x.dataset.key);
+      if (stack.includes(before)) selected = stack[(stack.indexOf(before) + 1) % stack.length];
+      render(); return;
+    }
     setLocal(it.key, st.rect);   // drawn where it was dropped until the server says so too
     await act(saving(() => it.commit(st.rect)), view === "layout" ? `${it.label}: saved in the layout` : `${it.label}: moved`);
   };
@@ -900,7 +913,7 @@ const ICON_STATE = {
   maximized: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="11" height="11"/></svg>`,
   minimized: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12.5h10"/></svg>`,
 };
-const STATE_NAME = { normal: "Restore", maximized: "Maximize", minimized: "Minimize" };
+const STATE_NAME = { normal: "Restore", maximized: "Maximize", minimized: "Minimize", closed: "Closed" };
 const ICON_FOLLOW = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L10.5 8M9 11.5l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L5.5 8"/></svg>`;
 const ICON_PLAY = `<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M5 3.2v9.6L12.6 8z"/></svg>`;
 const ICON_CLOSE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
@@ -908,7 +921,9 @@ const ICON_TOP = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" st
 
 // where a window is (w) or is to go (a placement): screen, state, desktop numbers ([]: all)
 const winPos = (w) => ({ window: w.id, display_id: w.display_id, state: w.state, on_top: w.on_top, desktops: w.desktop_ids.map(deskNum).filter(Boolean), deskCount: scan.desktops.length });
-// c.window: the window to close (none: nothing to close); ro: only shown
+// c.window: the window to close (none: nothing to close); ro: only shown.
+// In the layout the X is a state as the others: "closed", the layout closes the application's
+// windows when applied (Num0, the application started); live it closes the window now
 function windowControls(c, ro = false) {
   const btn = (cls, on, attr, title, icon) => `<button class="ico${on ? " on" : ""}${cls}" ${attr} title="${title}">${icon}</button>`;
   return `<div class="wcols"><div class="wrows">
@@ -918,7 +933,8 @@ function windowControls(c, ro = false) {
       `<button class="num vdb${c.desktops && c.desktops.includes(n) ? " on" : ""}" data-vd="${n}" title="Ctrl+F${n}">${n}</button>`).join("")}
       <button class="vdb${c.desktops && !c.desktops.length ? " on" : ""}" data-vd="all">All</button></div></div></div>
     <div class="wgrid">${Object.keys(ICON_STATE).map((st) => btn("", c.state === st, `data-s="${st}"`, STATE_NAME[st], ICON_STATE[st])).join("")}
-      ${ro ? "" : `<button class="ico shut" data-close title="Close the window"${c.window ? "" : " disabled"}>${ICON_CLOSE}</button>`}</div>
+      ${view === "layout" ? btn(" shut", c.state === "closed", `data-s="closed"`, "Closed: the layout closes its windows (Num0, at its start)", ICON_CLOSE)
+        : ro ? "" : `<button class="ico shut" data-close title="Close the window"${c.window ? "" : " disabled"}>${ICON_CLOSE}</button>`}</div>
     <div class="wgrid one">${btn("", c.on_top, "data-top", "Always on top", ICON_TOP)}
       ${!ro && view === "layout" ? btn("", follow, "data-follow", "Move the window with each change", ICON_FOLLOW) : ""}</div></div>`;
 }

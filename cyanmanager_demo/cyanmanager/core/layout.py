@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .models import AppDefinition, AppPlacement, AppStatus, Display, Rect, Snapshot, WindowInfo
+from .models import AppDefinition, AppPlacement, AppStatus, Display, Rect, Snapshot, WindowInfo, WindowState
 from .placement import clamp
 
 
@@ -56,7 +56,8 @@ class Move:
 
 
 def plan(apps: list[AppDefinition], statuses: list[AppStatus], displays: list[Display]) -> tuple[list[Move], list[tuple[str, str]]]:
-    """Moves for the placed applications that have a window; (name, reason) for the others."""
+    """Moves for the placed applications that have a window; (name, reason) for the others.
+    A placement "closed": one move per window, each to be closed."""
     by_name = {s.name: s for s in statuses}
     moves, skipped = [], []
     for app in apps:
@@ -66,6 +67,10 @@ def plan(apps: list[AppDefinition], statuses: list[AppStatus], displays: list[Di
         status = by_name.get(app.name)
         if status is None or not status.windows:
             skipped.append((app.name, "not running"))
+            continue
+        if p.state == WindowState.CLOSED:
+            moves += [Move(app.name, w.id, w.rect, str(p.state), p.desktops, w.display_id or "", False, p.on_top)
+                      for w in status.windows]
             continue
         target = resolve(p, displays)
         if target is None:
