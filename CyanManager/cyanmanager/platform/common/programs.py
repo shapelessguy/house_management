@@ -1,5 +1,7 @@
 """Programs a service keeps running, on any OS: found on the PATH, in the places given (where
-this OS installs them), or under <config dir>/tools/; started in the background."""
+this OS installs them), or under the tools folders (<config dir>/tools/, where the services'
+installers put what they download; the platform's own, shipped with the code); started in
+the background."""
 from __future__ import annotations
 
 import os
@@ -15,8 +17,9 @@ EXE = ".exe" if sys.platform == "win32" else ""
 
 
 class Programs:
-    def __init__(self, tools: Path, known: dict[str, list[str]] | None = None):
-        self.tools = Path(tools)
+    def __init__(self, tools: Path | Sequence[Path], known: dict[str, list[str]] | None = None):
+        self.folders = [Path(tools)] if isinstance(tools, (str, Path)) else [Path(t) for t in tools]
+        self.tools = self.folders[0]       # where installers put theirs
         self.known = known or {}           # name -> paths this OS installs it at
 
     def find(self, name: str) -> str | None:
@@ -26,9 +29,9 @@ class Programs:
         for p in self.known.get(name.casefold(), []):
             if Path(p).is_file():
                 return str(p)
-        if self.tools.is_dir():
-            want = {name.casefold(), (name + EXE).casefold()}
-            for root, _dirs, files in os.walk(self.tools):
+        want = {name.casefold(), (name + EXE).casefold()}
+        for folder in self.folders:
+            for root, _dirs, files in os.walk(folder):
                 for f in files:
                     if f.casefold() in want:
                         path = Path(root) / f

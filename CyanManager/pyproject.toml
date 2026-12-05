@@ -39,7 +39,7 @@ filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.setuptools.package-data]
 "cyanmanager.api" = ["static/*"]
-"cyanmanager.platform.windows" = ["pnp.ids", "3rvx/*", "3rvx/*/*", "3rvx/*/*/*", "3rvx/*/*/*/*"]
+"cyanmanager.platform.windows" = ["pnp.ids", "tools/*/*", "3rvx/*", "3rvx/*/*", "3rvx/*/*/*", "3rvx/*/*/*/*"]
 "cyanmanager.platform.common.osd" = ["*.png"]
 "cyanmanager.services.desk" = ["sounds/*"]
 "cyanmanager.services" = ["*/requirements.txt", "*/install.sh", "*/install.ps1", "*/static/*"]

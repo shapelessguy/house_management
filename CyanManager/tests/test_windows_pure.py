@@ -64,3 +64,24 @@ def test_shortcut_program():
     assert shortcut_program(r"C:\Program Files\Google\Chrome\Application\chrome_proxy.exe") == ""
     assert shortcut_program("") == "" and shortcut_program("notepad.exe") == ""
     assert shortcut_program(r"C:\x\readme.txt") == ""
+
+
+def test_the_windows_tools_ship_with_the_code():
+    """What the services run on Windows comes with a clone: nothing to copy from anywhere."""
+    from pathlib import Path
+    import cyanmanager.platform.windows as win
+    tools = Path(win.__file__).parent / "tools"
+    for exe in ("MultiMonitorTool/MultiMonitorTool.exe", "Timer/Timer.exe", "Timer/Timer.dll",
+                "Timer/Timer.runtimeconfig.json", "CyanLauncherManager/CyanLauncherManager.exe"):
+        assert (tools / exe).is_file(), exe
+
+
+def test_programs_are_found_in_every_tools_folder(tmp_path):
+    from cyanmanager.platform.common.programs import Programs
+    installed, shipped = tmp_path / "tools", tmp_path / "shipped"
+    (shipped / "Timer").mkdir(parents=True)
+    (shipped / "Timer" / "timer").write_text("")
+    (shipped / "Timer" / "timer").chmod(0o755)
+    p = Programs([installed, shipped])                # the first one not even there yet
+    assert p.find("timer") == str(shipped / "Timer" / "timer") and p.find("nothing") is None
+    assert p.tools == installed                       # where installers put theirs

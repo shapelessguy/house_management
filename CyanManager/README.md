@@ -28,8 +28,8 @@ so one profile serves both machines.
 ## Run
 
 ```bash
-python3 -m venv --system-site-packages .venv
-.venv/bin/pip install -e '.[dev]'
+./run.sh                                       # the tray; the first run makes .venv and installs
+./run.sh scan                                  # any command: ./run.sh COMMAND... is python -m cyanmanager COMMAND...
 .venv/bin/python -m cyanmanager scan          # applications, running or not, and the other windows
 .venv/bin/python -m cyanmanager displays
 .venv/bin/python -m cyanmanager add WINDOW_ID [NAME]
@@ -37,7 +37,7 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/python -m pytest
 ```
 
-On Windows the same commands, with `py -m venv .venv` and `.venv\Scripts\python`; tried on Windows 11.
+On Windows `run` (run.cmd) does the same, and `.venv\Scripts\python` replaces `.venv/bin/python`; tried on Windows 11.
 A Windows window is on one virtual desktop or pinned to all: a layout naming every desktop pins it, one naming some puts it on the first.
 
 Profiles are in `configurations/` here, the one in use named in `profile.txt` (`CYANMANAGER_CONFIG` to use another folder,

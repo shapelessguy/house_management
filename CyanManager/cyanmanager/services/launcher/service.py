@@ -1,6 +1,6 @@
 """Cyan Launcher: keeps the CyanLauncherManager helper running while on, as the old
 CyanManager did; any other program can be kept the same way ("Program"). The program is
-found on the PATH or under <config dir>/tools/ (the Programs backend).
+found on the PATH or in the tools folders, the platform's own included (the Programs backend).
 """
 from __future__ import annotations
 

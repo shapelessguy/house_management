@@ -46,14 +46,15 @@ def create() -> Platform:
         winsound.PlaySound(None, 0)
 
     cfg = config_dir()
-    old = cfg.parent / "CyanManager"          # the old CyanManager's tools, where it kept them
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-    known = {
-        "openrgb": [rf"{pf}\OpenRGB\OpenRGB.exe"],
-        "llama-server": [str(old / "services" / "clef_flash" / "tools" / "llama" / "llama-server.exe")],
-        "cyanlaunchermanager": [str(old / "tools" / "CyanLauncherProjects" / "CyanLauncherManager" / "bin"
-                                    / "Release" / "CyanLauncherManager.exe")],
-    }
+    # the programs, found by name: MultiMonitorTool, Timer.exe, CyanLauncherManager shipped with
+    # the code (platform/windows/tools/); llama-server... installed into <project>/tools/
+    bundled = Path(__file__).parent / "tools"
+    programs = Programs([cfg / "tools", bundled], {"openrgb": [rf"{pf}\OpenRGB\OpenRGB.exe"]})
+
+    def tool(name: str) -> Path:
+        return Path(programs.find(name) or bundled / name / f"{name}.exe")
+
     volume = WindowsVolume()
     helper = AdminHelper(admin.MODULE, admin.spawn, admin.set_prompt)   # every window move and input goes through it
     backends = {
@@ -61,11 +62,11 @@ def create() -> Platform:
         VOLUME: volume,
         INPUT: Forwarded(WindowsInput(), helper, admin.INPUT),
         SOUND: Sound(play, stop),
-        PROGRAMS: Programs(cfg / "tools", known),
-        POWER: WindowsPower(old / "tools" / "MultiMonitorTool" / "MultiMonitorTool.exe"),
+        PROGRAMS: programs,
+        POWER: WindowsPower(tool("MultiMonitorTool")),
         AUDIO_STREAM: WindowsCapture(),
         HWMONITOR: Combined(PsutilSensors(), NvmlSensors(), SensorsHelper(helper)),
-        TIMER: WindowsTimer(old / "tools" / "Timer" / "Timer" / "bin" / "Release" / "net10.0-windows" / "Timer.exe"),
+        TIMER: WindowsTimer(tool("Timer")),
     }
     catalog = StartMenuCatalog()
     return Platform(key="windows", name="windows", desktop=Forwarded(WinDesktop(), helper, admin.DESKTOP), processes=PsutilProcesses(),

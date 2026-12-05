@@ -1,4 +1,5 @@
-"""The Timer on Windows: the old CyanManager's own Timer.exe (tools/Timer). When one ends it
+"""The Timer on Windows: the old CyanManager's own Timer.exe, shipped in tools/Timer (it needs
+the .NET 10 Desktop Runtime). When one ends it
 writes HKCU\\CyanHotkey "alarm" = "ALARM", which KeyboardHotkeys read back for CyanManager:
 here it is read and deleted by us (Timer.exe deletes it itself after 1.5 s if nobody did).
 Timer.exe opens in the middle of the screen: it is moved right below the pointer as soon as
@@ -61,7 +62,7 @@ class WindowsTimer:
 
     def start(self, ring: Callable[[], None]) -> None:
         if not self.exe.is_file():
-            raise FileNotFoundError(f"no Timer.exe at {self.exe} (the old CyanManager's tools/Timer, built)")
+            raise FileNotFoundError(f"no Timer.exe at {self.exe}")
         self._ring = ring
         self._stop.clear()
         self._thread = threading.Thread(target=self._watch, name="timer", daemon=True)

@@ -1,8 +1,20 @@
-.venv
-logs/*
+.venv*/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+node_modules/
 .env
-exe_map.json
-services/clef_flash/tools/
+.claude/
+# personal: like the old CyanManager, only default.json is shared
 profile.txt
 configurations/*.json
 !configurations/default.json
+# what CyanManager borrowed from KDE, to give back after a crash
+.kde-borrowed.json
+# what the services write and use on this PC
+logs/
+/tools/
+admin-pipe.json
