@@ -31,7 +31,6 @@ def install(cm: "CyanManager") -> None:
     from .docling import DoclingService
     from .hotkeys import NAME as HOTKEYS, HotkeyService
     from .hwmonitor import NAME as HWMONITOR, HardwareMonitorService
-    from .launcher import LauncherService
     from .ports import INPUT, PROGRAMS, SOUND
     from .power import NAME as POWER, PowerService
     from .rgb import RgbService
@@ -50,7 +49,6 @@ def install(cm: "CyanManager") -> None:
         SttService(cm),
         DoclingService(cm),
         ClefService(cm, b.get(PROGRAMS)),
-        LauncherService(cm, b.get(PROGRAMS)),
         ApiServerService(cm, b.get(INPUT)),
         HotkeyService(cm, b.get(HOTKEYS)),
         HardwareMonitorService(cm, b.get(HWMONITOR)),

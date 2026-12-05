@@ -599,7 +599,7 @@
     }
   },
   "hwmonitor": {
-    "window": 300,
+    "window": 60,
     "columns": 3,
     "height": 100,
     "graphs": [
@@ -615,6 +615,38 @@
         "style": "area",
         "min": 0,
         "max": 100,
+        "warn": null
+      },
+      {
+        "uid": "d6d0mau",
+        "title": "CPU clock",
+        "sensors": [
+          {
+            "id": "cpu:clock",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": 5500,
+        "warn": null
+      },
+      {
+        "uid": "9hpwify",
+        "title": "RAM",
+        "sensors": [
+          {
+            "id": "mem:used",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "mem:swap",
+            "color": "#f59e0b"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 68719476736,
         "warn": null
       },
       {
@@ -636,6 +668,42 @@
         "warn": null
       },
       {
+        "uid": "3o5gtqs",
+        "title": "GPU memory",
+        "sensors": [
+          {
+            "id": "nvml:0:vram",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 12884901888,
+        "warn": null
+      },
+      {
+        "uid": "e9a9os3",
+        "title": "Temperature",
+        "sensors": [
+          {
+            "id": "temp:coretemp:0",
+            "color": "#f2777a"
+          },
+          {
+            "id": "nvml:0:temp",
+            "color": "#eead20"
+          },
+          {
+            "id": "temp:nvme:0",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": 100,
+        "warn": 90
+      },
+      {
         "uid": "ftwu3jl",
         "title": "Game",
         "sensors": [
@@ -650,52 +718,12 @@
         "warn": null
       },
       {
-        "uid": "e9a9os3",
-        "title": "Temperature",
-        "sensors": [
-          {
-            "id": "temp:coretemp:0",
-            "color": "#f2777a"
-          },
-          {
-            "id": "nvml:0:temp",
-            "color": "#22d3ee"
-          },
-          {
-            "id": "temp:nvme:0",
-            "color": "#a78bfa"
-          }
-        ],
-        "style": "line",
-        "min": 0,
-        "max": 100,
-        "warn": 90
-      },
-      {
-        "uid": "enhjd0q",
-        "title": "GPU clock",
-        "sensors": [
-          {
-            "id": "nvml:0:clock",
-            "color": "#22d3ee"
-          },
-          {
-            "id": "intel:0000:00:02.0:clock",
-            "color": "#f59e0b"
-          }
-        ],
-        "style": "line",
-        "min": 0,
-        "max": 3000,
-        "warn": null
-      },
-      {
         "uid": "8d86c7n",
         "title": "Network",
         "sensors": [
           {
             "id": "net:down",
-            "color": "#22d3ee"
+            "color": "#31e619"
           },
           {
             "id": "net:up",
@@ -708,31 +736,21 @@
         "warn": null
       },
       {
-        "uid": "d6d0mau",
-        "title": "CPU clock",
+        "uid": "zlshwer",
+        "title": "Disk",
         "sensors": [
           {
-            "id": "cpu:clock",
-            "color": "#22d3ee"
+            "id": "disk:read",
+            "color": "#20ee95"
+          },
+          {
+            "id": "disk:write",
+            "color": "#a78bfa"
           }
         ],
         "style": "line",
-        "min": 0,
-        "max": 5500,
-        "warn": null
-      },
-      {
-        "uid": "3o5gtqs",
-        "title": "GPU memory",
-        "sensors": [
-          {
-            "id": "nvml:0:vram",
-            "color": "#22d3ee"
-          }
-        ],
-        "style": "area",
-        "min": 0,
-        "max": 12884901888,
+        "min": null,
+        "max": null,
         "warn": null
       },
       {
@@ -758,56 +776,34 @@
         "warn": null
       },
       {
-        "uid": "9hpwify",
-        "title": "RAM",
-        "sensors": [
-          {
-            "id": "mem:used",
-            "color": "#22d3ee"
-          },
-          {
-            "id": "mem:swap",
-            "color": "#f59e0b"
-          }
-        ],
-        "style": "area",
-        "min": 0,
-        "max": 68719476736,
-        "warn": null
-      },
-      {
-        "uid": "4fmj0i2",
-        "title": "GPU power",
-        "sensors": [
-          {
-            "id": "nvml:0:power",
-            "color": "#22d3ee"
-          }
-        ],
-        "style": "area",
-        "min": 0,
-        "max": 220,
-        "warn": null
-      },
-      {
-        "uid": "dl84vph",
-        "title": "CyanServer I/O",
+        "uid": "csnet01",
+        "title": "CyanServer network",
         "sensors": [
           {
             "id": "@cyanserver:net:down",
-            "color": "#22d3ee"
+            "color": "#16da19"
           },
           {
             "id": "@cyanserver:net:up",
             "color": "#f59e0b"
-          },
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "csdisk1",
+        "title": "CyanServer disk",
+        "sensors": [
           {
             "id": "@cyanserver:disk:read",
-            "color": "#34d399"
+            "color": "#1de28d"
           },
           {
             "id": "@cyanserver:disk:write",
-            "color": "#f2777a"
+            "color": "#aa74fb"
           }
         ],
         "style": "line",
@@ -825,8 +821,8 @@
       "@cyanserver:net:enp0s31f6:up": "Enp0s31f6-up",
       "@cyanserver:net:nordlynx:down": "Nordlynx-down",
       "@cyanserver:net:nordlynx:up": "Nordlynx-up",
-      "@cyanserver:disk:read": "Disk read",
-      "@cyanserver:disk:write": "Disk write",
+      "@cyanserver:disk:read": "Read",
+      "@cyanserver:disk:write": "Write",
       "nvml:0:load": "RTX 4070 S",
       "nvml:0:temp": "RTX",
       "temp:coretemp:0": "CPU",
@@ -845,7 +841,9 @@
       "@cyanserver:net:down": "Download",
       "@cyanserver:net:up": "Upload",
       "cpu:clock": "CPU clock",
-      "fps": "FPS"
+      "fps": "FPS",
+      "disk:read": "Read",
+      "disk:write": "Write"
     },
     "autoHeight": true
   }

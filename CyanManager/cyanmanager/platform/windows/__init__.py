@@ -47,7 +47,7 @@ def create() -> Platform:
 
     cfg = config_dir()
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-    # the programs, found by name: MultiMonitorTool, Timer.exe, CyanLauncherManager shipped with
+    # the programs, found by name: MultiMonitorTool and Timer.exe shipped with
     # the code (platform/windows/tools/); llama-server... installed into <project>/tools/
     bundled = Path(__file__).parent / "tools"
     programs = Programs([cfg / "tools", bundled], {"openrgb": [rf"{pf}\OpenRGB\OpenRGB.exe"]})

@@ -33,7 +33,7 @@ def test_every_service_is_registered(cm):
     names = {s.name for s in cm.services.all()}
     assert "Devices" not in names              # the core's: cm.devices
     assert {"Volume", "CyanHouse", "PC devices", "Desk", "Start&Shutdown", "Audio Stream", "STT",
-            "Docling", "Clef-flash", "Cyan Launcher", "API Server", "Hotkeys", "Timer"} <= names
+            "Docling", "Clef-flash", "API Server", "Hotkeys", "Timer"} <= names
 
 
 def test_settings_have_defaults_and_are_checked(cm):
@@ -713,3 +713,31 @@ def test_uvicorn_can_serve_websockets():
     client does not go through uvicorn, so the other tests would not see it missing."""
     import importlib.util
     assert importlib.util.find_spec("websockets") or importlib.util.find_spec("wsproto")
+
+
+def test_kde_reloads_plasmas_audio_module_when_it_turns_its_symbol_off_and_on(tmp_path, monkeypatch):
+    """kded's audioshortcutsservice shows Plasma's symbol on every volume change and reads
+    VolumeOsd/MuteOsd only as it loads: written, it is loaded again (else both symbols show)."""
+    import types
+    from cyanmanager.platform.linux_kde import volume
+    from cyanmanager.platform.linux_kde.borrowed import Borrowed
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout="true\n", stderr="")
+    monkeypatch.setattr(volume.subprocess, "run", run)
+    monkeypatch.setattr(volume.subprocess, "Popen", lambda *a, **k: types.SimpleNamespace(stdout=iter(()), terminate=lambda: None))
+    v = object.__new__(volume.KdeVolume)
+    v.borrowed, v.osd, v._watch, v._last = Borrowed(tmp_path / "b.json"), types.SimpleNamespace(start=lambda: None, stop=lambda: None), None, None
+    v._read = lambda: None
+    reloads = lambda: [c[-2].rsplit(".", 1)[1] for c in calls if c[0] == "gdbus"]   # noqa: E731
+    v.start_display()
+    assert [c[-1] for c in calls if c[0] == "kwriteconfig6"] == ["false", "false"]
+    assert reloads() == ["unloadModule", "loadModule"]
+    v.stop_display()
+    assert [c[-1] for c in calls if c[0] == "kwriteconfig6"][-2:] == ["true", "true"]
+    assert reloads() == ["unloadModule", "loadModule"] * 2
+    calls.clear()
+    v.give_back()                       # nothing borrowed: Plasma left alone
+    assert calls == []

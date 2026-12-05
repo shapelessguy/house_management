@@ -1,8 +1,0 @@
-.venv
-logs/*
-.env
-exe_map.json
-services/clef_flash/tools/
-profile.txt
-configurations/*.json
-!configurations/default.json

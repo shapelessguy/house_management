@@ -1,8 +1,0 @@
-dimensions|^_^|3;2
-iconSize|^_^|200;200
-location|^_^|627;336
-opacity|^_^|8
-allowsDrag|^_^|True
-centerSpawn|^_^|True
-vanish|^_^|True
-canMove|^_^|False

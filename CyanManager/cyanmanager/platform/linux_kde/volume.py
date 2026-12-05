@@ -1,6 +1,9 @@
 """The volume on KDE Plasma: PipeWire's default output through pactl, and our symbol
 (common/osd) in place of Plasma's, which is turned off meanwhile (plasmaparc's VolumeOsd
 and MuteOsd: Plasma shows its own on the volume keys it handles) and given back after.
+Plasma's symbol comes from kded's audioshortcutsservice, on every change of the volume
+(ours too), and it reads those settings only as it loads: it is loaded again after each
+change of them.
 
 pactl's 0..100% is PipeWire's cubic scale, not Windows': the same steps sound a little
 different here.
@@ -19,6 +22,7 @@ from .borrowed import Borrowed
 log = logging.getLogger(__name__)
 SINK = "@DEFAULT_SINK@"
 PLASMA_OSD = ("VolumeOsd", "MuteOsd")
+PLASMA_AUDIO = "audioshortcutsservice"      # kded's module that shows Plasma's symbol
 
 
 def _pactl(*args: str) -> str:
@@ -53,6 +57,17 @@ def _plasma(key: str, value: str | None = None) -> str:
     subprocess.run(["kwriteconfig6", "--file", "plasmaparc", "--group", "General", "--key", key,
                     "--type", "bool", value], timeout=5, check=False)
     return value
+
+
+def _reload_plasma_audio() -> None:
+    """kded's audio module loaded again: it reads plasmaparc's settings only as it loads."""
+    for method in ("unloadModule", "loadModule"):
+        r = subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.kded6", "--object-path", "/kded",
+                            "--method", f"org.kde.kded6.{method}", PLASMA_AUDIO],
+                           capture_output=True, text=True, timeout=5)
+        if r.returncode != 0:
+            log.warning("Plasma's audio module (%s %s): %s", method, PLASMA_AUDIO, r.stderr.strip())
+            return
 
 
 class KdeVolume:
@@ -110,6 +125,7 @@ class KdeVolume:
         for key in PLASMA_OSD:
             self.borrowed.keep(f"plasmaparc/{key}", _plasma(key))
             _plasma(key, "false")
+        _reload_plasma_audio()
         self.osd.start()
         self._last = self._read()
         self._watch = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, text=True)
@@ -123,9 +139,12 @@ class KdeVolume:
         self.give_back()
 
     def give_back(self) -> None:
-        for k in self.borrowed.keys("plasmaparc/"):
+        keys = self.borrowed.keys("plasmaparc/")
+        for k in keys:
             _plasma(k.split("/", 1)[1], self.borrowed.get(k))
             self.borrowed.give_back(k)
+        if keys:
+            _reload_plasma_audio()
 
     def show(self, level: float, muted: bool) -> None:
         self.osd.show(level, muted)

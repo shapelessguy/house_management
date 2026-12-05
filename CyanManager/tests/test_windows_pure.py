@@ -72,7 +72,7 @@ def test_the_windows_tools_ship_with_the_code():
     import cyanmanager.platform.windows as win
     tools = Path(win.__file__).parent / "tools"
     for exe in ("MultiMonitorTool/MultiMonitorTool.exe", "Timer/Timer.exe", "Timer/Timer.dll",
-                "Timer/Timer.runtimeconfig.json", "CyanLauncherManager/CyanLauncherManager.exe"):
+                "Timer/Timer.runtimeconfig.json"):
         assert (tools / exe).is_file(), exe
 
 

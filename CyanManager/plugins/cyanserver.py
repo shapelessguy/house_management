@@ -9,7 +9,7 @@ ones connect again, at most every RETRY seconds.
 Needs: logging in to the server without a password (a key, `ssh-copy-id claudio@cyanserver`),
 the server's host key known (`ssh claudio@cyanserver` once, answering yes).
 
-Set it as the Hardware Monitor's "Plugin": plugins/cyanserver.py.
+Add it to the Hardware Monitor's "Plugins": plugins/cyanserver.py.
 """
 import queue
 import re

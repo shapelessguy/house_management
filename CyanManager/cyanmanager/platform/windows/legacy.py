@@ -100,7 +100,7 @@ def upgrade_hotkey(entry: dict) -> dict:
 
 # the old CyanManager's threads -> this version's services
 OLD_SERVICES = {
-    "3RVX - Volume": "Volume", "API Server (port 10000)": "API Server", "Cyan Launcher Manager": "Cyan Launcher",
+    "3RVX - Volume": "Volume", "API Server (port 10000)": "API Server",
     "PC - connected devices": "PC devices", "STT service": "STT",
 }
 

@@ -22,20 +22,29 @@
   header { padding: 10px 16px 0; color: var(--amber); font-size: 12px; }
   header:empty { display: none; }
   body.with-panel header { margin-right: 380px; }
-  #graphs { display: grid; gap: 10px; padding: 14px 16px 40px; transition: margin-right .15s; min-height: 100%; align-content: start; }
+  #graphs { display: grid; gap: 18px 10px; padding: 20px 16px 40px; transition: margin-right .15s; min-height: 100%; align-content: start; }
   body.with-panel #graphs { margin-right: 380px; }
-  .graph { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px 6px; min-width: 0; }
+  .graph { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 10px 6px; min-width: 0; }
+  /* the title sits on the top border, its background half page, half card */
+  .graph > .title { position: absolute; top: 0; left: 12px; transform: translateY(-50%); max-width: calc(100% - 24px);
+    padding: 0 7px; background: linear-gradient(var(--bg) 50%, var(--panel) 50%); color: #6f9fae;
+    font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; line-height: 1.4;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .graph.warn > .title { color: var(--err); }
   .graph.warn { border-color: var(--err); box-shadow: 0 0 0 1px var(--err) inset; }
   .graph.editing { border-color: var(--cyan); }
-  .ghead { display: flex; align-items: baseline; column-gap: 14px; row-gap: 2px; flex-wrap: wrap; margin-bottom: 4px; min-width: 0; }
-  .ghead .title { font-weight: 600; letter-spacing: .02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* one row per line: its name on the left, its value on the right */
+  .ghead { display: flex; flex-direction: column; row-gap: 2px; margin-bottom: 4px; min-width: 0; }
   /* a chip fits its box: its name gives way, with an ellipsis */
   .chip { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap;
     min-width: 0; max-width: 100%; overflow: hidden; }
   .chip i { width: 8px; height: 8px; border-radius: 2px; flex: none; align-self: center; }
-  .chip .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .chip .nm:empty { display: none; }
+  .chip .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .chip .nm:empty { visibility: hidden; }
   .chip .v { flex: none; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font: 600 15px/1 ui-monospace, "Cascadia Mono", monospace; }
+  .chip { cursor: pointer; }
+  .chip.off { opacity: .4; }
+  .chip.off i { background: none !important; box-shadow: 0 0 0 1px currentColor inset; }
   .chip.gone .v { color: var(--muted); font-weight: 400; font-size: 12px; }
   canvas { display: block; width: 100%; cursor: crosshair; }
   /* Auto height: the graphs share the window's height, each row as tall as the others */
@@ -120,6 +129,9 @@ let notes = [], readMs = 0, interval = 1;
 let T = [], V = {};           // the readings: times, and per sensor its values (null: not read)
 let cfg = null;               // the graphs, as saved
 let hoverT = null, editing = null;
+// the lines left out of a graph, "uid id": clicked off in its legend, kept here across reloads
+const hidden = new Set(JSON.parse(localStorage.getItem("hidden") || "[]"));
+const shown = (g, id) => !hidden.has(`${g.uid} ${id}`);
 
 const api = async (method, path, body) => {
   const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -217,10 +229,18 @@ function layout() {
     const el = document.createElement("section");
     el.className = "graph" + (editing === g.uid ? " editing" : "");
     el.dataset.uid = g.uid;
-    el.innerHTML = `<div class="ghead"><span class="title" title="${esc(g.title)}">${esc(g.title)}</span>${g.sensors.map((s) => `
-      <span class="chip" data-id="${esc(s.id)}"><i style="background:${esc(s.color)}"></i><span class="nm">${esc(chipName(g, s.id))}</span>
+    el.innerHTML = `<span class="title" title="${esc(g.title)}">${esc(g.title)}</span><div class="ghead">${g.sensors.map((s) => `
+      <span class="chip${shown(g, s.id) ? "" : " off"}" data-id="${esc(s.id)}"><i style="background:${esc(s.color)}"></i><span class="nm">${esc(chipName(g, s.id))}</span>
       <span class="v" style="min-width:${WIDTH[names.get(s.id)?.unit] ?? 8}ch"></span></span>`).join("")}</div><canvas></canvas>`;
     box.appendChild(el);
+    // a click on a legend entry shows or hides its line; a double click shows only it (again: all)
+    for (const chip of el.querySelectorAll(".chip")) {
+      chip.addEventListener("click", () => setShown(g, (id) => id === chip.dataset.id ? !shown(g, id) : shown(g, id)));
+      chip.addEventListener("dblclick", () => {
+        const only = g.sensors.every((s) => shown(g, s.id) === (s.id === chip.dataset.id));
+        setShown(g, (id) => only || id === chip.dataset.id);
+      });
+    }
     const cv = $("canvas", el);
     cv.style.height = cfg.autoHeight ? "" : `${cfg.height || 110}px`;
     cv.addEventListener("mousemove", (e) => {
@@ -230,6 +250,16 @@ function layout() {
     });
     cv.addEventListener("mouseleave", () => { hoverT = null; draw(); });
   }
+  draw();
+}
+
+function setShown(g, on) {
+  for (const s of g.sensors) {
+    const k = `${g.uid} ${s.id}`;
+    if (on(s.id)) hidden.delete(k); else hidden.add(k);
+  }
+  localStorage.setItem("hidden", JSON.stringify([...hidden]));
+  for (const chip of document.querySelectorAll(`.graph[data-uid="${g.uid}"] .chip`)) chip.classList.toggle("off", !shown(g, chip.dataset.id));
   draw();
 }
 
@@ -243,7 +273,8 @@ function chipName(g, id) {
 
 function range(g, i0) {
   let lo = Infinity, hi = -Infinity;
-  for (const s of g.sensors) for (let i = i0; i < T.length; i++) {
+  const on = g.sensors.filter((s) => shown(g, s.id));      // the scale fits the lines shown
+  for (const s of on.length ? on : g.sensors) for (let i = i0; i < T.length; i++) {
     const v = V[s.id]?.[i];
     if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v; }
   }
@@ -290,6 +321,7 @@ function draw() {
     for (const s of g.sensors) {
       const vals = V[s.id];
       if (!vals) continue;
+      const vis = shown(g, s.id);
       c.strokeStyle = s.color; c.lineWidth = 1.6; c.lineJoin = "round";
       const segs = [];            // runs of readings with a value
       let seg = null;
@@ -299,7 +331,7 @@ function draw() {
         if (!seg) segs.push(seg = []);
         seg.push([X(T[i]), Y(Math.min(Math.max(v, lo), hi))]);
       }
-      for (const pts of segs) {
+      if (vis) for (const pts of segs) {
         c.beginPath(); pts.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
         if (g.style === "area" && pts.length > 1) {
           c.lineTo(pts[pts.length - 1][0], h); c.lineTo(pts[0][0], h); c.closePath();
@@ -320,7 +352,7 @@ function draw() {
         chip.title = `${label(s.id)}: ${fmt(v, u)}` + (mn === Infinity ? "" : `, min ${fmt(mn, u)}, max ${fmt(mx, u)} in the time shown`);
       }
       if (warn != null && vals[T.length - 1] != null && vals[T.length - 1] >= warn) over = true;
-      if (hi_ != null && v != null) {
+      if (vis && hi_ != null && v != null) {
         c.fillStyle = s.color; c.beginPath(); c.arc(X(T[hi_]), Y(Math.min(Math.max(v, lo), hi)), 3, 0, 7); c.fill();
       }
     }
