@@ -705,3 +705,11 @@ def test_a_light_waits_for_openrgb_to_find_its_devices(cm, monkeypatch):
     monkeypatch.setattr(s, "_set", lambda kind, color: False)
     with pytest.raises(ValueError, match="sees no mousepad"):
         s.set_color("mousepad", rgb.ON)
+
+
+def test_uvicorn_can_serve_websockets():
+    """The mouse pad (/ws) and the PC audio (/ws/audio) are WebSockets: uvicorn takes them only
+    with a WebSocket library installed, else it answers them as plain GETs (404). The test
+    client does not go through uvicorn, so the other tests would not see it missing."""
+    import importlib.util
+    assert importlib.util.find_spec("websockets") or importlib.util.find_spec("wsproto")

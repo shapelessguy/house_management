@@ -11,6 +11,8 @@ dependencies = [
     "psutil>=5.9",
     "fastapi>=0.110",
     "uvicorn>=0.29",
+    # uvicorn serves WebSockets only with this installed (else /ws is a plain GET: 404): the mouse pad, the PC audio
+    "websockets>=13",
     # fastapi 0.165 calls get_logger() the old way; opentelemetry-api 1.46 broke it
     "opentelemetry-api<1.46",
     "dbus-next>=0.2.3; sys_platform == 'linux'",

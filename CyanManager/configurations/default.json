@@ -551,7 +551,8 @@
     "API Server": {
       "settings": {
         "Port": 10000
-      }
+      },
+      "enabled": true
     },
     "Hardware Monitor": {
       "enabled": true,
