@@ -1,10 +1,11 @@
 """The hardware monitor: its readings kept, its page's API on its own port, hardware that comes
-and goes; the sensors read here (psutil) and RivaTuner's memory parsed."""
+and goes; the sensors read here (psutil) and PresentMon's frames counted."""
 import json
 import socket
-import struct
 import time
 import urllib.request
+
+import pytest
 
 from cyanmanager.platform.common.sensors import Combined, PsutilSensors
 from cyanmanager.services.hwmonitor import NAME
@@ -100,18 +101,38 @@ def test_a_source_that_fails_says_so_and_the_others_are_read():
     assert [r["id"] for r in readings] == ["x"] and notes == ["Broken: no such device"]
 
 
-def test_rivatuner_framerate_of_the_last_drawn_game():
-    from cyanmanager.platform.windows.sensors import RTSS_APP, RTSS_HEADER, RTSS_SIGNATURE, rivatuner
-    entry, offset = 512, 64
+PM_HEADER = ("Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,AllowsTearing,"
+             "PresentMode,TimeInMs,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange").split(",")
 
-    def app(pid, name, t0, t1, frames, frametime_us):
-        raw = RTSS_APP.pack(pid, name, 0, t0, t1, frames) + struct.pack("<I", frametime_us)
-        return raw.ljust(entry, b"\0")
-    data = RTSS_HEADER.pack(RTSS_SIGNATURE, 0x20000, entry, offset, 3).ljust(offset, b"\0")
-    data += app(10, b"old.exe", 1000, 2000, 30, 33000) + app(0, b"", 0, 0, 0, 0) + app(11, b"game.exe", 4000, 5000, 144, 6900)
-    fps, frametime = rivatuner(data)
-    assert fps["value"] == 144 and abs(frametime["value"] - 6.9) < 1e-9 and fps["group"] == "FPS"
-    assert rivatuner(b"\0" * 64) == []
+
+def _pm_row(app, pid, mode, t, between):
+    return [app, str(pid), "0x1", "DXGI", "0", "512", "1", mode, f"{t:.4f}", "NA", between, "NA"]
+
+
+def test_presentmon_fps_of_the_fullscreen_game_else_the_window_in_front():
+    from cyanmanager.platform.windows.sensors import Presents
+    p = Presents()
+    p.header(PM_HEADER)
+    p.add(_pm_row("cs2.exe", 10, "Hardware: Independent Flip", 0.0, "NA"), now=0)     # its first frame: no time since
+    for i in range(1, 501):                 # 2.5 s at 200 fps: only the last second counted
+        p.add(_pm_row("cs2.exe", 10, "Hardware: Independent Flip", i * 5.0, "5.0"), now=0)
+    for i in range(1, 61):
+        p.add(_pm_row("firefox.exe", 20, "Composed: Flip", i * 16.0, "16.0"), now=0)
+    fps, frametime = p.readings(foreground=20, now=1)
+    assert fps["id"] == "fps" and abs(fps["value"] - 200) < 1e-9 and frametime["value"] == 5.0
+    assert len(p._apps[10]["frames"]) == 200
+
+    p.add(_pm_row("firefox.exe", 20, "Composed: Flip", 2000.0, "16.0"), now=2.5)
+    fps, _ = p.readings(foreground=20, now=3)       # the game stopped presenting 3 s ago: the window in front
+    assert abs(fps["value"] - 62.5) < 1e-9 and 10 not in p._apps
+    assert p.readings(foreground=99, now=3) == []    # in front: a window that presents nothing
+    assert p.readings(foreground=20, now=10) == []
+
+
+def test_presentmon_output_without_the_needed_columns_is_refused():
+    from cyanmanager.platform.windows.sensors import Presents
+    with pytest.raises(ValueError, match="MsBetweenPresents"):
+        Presents().header(["Application", "ProcessID", "PresentMode", "TimeInMs"])
 
 
 def test_intel_gpu_clock_and_usage_from_the_programs_counters(tmp_path, monkeypatch):

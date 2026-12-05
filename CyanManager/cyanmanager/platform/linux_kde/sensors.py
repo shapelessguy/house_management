@@ -130,7 +130,7 @@ class IntelGpuSensors:
 MANGOHUD_LOGS = Path.home() / ".cache" / "cyanmanager" / "mangohud"
 MANGOHUD_CONF = Path.home() / ".config" / "MangoHud" / "MangoHud.conf"
 CONF = """# Written by CyanManager's hardware monitor: MangoHud logs each game's FPS to a file it
-# reads (Linux has no RivaTuner to ask). Every game started with MangoHud (Steam launch
+# reads. Every game started with MangoHud (Steam launch
 # option `mangohud %command%`) logs, from its start.
 output_folder={folder}
 autostart_log=1

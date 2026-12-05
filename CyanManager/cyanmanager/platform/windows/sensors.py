@@ -1,96 +1,179 @@
-"""The hardware monitor's sensors on Windows: the FPS of the game RivaTuner Statistics Server
-draws on (its shared memory, "RTSSSharedMemoryV2"). CPU load, memory, network and disks are
-psutil's, the NVIDIA GPU NVML's (common/sensors.py).
+"""The hardware monitor's sensors on Windows: a game's FPS. CPU load, memory, network and
+disks are psutil's, the NVIDIA GPU NVML's (common/sensors.py).
 
-RivaTuner runs as administrator: its memory is read in the admin helper (`SharedMemory`,
-called through `Helper`).
+The FPS is PresentMon's (presentmon/, Intel's, bundled): it reads the frames every program
+presents from Windows' own events (ETW), nothing put into the game, so games that refuse
+overlays (CS2's Trusted Mode) are measured too. ETW needs administrator: it runs in the
+admin helper (`PresentMon`, called through `Helper`), started at the first reading and kept
+running, tied to the helper (it ends with it).
 """
 from __future__ import annotations
 
+import csv
 import ctypes
-import struct
+import logging
+import subprocess
+import threading
+import time
+from collections import deque
 from ctypes import wintypes
+from pathlib import Path
 
-FILE_MAP_READ = 0x0004
-ERROR_FILE_NOT_FOUND = 2
+log = logging.getLogger(__name__)
 
-RTSS = "RTSSSharedMemoryV2"
-RTSS_SIGNATURE = 0x52545353      # 'RTSS'
-RTSS_HEADER = struct.Struct("<IIIII")      # signature, version, app entry size, app array offset, app array size
-RTSS_APP = struct.Struct("<I260sIIII")     # pid, name, flags, time0, time1, frames (then the frame time...)
-RTSS_FRAMETIME = 4 + 260 + 4 * 4           # dwFrameTime, after frames
+PRESENTMON = Path(__file__).parent / "presentmon" / "PresentMon.exe"
+PRESENTMON_ARGS = ("--output_stdout", "--no_console_stats", "--session_name", "CyanManager",
+                   "--stop_existing_session", "--no_track_input", "--no_track_gpu",
+                   "--exclude", "dwm.exe")
+WINDOW_MS = 1000.0      # the FPS over the last second of a program's frames
+STALE_S = 2.0           # a program that presented nothing for this long is no longer counted
+RETRY_S = 60.0          # PresentMon ended: started again this long after its last start
+
+def _fps(frametimes: list[float]) -> list[dict]:
+    mean = sum(frametimes) / len(frametimes)
+    return [{"id": "fps", "group": "FPS", "name": "Framerate", "unit": "fps", "value": 1000.0 / mean},
+            {"id": "frametime", "group": "FPS", "name": "Frametime", "unit": "ms", "value": mean}]
 
 
-def _open(name: str) -> bytes | None:
-    """The shared memory's bytes now, or None if no program has it (the program not running)."""
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.OpenFileMappingW.restype = wintypes.HANDLE
-    k32.OpenFileMappingW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
-    k32.MapViewOfFile.restype = ctypes.c_void_p
-    k32.MapViewOfFile.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t)
-    k32.UnmapViewOfFile.argtypes = (ctypes.c_void_p,)
-    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+class Presents:
+    """PresentMon's rows, by program: the last second of each one's frames."""
 
-    class MBI(ctypes.Structure):
-        _fields_ = [("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p),
-                    ("AllocationProtect", wintypes.DWORD), ("PartitionId", wintypes.WORD),
-                    ("RegionSize", ctypes.c_size_t), ("State", wintypes.DWORD), ("Protect", wintypes.DWORD),
-                    ("Type", wintypes.DWORD)]
-    k32.VirtualQuery.argtypes = (ctypes.c_void_p, ctypes.POINTER(MBI), ctypes.c_size_t)
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._apps: dict[int, dict] = {}      # pid: {mode, seen (monotonic), frames: deque[(t ms, ms since last)]}
+        self._columns: dict[str, int] | None = None
 
-    handle = k32.OpenFileMappingW(FILE_MAP_READ, False, name)
-    if not handle:
-        err = ctypes.get_last_error()
-        if err == ERROR_FILE_NOT_FOUND:
-            return None
-        raise OSError(err, f"cannot open {name}: {ctypes.FormatError(err)}")
-    try:
-        view = k32.MapViewOfFile(handle, FILE_MAP_READ, 0, 0, 0)
-        if not view:
-            err = ctypes.get_last_error()
-            raise OSError(err, f"cannot read {name}: {ctypes.FormatError(err)}")
+    def header(self, row: list[str]) -> None:
+        need = ("ProcessID", "PresentMode", "TimeInMs", "MsBetweenPresents")
+        if not all(c in row for c in need):
+            raise ValueError(f"PresentMon's output has no {', '.join(c for c in need if c not in row)}")
+        self._columns = {c: row.index(c) for c in need}
+
+    def add(self, row: list[str], now: float | None = None) -> None:
+        c = self._columns
+        if c is None or len(row) <= max(c.values()):
+            return
         try:
-            mbi = MBI()
-            k32.VirtualQuery(view, ctypes.byref(mbi), ctypes.sizeof(mbi))
-            return ctypes.string_at(view, mbi.RegionSize)
-        finally:
-            k32.UnmapViewOfFile(view)
-    finally:
-        k32.CloseHandle(handle)
+            pid, t, between = int(row[c["ProcessID"]]), float(row[c["TimeInMs"]]), float(row[c["MsBetweenPresents"]])
+        except ValueError:          # "NA": a program's first frame
+            return
+        if between <= 0:
+            return
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            app = self._apps.setdefault(pid, {"frames": deque()})
+            app["mode"], app["seen"] = row[c["PresentMode"]], now
+            frames = app["frames"]
+            frames.append((t, between))
+            while frames and frames[0][0] <= t - WINDOW_MS:
+                frames.popleft()
+
+    def readings(self, foreground: int, now: float | None = None) -> list[dict]:
+        """The game's FPS: the fullscreen one (presenting in a Hardware flip mode) with the
+        most frames, else the window in front if it presents (a windowed game)."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            for pid in [p for p, a in self._apps.items() if now - a["seen"] > STALE_S]:
+                del self._apps[pid]
+            apps = {p: (a["mode"], [b for _, b in a["frames"]]) for p, a in self._apps.items()}
+        full = [(len(f), p) for p, (mode, f) in apps.items() if mode.startswith("Hardware")]
+        pid = max(full)[1] if full else foreground if foreground in apps else None
+        return _fps(apps[pid][1]) if pid is not None else []
 
 
-def rivatuner(data: bytes) -> list[dict]:
-    """The FPS of the game RivaTuner draws on (the one that drew a frame last)."""
-    sig, _, entry, offset, count = RTSS_HEADER.unpack_from(data)
-    if sig != RTSS_SIGNATURE:
-        return []
-    best = None
-    for i in range(count):
-        at = offset + i * entry
-        pid, name, _, t0, t1, frames = RTSS_APP.unpack_from(data, at)
-        if pid and t1 > t0 and (best is None or t1 > best[3]):
-            frametime = struct.unpack_from("<I", data, at + RTSS_FRAMETIME)[0]
-            best = (name, frames, t1 - t0, t1, frametime)
-    if best is None:
-        return []
-    name, frames, span, _, frametime = best
-    return [{"id": "fps", "group": "FPS", "name": "Framerate", "unit": "fps", "value": 1000.0 * frames / span},
-            {"id": "frametime", "group": "FPS", "name": "Frametime", "unit": "ms", "value": frametime / 1000.0}]
+def _foreground_pid() -> int:
+    u32 = ctypes.WinDLL("user32")
+    u32.GetForegroundWindow.restype = wintypes.HWND
+    u32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    pid = wintypes.DWORD()
+    hwnd = u32.GetForegroundWindow()
+    if hwnd:
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
 
 
-class SharedMemory:
-    """RivaTuner's FPS (in the admin helper)."""
+def _kill_with_us(proc: subprocess.Popen) -> None:
+    """A job object that ends the process when ours ends (its handle closed then): no
+    PresentMon left running after the helper."""
+    class Limits(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+
+    class Extended(ctypes.Structure):
+        _fields_ = [("Basic", Limits), ("Io", ctypes.c_uint64 * 6), ("ProcessMemoryLimit", ctypes.c_size_t),
+                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    k32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    k32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    job = k32.CreateJobObjectW(None, None)
+    info = Extended()
+    info.Basic.LimitFlags = 0x2000            # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not (job and k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))   # Extended limits
+            and k32.AssignProcessToJobObject(job, int(proc._handle))):
+        log.warning("PresentMon is not tied to the helper (error %s): it may outlive it", ctypes.get_last_error())
+    _JOBS.append(job)           # its handle kept open while we live
+
+
+_JOBS: list = []
+
+
+class PresentMon:
+    """PresentMon running, its CSV read in a thread of its own."""
+
+    def __init__(self, exe: Path = PRESENTMON):
+        self.exe = exe
+        self.presents = Presents()
+        self._proc: subprocess.Popen | None = None
+        self._error = ""
+        self._started = 0.0
+
+    def _start(self) -> None:
+        self.presents = Presents()
+        self._proc = subprocess.Popen([str(self.exe), *PRESENTMON_ARGS], stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
+                                      encoding="utf-8", errors="replace", creationflags=0x08000000)   # no window
+        _kill_with_us(self._proc)
+        threading.Thread(target=self._read, args=(self._proc, self.presents), name="presentmon", daemon=True).start()
+
+    def _read(self, proc: subprocess.Popen, presents: Presents) -> None:
+        rows = csv.reader(proc.stdout)
+        try:
+            presents.header(next(rows))
+            for row in rows:
+                presents.add(row)
+        except StopIteration:
+            pass
+        except Exception as e:
+            self._error = str(e)
+            proc.kill()
+        proc.wait()
+        if not self._error:
+            err = (proc.stderr.read() or "").strip().splitlines()
+            self._error = err[-1] if err else f"it ended (code {proc.returncode})"
+        log.warning("PresentMon: %s", self._error)
 
     def sensors(self) -> tuple[list[dict], list[str]]:
-        rtss = _open(RTSS)
-        if rtss is None:
-            return [], ["RivaTuner Statistics Server is not running: no FPS"]
-        return rivatuner(rtss), []
+        """The FPS, or why there is none (PresentMon missing, or it ended: started again a
+        minute after its last start)."""
+        if not self.exe.is_file():
+            return [], [f"PresentMon is missing: {self.exe}"]
+        if self._proc is None or (self._proc.poll() is not None and time.monotonic() - self._started > RETRY_S):
+            self._error, self._started = "", time.monotonic()
+            self._start()
+        elif self._proc.poll() is not None:
+            return [], [f"PresentMon: {self._error or 'it ended'}"]
+        return self.presents.readings(_foreground_pid()), []
 
 
 class Helper:
-    """SharedMemory, read by the admin helper."""
-    title = "RivaTuner"
+    """PresentMon, read by the admin helper."""
+    title = "FPS"
 
     def __init__(self, helper):
         self.helper = helper
