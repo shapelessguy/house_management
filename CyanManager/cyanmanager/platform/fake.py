@@ -13,7 +13,6 @@ from pathlib import Path
 from cyanmanager.core.models import (DesktopState, Display, InstalledApp, ProcessInfo, Rect, VirtualDesktop,
                                      WindowInfo, WindowState)
 from cyanmanager.core.ports import Platform
-from cyanmanager.services.hotkeys import NAME as HOTKEYS
 from cyanmanager.services.volume import NAME as VOLUME
 from cyanmanager.services.audio_stream import NAME as AUDIO_STREAM
 from cyanmanager.services.ports import INPUT, PROGRAMS, SOUND
@@ -21,7 +20,6 @@ from cyanmanager.services.power import NAME as POWER
 from cyanmanager.services.timer import NAME as TIMER
 from cyanmanager.services.hwmonitor import NAME as HWMONITOR
 from .common.rules import PosixRules
-from .windows.legacy import upgrade_profile
 
 
 def sample_displays() -> list[Display]:
@@ -364,8 +362,8 @@ def create(config_dir: Path | None = None) -> Platform:
     volume = FakeVolume()
     return Platform(key="linux", name="fake", desktop=FakeDesktop(), processes=FakeProcesses(),
                     catalog=FakeCatalog(), config_dir=Path(config_dir),
-                    rules=PosixRules(), upgrade_profile=upgrade_profile,
-                    audio=volume, backends={HOTKEYS: FakeHotkeys(), VOLUME: volume, INPUT: FakeInput(), SOUND: FakeSound(),
+                    rules=PosixRules(),
+                    audio=volume, hotkeys=FakeHotkeys(), backends={VOLUME: volume, INPUT: FakeInput(), SOUND: FakeSound(),
                               POWER: FakePower(), AUDIO_STREAM: FakeCapture(), PROGRAMS: FakePrograms(),
                               TIMER: FakeTimer(), HWMONITOR: FakeSensors()},
                     icons=FakeIcons(),

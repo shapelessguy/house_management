@@ -23,7 +23,7 @@ def test_steps_follow_the_old_curve():
 def test_actions_mute_at_zero_and_show(cm):
     vol = cm.services.get("Volume")
     b = vol.backend
-    hk = cm.services.get("Hotkeys")
+    hk = cm.hotkeys
     assert {"VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE", "SET_VOLUME"} <= set(hk.actions)
     vol.start()
     hk.run("SET_VOLUME", {"volume_level": "0.01"})
@@ -46,7 +46,7 @@ def test_volume_api(cm):
 
 def test_audio_output_by_part_of_its_name(cm):
     vol = cm.services.get("Volume")
-    hk = cm.services.get("Hotkeys")
+    hk = cm.hotkeys
     vol.start()
     hk.run("AUDIO_OUTPUT", {"device": "soundcore"})
     assert vol.backend.device() == "Soundcore Life Q30" and vol.backend.shown

@@ -8,6 +8,7 @@ import time
 from .models import (AppDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
                      WindowState)
 from .devices import Devices
+from .hotkeys import Hotkeys
 from .services import ServiceManager
 from .displays import display_order
 from .layout import capture, desktops_needed, plan
@@ -25,12 +26,13 @@ class CyanManager:
 
     def __init__(self, platform: Platform, store: ProfileStore | None = None):
         self.platform = platform
-        self.store = store or ProfileStore(platform.config_dir, platform.upgrade_profile)
+        self.store = store or ProfileStore(platform.config_dir)
         self._catalog: list[InstalledApp] = []
         self._catalog_at = 0.0
         self._catalog_lock = threading.Lock()
         self._icons: dict[tuple[str, str, int], tuple[bytes, str] | None] = {}
         self.devices = Devices(self)
+        self.hotkeys = Hotkeys(self, platform.hotkeys)
         self.services = ServiceManager(self)   # filled by cyanmanager.services.install (build.py)
 
     # ------------------------------------------------------------ scanning

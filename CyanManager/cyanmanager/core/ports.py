@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
+from .keys import Chord
 from .models import DesktopState, Display, InstalledApp, LaunchSpec, ProcessInfo, Rect, WindowInfo, WindowState
 
 
@@ -84,6 +85,22 @@ class ProgramRules(Protocol):
         ...
 
 
+class HotkeyBackend(Protocol):
+    """Global key chords: how they are taken from the OS is the platform's business
+    (a shortcut service, a keyboard hook, a helper program)."""
+
+    def bind(self, chords: Mapping[str, "Chord"], labels: Mapping[str, str],
+             on_press: Callable[[str], None]) -> Mapping[str, str | None]:
+        """Hold exactly these chords (id -> chord), letting go of any other held before.
+        labels: id -> what it does, for the OS's own shortcut lists. on_press(id) is called
+        on each press, from any thread. Returns id -> None if held, else why not."""
+        ...
+
+    def release(self) -> None:
+        """Let go of every chord (on exit: the keys must work again without us)."""
+        ...
+
+
 class Launcher(Protocol):
     """Starts programs: an installed entry (InstalledApp.id) or a command line."""
 
@@ -153,8 +170,8 @@ class Platform:
     catalog: AppCatalog
     config_dir: Path
     rules: ProgramRules
-    upgrade_profile: Callable[[dict], dict] | None = None   # a profile file as read -> as this version keeps it
-    # each service's OS part, by the service's name ({"Hotkeys": <its HotkeyBackend>}): the
+    hotkeys: HotkeyBackend | None = None    # global key chords, for core/hotkeys.py
+    # each service's OS part, by the service's name ({"Volume": <its backend>}): the
     # service defines what it needs (cyanmanager/services/<name>), the platform provides it
     backends: Mapping[str, Any] = field(default_factory=dict)
     icons: IconProvider | None = None

@@ -14,7 +14,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from cyanmanager.api.server import create_app
-from cyanmanager.platform.windows.legacy import upgrade_threads
 from cyanmanager.services.power.service import in_window
 from cyanmanager.services.rgb.service import parse_color
 from cyanmanager.platform.common.keynames import split_chord
@@ -33,7 +32,7 @@ def test_every_service_is_registered(cm):
     names = {s.name for s in cm.services.all()}
     assert "Devices" not in names              # the core's: cm.devices
     assert {"Volume", "CyanHouse", "PC devices", "Desk", "Start&Shutdown", "Audio Stream", "STT",
-            "Docling", "Clef-flash", "API Server", "Hotkeys", "Timer"} <= names
+            "Docling", "Clef-flash", "API Server", "Timer"} <= names
 
 
 def test_settings_have_defaults_and_are_checked(cm):
@@ -53,15 +52,6 @@ def test_settings_have_defaults_and_are_checked(cm):
     power = next(r for r in rows if r["name"] == "Start&Shutdown")
     assert {x["name"]: x["value"] for x in power["settings"]}["Shutdown"] is False
     assert c.put("/api/services/Start&Shutdown/settings", json={"x": 1}).status_code == 400
-
-
-def test_old_threads_become_services():
-    out = upgrade_threads({"STT service": {"enabled": False, "parameters": {"Model": "m"}},
-                           "Hotkeys": {"enabled": True, "parameters": {}},
-                           "Devices": {"enabled": True, "parameters": {"Speakers": "SPDIF-Out"}}},
-                          {"Hotkeys": {"enabled": False}})
-    assert out == {"STT": {"enabled": False, "settings": {"Model": "m"}}, "Hotkeys": {"enabled": False},
-                   "Devices": {"enabled": True, "settings": {"Speakers": "SPDIF-Out"}}}
 
 
 def test_devices_numbers_and_roles(cm):
@@ -741,3 +731,20 @@ def test_kde_reloads_plasmas_audio_module_when_it_turns_its_symbol_off_and_on(tm
     calls.clear()
     v.give_back()                       # nothing borrowed: Plasma left alone
     assert calls == []
+
+
+def test_audio_roles_are_the_profiles(cm):
+    c = TestClient(create_app(cm))
+    assert c.get("/api/devices").json()["roles"] == ["speakers", "headphones"]
+    c.put("/api/devices/audio/bt", json={"role": "headphones"})
+    dev = c.put("/api/devices/roles", json={"roles": ["speakers", "Living Room"]}).json()
+    assert dev["roles"] == ["speakers", "living room"]
+    assert {o["id"]: o["role"] for o in dev["audio"]}["bt"] is None          # headphones are gone
+    names = set(cm.services.actions())
+    assert "LIVING_ROOM" in names and "HEADPHONES" not in names
+    c.put("/api/devices/audio/bt", json={"role": "living room"})
+    cm.services.run_action("LIVING_ROOM")
+    assert cm.devices.output_role() == "living room"
+    assert c.put("/api/devices/roles", json={"roles": ["a!"]}).status_code == 400
+    assert c.put("/api/devices/roles", json={"roles": ["tv-1", "tv 1"]}).status_code == 400   # one action
+    assert cm.store.section("devices")["roles"] == ["speakers", "living room"]

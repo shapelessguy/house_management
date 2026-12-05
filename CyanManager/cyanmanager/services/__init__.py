@@ -9,7 +9,7 @@ A service is a package, cyanmanager/services/<name>/, split as the rest:
   api.py      its part of the web API, if any: add_routes(app, service)
 What several need from the OS (keys and mouse, sounds, programs) is in ports.py.
 Its settings: `settings` (core/services.py), or a section of the profile of its own
-(store.section / put_section) when they are a list (the hotkeys).
+(store.section / put_section) when they are more than settings (the Hardware Monitor's graphs).
 Neither the core nor another service imports a service: install() puts them in; one
 uses another only through cm.services (its actions, or by name, duck-typed).
 """
@@ -29,7 +29,6 @@ def install(cm: "CyanManager") -> None:
     from .cyanhouse import CyanHouseService
     from .desk import DeskService
     from .docling import DoclingService
-    from .hotkeys import NAME as HOTKEYS, HotkeyService
     from .hwmonitor import NAME as HWMONITOR, HardwareMonitorService
     from .ports import INPUT, PROGRAMS, SOUND
     from .power import NAME as POWER, PowerService
@@ -50,7 +49,6 @@ def install(cm: "CyanManager") -> None:
         DoclingService(cm),
         ClefService(cm, b.get(PROGRAMS)),
         ApiServerService(cm, b.get(INPUT)),
-        HotkeyService(cm, b.get(HOTKEYS)),
         HardwareMonitorService(cm, b.get(HWMONITOR)),
     ):
         cm.services.register(s)

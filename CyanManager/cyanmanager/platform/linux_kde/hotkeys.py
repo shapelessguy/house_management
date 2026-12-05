@@ -27,7 +27,7 @@ from typing import Callable, Mapping
 from dbus_next import Message, MessageType
 from dbus_next.aio import MessageBus
 
-from cyanmanager.services.hotkeys.keys import Chord
+from cyanmanager.core.keys import Chord
 from .borrowed import Borrowed
 
 log = logging.getLogger(__name__)

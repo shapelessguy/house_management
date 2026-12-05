@@ -1,4 +1,4 @@
-"""Windows 10 / 11. The Win32 parts are imported in create(): keys.py, legacy.py, edid.py
+"""Windows 10 / 11. The Win32 parts are imported in create(): keys.py, edid.py
 and geometry.py are pure and import anywhere (the old profiles are read on any OS)."""
 from __future__ import annotations
 
@@ -16,11 +16,9 @@ def create() -> Platform:
     from .autostart import RunKeyAutostart
     from .catalog import StartMenuCatalog
     from .desktop import WinDesktop
-    from cyanmanager.services.hotkeys import NAME as HOTKEYS
     from .hotkeys import WindowsHotkeys
     from .icons import WindowsIcons
     from .launcher import WindowsLauncher
-    from .legacy import upgrade_profile
     from cyanmanager.services.volume import NAME as VOLUME
     from .volume import WindowsVolume
     from cyanmanager.services.audio_stream import NAME as AUDIO_STREAM
@@ -58,7 +56,6 @@ def create() -> Platform:
     volume = WindowsVolume()
     helper = AdminHelper(admin.MODULE, admin.spawn, admin.set_prompt)   # every window move and input goes through it
     backends = {
-        HOTKEYS: WindowsHotkeys(),
         VOLUME: volume,
         INPUT: Forwarded(WindowsInput(), helper, admin.INPUT),
         SOUND: Sound(play, stop),
@@ -71,7 +68,7 @@ def create() -> Platform:
     catalog = StartMenuCatalog()
     return Platform(key="windows", name="windows", desktop=Forwarded(WinDesktop(), helper, admin.DESKTOP), processes=PsutilProcesses(),
                     catalog=catalog, config_dir=cfg, rules=WindowsRules(),
-                    upgrade_profile=upgrade_profile, backends=backends, icons=WindowsIcons(),
+                    hotkeys=WindowsHotkeys(), backends=backends, icons=WindowsIcons(),
                     launcher=AdminLauncher(WindowsLauncher(catalog), helper), admin=helper, autostart=RunKeyAutostart(), install_packages=install_packages, audio=volume,
                     install_script=scripts_in(Path(__file__).parent / "install", ".ps1"),
                     run_script=run_script)

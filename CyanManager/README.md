@@ -16,7 +16,7 @@ cyanmanager/
     linux_kde/ KWin scripts over D-Bus (windows, screens), desktop entries (installed apps),
                kglobalaccel (hotkeys)
     windows/   Win32 through ctypes (windows, screens, hotkeys, icons), pyvda (virtual desktops),
-               the Start menu (installed apps); legacy.py reads the old CyanManager's profiles
+               the Start menu (installed apps)
     common/    what is shared: processes through psutil, path rules, display ids, PNG
     fake.py    a made-up desktop for tests and for machines with no backend
   api/         the web API (FastAPI)
@@ -61,8 +61,10 @@ gap after it on the map.
 The logic is in the core: `core/keys.py` names keys the same on every OS
 ("Ctrl+Alt+Num6"), `core/actions.py` is what a hotkey can do (the old functions
 come back there under their old names), `core/hotkeys.py` keeps the OS holding
-exactly the profile's chords and runs a press on a worker thread. Old profiles'
-hotkeys (Windows virtual-key codes) are read as they are (`platform/windows/legacy.py`).
+exactly the profile's chords and runs a press on a worker thread. The profile's
+`"hotkeys": {"enabled": true, "keyboard": "96%", "bindings": [...]}` holds them:
+`enabled` off lets go of every key (the page's power button), `keyboard` is the layout
+the page draws (full, 96%, tkl, 75%, 60%).
 
 How a chord is taken from the OS is the platform's `HotkeyBackend`:
 
@@ -73,13 +75,14 @@ How a chord is taken from the OS is the platform's `HotkeyBackend`:
   KeyboardHotkeys.exe is not needed). A chord another program holds is "taken";
   a few Win+ chords belong to the shell and cannot be had.
 
-Hotkeys run as a service (below); `python -m cyanmanager hotkeys` / `actions` list them.
+They start and stop with the services (`serve --no-services`: neither);
+`python -m cyanmanager hotkeys` / `actions` list them.
 
 ## Services
 
 What keeps running (the old CyanManager's threads): `core/services.py`. A service
 is anything with a name, `start()`, `stop()` and `running`; its logic stays in its
-own module. The profile's `"services": {"Hotkeys": {"enabled": true}}` says which
+own module. The profile's `"services": {"Volume": {"enabled": true}}` says which
 run; a profile switch or an on/off from the page starts and stops them at once.
 `serve` runs the profile's services (`--no-services`: none); `python -m cyanmanager
 services` lists them, `service NAME on|off` sets one in the profile.

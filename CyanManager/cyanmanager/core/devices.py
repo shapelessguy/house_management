@@ -1,16 +1,18 @@
 """The PC's screens and audio outputs, and what the profile calls them: each screen may have a
-number (Screen 1, Screen 2...: PRIMARY_SCREEN_<n> makes it primary), each output a role
-(speakers, headphones: SPEAKERS / HEADPHONES switch to it).
+number (Screen 1, Screen 2...: PRIMARY_SCREEN_<n> makes it primary), each output a role,
+one of the profile's (speakers, headphones by default: SPEAKERS / HEADPHONES switch to it).
 
 Kept in the profile as
     "devices": {"screens": {<display id>: {"name": ..., "number": 1}},
-                "audio":   {<output id>:  {"name": ..., "role": "speakers"}}}
+                "audio":   {<output id>:  {"name": ..., "role": "speakers"}},
+                "roles":   ["speakers", "headphones", "tv"]}
 by id, so a screen or a pair of headphones not there now keeps its number or role (and is
 listed, not connected). A number or a role belongs to one device at a time: giving it to
 another swaps them.
 """
 from __future__ import annotations
 
+import re
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -19,7 +21,13 @@ from .actions import Action
 if TYPE_CHECKING:
     from .manager import CyanManager
 
-ROLES = ("speakers", "headphones")
+DEFAULT_ROLES = ("speakers", "headphones")
+_ROLE = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,31}$")
+
+
+def role_action(role: str) -> str:
+    """The action that switches to it: "speakers" -> SPEAKERS, "living room" -> LIVING_ROOM."""
+    return re.sub(r"[^A-Za-z0-9]+", "_", role).strip("_").upper()
 SECTION = "devices"
 
 
@@ -34,7 +42,12 @@ class Devices:
         saved = self.cm.store.section(SECTION, None)
         if not isinstance(saved, dict):
             saved = self._from_old_settings()
-        return {"screens": dict(saved.get("screens") or {}), "audio": dict(saved.get("audio") or {})}
+        roles = saved.get("roles")
+        return {"screens": dict(saved.get("screens") or {}), "audio": dict(saved.get("audio") or {}),
+                "roles": list(roles) if isinstance(roles, list) else list(DEFAULT_ROLES)}
+
+    def roles(self) -> list[str]:
+        return self._saved()["roles"]
 
     def _outputs(self) -> list[dict]:
         audio = self.cm.platform.audio
@@ -68,7 +81,7 @@ class Devices:
         return out
 
     def describe(self) -> dict[str, Any]:
-        return {"screens": self.screens(), "audio": self.audio(), "roles": list(ROLES),
+        return {"screens": self.screens(), "audio": self.audio(), "roles": self.roles(),
                 "has_audio": self.cm.platform.audio is not None}
 
     # ------------------------------------------------------------ naming them
@@ -100,9 +113,29 @@ class Devices:
         hit = next((o for o in self.audio() if o["id"] == output_id), None)
         if hit is None:
             raise KeyError(f"no audio output {output_id!r}")
-        if role is not None and role not in ROLES:
-            raise ValueError(f"a role is one of {', '.join(ROLES)}")
+        roles = self.roles()
+        if role is not None and role not in roles:
+            raise ValueError(f"a role is one of {', '.join(roles)}")
         self._assign("audio", "role", output_id, role, hit["name"])
+        return self.describe()
+
+    def set_roles(self, roles: list[str]) -> dict:
+        """The roles there are (lower case, letters, digits, spaces, - and _): an output whose
+        role is no longer one loses it."""
+        out: list[str] = []
+        for r in roles:
+            r = str(r).strip().casefold()
+            if not _ROLE.match(r):
+                raise ValueError(f"a role is up to 32 letters, digits, spaces, - or _: {r!r}")
+            if r not in out:
+                out.append(r)
+        if len({role_action(r) for r in out}) < len(out):
+            raise ValueError("two roles would have the same action")
+        with self._lock:
+            saved = self._saved()
+            saved["roles"] = out
+            saved["audio"] = {i: v for i, v in saved["audio"].items() if v.get("role") in out}
+            self.cm.store.put_section(SECTION, saved)
         return self.describe()
 
     # ------------------------------------------------------------ using them
@@ -138,10 +171,11 @@ class Devices:
         return self.cm.set_primary([hit["id"]])
 
     def actions(self) -> list[Action]:
-        out = [Action(r.upper(), f"Switch the audio output to the {r}.", lambda cm, a, r=r: self.use_role(r))
-               for r in ROLES]
+        saved = self._saved()
+        out = [Action(role_action(r), f"Switch the audio output to the {r}.", lambda cm, a, r=r: self.use_role(r))
+               for r in saved["roles"]]
         # from the profile only: asking the OS for its screens is slow, and this is asked often
-        numbers = sorted({v.get("number") for v in self._saved()["screens"].values() if v.get("number")} | {1, 2})
+        numbers = sorted({v.get("number") for v in saved["screens"].values() if v.get("number")} | {1, 2})
         out += [Action(f"PRIMARY_SCREEN_{n}", f"Make screen {n} the primary display.",
                        lambda cm, a, n=n: self.make_primary(n)) for n in numbers]
         return out
@@ -155,7 +189,7 @@ class Devices:
         saved: dict[str, dict] = {"screens": {}, "audio": {}}
         if not old:
             return saved
-        for role in ROLES:
+        for role in DEFAULT_ROLES:
             want = str(old.get(role.capitalize()) or "").casefold()
             hit = next((o for o in self._outputs() if want and (want in o["name"].casefold()
                                                                    or want in o["id"].casefold())), None)

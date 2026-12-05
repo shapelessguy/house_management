@@ -14,7 +14,7 @@ import queue
 import threading
 from typing import Callable, Mapping
 
-from cyanmanager.services.hotkeys.keys import Chord
+from cyanmanager.core.keys import Chord
 from . import win32
 from .keys import to_vk
 

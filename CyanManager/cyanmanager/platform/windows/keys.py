@@ -1,11 +1,10 @@
 """Key chords as Windows names them: virtual-key codes and RegisterHotKey's modifier bits.
 
-Pure data, importable on any OS: the old CyanManager's profiles stored hotkeys as these
-codes, and are read wherever they are opened (legacy.py).
+Pure data, importable on any OS (tested anywhere).
 """
 from __future__ import annotations
 
-from cyanmanager.services.hotkeys.keys import Chord, ChordError
+from cyanmanager.core.keys import Chord
 
 # The virtual-key code of each key (NumEnter has none of its own: it is Enter).
 VK: dict[str, int] = {
@@ -22,16 +21,8 @@ VK: dict[str, int] = {
     "Semicolon": 0xBA, "Equal": 0xBB, "Comma": 0xBC, "Minus": 0xBD, "Period": 0xBE, "Slash": 0xBF,
     "Backquote": 0xC0, "BracketLeft": 0xDB, "Backslash": 0xDC, "BracketRight": 0xDD, "Quote": 0xDE,
 }
-_VK_NAME = {vk: name for name, vk in VK.items()}
 # RegisterHotKey's modifier bits
 MOD = {"Alt": 1, "Ctrl": 2, "Shift": 4, "Meta": 8}
-
-
-def from_vk(vk: int, mods: int) -> Chord:
-    name = _VK_NAME.get(int(vk))
-    if name is None:
-        raise ChordError(f"no key for Windows virtual-key code {vk}")
-    return Chord(name, frozenset(m for m, bit in MOD.items() if int(mods) & bit))
 
 
 def to_vk(chord: Chord) -> tuple[int, int]:

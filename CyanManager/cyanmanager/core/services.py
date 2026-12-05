@@ -2,7 +2,7 @@
 
 A service is anything with a name, start(), stop() and `running`; it lives in
 cyanmanager/services/<name>/ and is registered from there: this only decides when it runs.
-The profile says which are on ("services": {"Hotkeys": {"enabled": true}}); a
+The profile says which are on ("services": {"Volume": {"enabled": true}}); a
 service the profile does not mention runs if it is on by default. On a profile
 switch, or an on/off from the page, the running set is brought in line.
 

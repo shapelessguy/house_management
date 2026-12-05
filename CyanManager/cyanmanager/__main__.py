@@ -8,11 +8,10 @@
   add WINDOW_ID [NAME]  make an application of an open window and save it
   remove NAME           remove an application from the profile
   profile [NAME]        the profiles; with NAME, switch to it
-  import FOLDER         copy the old CyanManager's configurations/*.json here (converted)
   link                  link applications to this OS's installed apps of the same name
   hotkeys               the profile's hotkeys
   actions               what a hotkey can do
-  services              the services (hotkeys...): on or off in this profile
+  services              the services: on or off in this profile
   service NAME on|off   turn one on or off in the profile
   admin-prompt on|off   whether the admin helper's start asks for the password (off: never;
                         anything running as you then gets admin rights without one)
@@ -45,7 +44,6 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("add"); p.add_argument("window_id"); p.add_argument("name", nargs="?")
     p = sub.add_parser("remove"); p.add_argument("name")
     p = sub.add_parser("profile"); p.add_argument("name", nargs="?")
-    p = sub.add_parser("import"); p.add_argument("folder"); p.add_argument("--overwrite", action="store_true")
     sub.add_parser("link")
     p = sub.add_parser("service"); p.add_argument("name"); p.add_argument("state", choices=("on", "off"))
     p = sub.add_parser("autostart"); p.add_argument("state", choices=("on", "off"))
@@ -56,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     cm = build(load_platform(a.platform))
-    hotkeys = cm.services.get("Hotkeys")
+    hotkeys = cm.hotkeys
     out = lambda obj: print(json.dumps(obj, indent=2, ensure_ascii=False))
 
     if a.cmd == "serve":
@@ -168,23 +166,6 @@ def main(argv: list[str] | None = None) -> int:
             cm.store.switch(a.name)
         for n in cm.store.list_profiles():
             print(("* " if n == cm.store.profile else "  ") + n)
-    elif a.cmd == "import":
-        from pathlib import Path
-        dest = cm.store.profiles_dir
-        for src in sorted(Path(a.folder).glob("*.json")):
-            target = dest / src.name
-            if target.exists() and not a.overwrite:
-                print(f"  {src.name}: already here, skipped (--overwrite to replace)")
-                continue
-            target.write_bytes(src.read_bytes())
-            print(f"  {src.name}: copied")
-        current = cm.store.profile
-        for name in cm.store.list_profiles():   # each one read (converted), linked and saved
-            cm.store.switch(name)
-            linked = cm.link_installed_apps()
-            cm.store.put_apps([])
-            print(f"  {name}: {len(cm.store.list_apps())} applications" + (f", linked here: {', '.join(linked)}" if linked else ""))
-        cm.store.switch(current)
     elif a.cmd == "link":
         print("Linked:", ", ".join(cm.link_installed_apps()) or "nothing")
     elif a.cmd == "remove":

@@ -8,11 +8,9 @@ from pathlib import Path
 from ..common.packages import install as install_packages, run_script, scripts_in
 from ..common.processes import PsutilProcesses
 from ..common.rules import PosixRules
-from ..windows.legacy import upgrade_profile
 from .borrowed import Borrowed
 from .catalog import DesktopEntryCatalog
 from .desktop import KdeDesktop
-from cyanmanager.services.hotkeys import NAME as HOTKEYS
 from cyanmanager.services.volume import NAME as VOLUME
 from .hotkeys import KdeHotkeys
 from .icons import ThemeIcons
@@ -44,7 +42,6 @@ def create() -> Platform:
     volume = KdeVolume(borrowed)
     helper = AdminHelper(admin.MODULE, admin.spawn, admin.set_prompt)
     backends = {
-        HOTKEYS: KdeHotkeys(borrowed=borrowed),
         VOLUME: volume,
         INPUT: KdeInput(),
         SOUND: Sound(player.play, player.stop),
@@ -56,7 +53,7 @@ def create() -> Platform:
     }
     return Platform(key="linux", name="linux_kde", desktop=KdeDesktop(bridge), processes=PsutilProcesses(),
                     catalog=DesktopEntryCatalog(), config_dir=config_dir(),
-                    rules=PosixRules(), upgrade_profile=upgrade_profile, backends=backends, icons=ThemeIcons(),
+                    rules=PosixRules(), hotkeys=KdeHotkeys(borrowed=borrowed), backends=backends, icons=ThemeIcons(),
                     launcher=AdminLauncher(DesktopLauncher(), helper), admin=helper, autostart=XdgAutostart(), install_packages=install_packages, audio=volume,
                     install_script=scripts_in(Path(__file__).parent / "install", ".sh"),
                     run_script=run_script)

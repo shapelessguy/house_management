@@ -92,7 +92,8 @@
       "startup": true,
       "placement": {
         "desktops": [
-          2
+          2,
+          3
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
         "rect": {
@@ -138,7 +139,8 @@
       "startup": true,
       "placement": {
         "desktops": [
-          2
+          2,
+          3
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
         "rect": {
@@ -184,7 +186,8 @@
       "startup": true,
       "placement": {
         "desktops": [
-          2
+          2,
+          3
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
         "rect": {
@@ -349,7 +352,8 @@
       "startup": true,
       "placement": {
         "desktops": [
-          1
+          1,
+          3
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
         "rect": {
@@ -362,158 +366,188 @@
         "enabled": true,
         "on_top": false
       }
+    },
+    "Steam": {
+      "match": {},
+      "launch": {
+        "linux": {
+          "entry": "steam",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          3
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+        "rect": {
+          "x": 758,
+          "y": 0,
+          "width": 1162,
+          "height": 1080
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
     }
   },
-  "hotkeys": [
-    {
-      "keys": "VolumeUp",
-      "action": "VOLUME_UP",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "VolumeDown",
-      "action": "VOLUME_DOWN",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Num0",
-      "action": "ORDER",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "F1",
-      "action": "ORDER",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Num1",
-      "action": "HEADPHONES",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Num3",
-      "action": "SPEAKERS",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Num9",
-      "action": "SNAPSHOT",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Num8",
-      "action": "TURN_ON_MONITORS",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Num2",
-      "action": "SHUTDOWN_MONITORS",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "NumSubtract",
-      "action": "SHOW_ALARM",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Num7",
-      "action": "TYPE_PASSWORD",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+NumSubtract",
-      "action": "SPECIAL",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num1",
-      "action": "LIGHTS_ON",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num2",
-      "action": "LIGHTS_OFF",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num3",
-      "action": "LIGHTS_AUTO",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num4",
-      "action": "TOP_RGB",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num5",
-      "action": "TOP_COL_CHANGE",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num6",
-      "action": "TOP_HEART",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num7",
-      "action": "TOP_POWER",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num8",
-      "action": "TOP_BRIGHT_MINUS",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Num9",
-      "action": "TOP_BRIGHT_PLUS",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Num6",
-      "action": "AUDIO_POWER",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Ctrl+Alt+Num6",
-      "action": "TV_POWER",
-      "args": {},
-      "enabled": true
-    },
-    {
-      "keys": "Alt+Num6",
-      "action": "TV_OK",
-      "args": {},
-      "enabled": true
-    }
-  ],
+  "hotkeys": {
+    "enabled": false,
+    "keyboard": "96%",
+    "bindings": [
+      {
+        "keys": "VolumeUp",
+        "action": "VOLUME_UP",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "VolumeDown",
+        "action": "VOLUME_DOWN",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num0",
+        "action": "ORDER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "F1",
+        "action": "ORDER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num1",
+        "action": "HEADPHONES",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num3",
+        "action": "SPEAKERS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num9",
+        "action": "SNAPSHOT",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num8",
+        "action": "TURN_ON_MONITORS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num2",
+        "action": "SHUTDOWN_MONITORS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "NumSubtract",
+        "action": "SHOW_ALARM",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num7",
+        "action": "TYPE_PASSWORD",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+NumSubtract",
+        "action": "SPECIAL",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num1",
+        "action": "LIGHTS_ON",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num2",
+        "action": "LIGHTS_OFF",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num3",
+        "action": "LIGHTS_AUTO",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num4",
+        "action": "TOP_RGB",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num5",
+        "action": "TOP_COL_CHANGE",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num6",
+        "action": "TOP_HEART",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num7",
+        "action": "TOP_POWER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num8",
+        "action": "TOP_BRIGHT_MINUS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num9",
+        "action": "TOP_BRIGHT_PLUS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num6",
+        "action": "AUDIO_POWER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Alt+Num6",
+        "action": "TV_POWER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Alt+Num6",
+        "action": "TV_OK",
+        "args": {},
+        "enabled": true
+      }
+    ]
+  },
   "services": {
-    "Hotkeys": {
-      "enabled": true
-    },
     "Docling": {
       "enabled": false
     },
@@ -580,14 +614,6 @@
       }
     },
     "audio": {
-      "{0.0.0.00000000}.{5363e180-dec0-4cc4-bb76-2520db7214eb}": {
-        "name": "Headphones (Soundcore Life Q30)",
-        "role": "headphones"
-      },
-      "{0.0.0.00000000}.{0fdb8c4d-19c7-4dfa-8a22-323199a4e4e7}": {
-        "name": "SPDIF-Out (Sound Blaster Z SE)",
-        "role": "speakers"
-      },
       "bluez_output.AC_12_2F_23_F7_F3.1": {
         "name": "Soundcore Life Q30",
         "role": "headphones"
@@ -596,7 +622,11 @@
         "name": "SB Audigy Fx Digital",
         "role": "speakers"
       }
-    }
+    },
+    "roles": [
+      "speakers",
+      "headphones"
+    ]
   },
   "hwmonitor": {
     "window": 60,

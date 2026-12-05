@@ -1,11 +1,16 @@
-"""Hotkeys: which key chord runs which action. The logic is all here; how a chord is
-grabbed from the OS (a global-shortcut service, a hook, an external program) is the
-platform's "Hotkeys" backend (port.py). The bindings are the profile's "hotkeys" section.
+"""Hotkeys: which key chord runs which action, part of the core. How a chord is grabbed
+from the OS (a global-shortcut service, a hook, an external program) is the platform's
+(ports.HotkeyBackend, Platform.hotkeys).
 
-The profile is the truth: on start, and on every change of the profile's hotkeys,
-the backend is told to grab exactly the chords of the enabled bindings whose action
-exists, and to let go of any other. A press is queued and run on one worker thread,
-so the backend's thread never waits for an action, and actions never overlap.
+The profile's "hotkeys" section:
+    {"enabled": true, "keyboard": "96%", "bindings": [{"keys", "action", "args", "enabled"}]}
+enabled: whether any is grabbed (off: every key is let go); keyboard: the layout the page
+draws (KEYBOARDS).
+
+The profile is the truth: on start, and on every change of the profile, the backend is
+told to grab exactly the chords of the enabled bindings whose action exists (none when the
+hotkeys are off), and to let go of any other. A press is queued and run on one worker
+thread, so the backend's thread never waits for an action, and actions never overlap.
 """
 from __future__ import annotations
 
@@ -15,15 +20,16 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from cyanmanager.core.actions import Action
+from .actions import Action
 from .keys import Chord, ChordError
 
 if TYPE_CHECKING:
-    from cyanmanager.core.manager import CyanManager
-    from .port import HotkeyBackend
+    from .manager import CyanManager
+    from .ports import HotkeyBackend
 
-NAME = "Hotkeys"
 SECTION = "hotkeys"
+KEYBOARDS = ("full", "96%", "tkl", "75%", "60%")     # the layouts the page draws
+DEFAULT_KEYBOARD = "full"
 
 log = logging.getLogger(__name__)
 
@@ -57,11 +63,12 @@ ACTIVE, OFF, STOPPED, BAD_KEYS, NO_ACTION, BAD_ARGS, TAKEN = (
     "active", "off", "stopped", "bad_keys", "no_action", "bad_args", "taken")
 
 
-class HotkeyService:
-    """The hotkeys, as a service (services.py): start() grabs the profile's chords."""
-    name = NAME
-    description = "Global key chords that run actions, also when the page is closed."
-    default_enabled = True
+class HotkeyError(ValueError):
+    pass
+
+
+class Hotkeys:
+    """start() (with the services) grabs the profile's chords while they are on; stop() lets go."""
 
     def __init__(self, cm: "CyanManager", backend: "HotkeyBackend | None",
                  actions: dict[str, Action] | None = None):
@@ -79,7 +86,7 @@ class HotkeyService:
 
     @property
     def actions(self) -> dict[str, Action]:
-        """The core's actions, and those the other services offer (actions())."""
+        """The core's actions, and those the services offer (actions())."""
         if self._actions is not None:
             return self._actions
         return self.cm.services.actions()
@@ -89,10 +96,6 @@ class HotkeyService:
     @property
     def running(self) -> bool:
         return self._running
-
-    @property
-    def available(self) -> str | None:
-        return None if self.backend is not None else "no global hotkeys on this platform yet"
 
     def start(self) -> None:
         if self._running or self.backend is None:
@@ -118,6 +121,34 @@ class HotkeyService:
         except Exception:
             log.exception("hotkeys: release failed")
         self._grab, self._by_chord, self._synced = {}, {}, None
+
+    # ------------------------------------------------------------ the profile's section
+
+    def config(self) -> dict:
+        """{"enabled", "keyboard", "bindings"} as saved; HotkeyError if it is not that."""
+        c = self.cm.store.section(SECTION, None)
+        if c is None:
+            return {"enabled": True, "keyboard": DEFAULT_KEYBOARD, "bindings": []}
+        if not isinstance(c, dict) or not isinstance(c.get("bindings", []), list):
+            raise HotkeyError(f'the profile\'s "{SECTION}" is not {{"enabled", "keyboard", "bindings"}}')
+        return {"enabled": bool(c.get("enabled", True)), "keyboard": str(c.get("keyboard") or DEFAULT_KEYBOARD),
+                "bindings": c.get("bindings", [])}
+
+    def _put(self, **changes) -> None:
+        self.cm.store.put_section(SECTION, {**self.config(), **changes})
+
+    @property
+    def enabled(self) -> bool:
+        return self.config()["enabled"]
+
+    def set_enabled(self, on: bool) -> None:
+        self._put(enabled=bool(on))
+        self.sync(wait=True)
+
+    def set_keyboard(self, name: str) -> None:
+        if name not in KEYBOARDS:
+            raise HotkeyError(f"a keyboard is one of {', '.join(KEYBOARDS)}")
+        self._put(keyboard=name)
 
     def _store_changed(self) -> None:
         self._queue.put(("sync", None))
@@ -168,7 +199,8 @@ class HotkeyService:
         return out
 
     def _do_sync(self) -> None:
-        bindings = self.bindings()
+        c = self.config()
+        bindings = self.bindings() if c["enabled"] else []
         snapshot = [b.to_dict() for b in bindings]
         if snapshot == self._synced:
             return
@@ -194,15 +226,11 @@ class HotkeyService:
 
     # ------------------------------------------------------------ the page's side
 
-    def add_routes(self, app) -> None:
-        from .api import add_routes
-        add_routes(app, self)
-
     def bindings(self) -> list[Binding]:
-        return [Binding.from_dict(h) for h in self.cm.store.section(SECTION, []) or [] if isinstance(h, dict)]
+        return [Binding.from_dict(h) for h in self.config()["bindings"] if isinstance(h, dict)]
 
     def put_bindings(self, bindings: list[Binding]) -> None:
-        self.cm.store.put_section(SECTION, [b.to_dict() for b in bindings])
+        self._put(bindings=[b.to_dict() for b in bindings])
 
     def run(self, action: str, args: dict | None = None) -> Any:
         a = self.actions.get(action)
@@ -218,7 +246,7 @@ class HotkeyService:
         self._pressed(slug)
         return n
 
-    def status(self, b: Binding, actions: dict[str, Action] | None = None) -> tuple[str, str]:
+    def status(self, b: Binding, actions: dict[str, Action] | None = None, on: bool = True) -> tuple[str, str]:
         if not b.enabled:
             return OFF, ""
         try:
@@ -232,14 +260,16 @@ class HotkeyService:
             a.check(b.args)
         except ValueError as e:
             return BAD_ARGS, str(e)
+        if not on:
+            return OFF, ""
         if not self._running:
             return STOPPED, "hotkeys are not running" if self.backend else "no hotkeys on this platform"
         why = self._grab.get(chord.slug, "not registered yet")
         return (ACTIVE, "") if why is None else (TAKEN, why)
 
     def describe(self) -> list[dict]:
-        out, actions = [], self.actions          # once: every service is asked for its actions
+        out, actions, on = [], self.actions, self.enabled     # once: every service is asked for its actions
         for b in self.bindings():
-            state, detail = self.status(b, actions)
+            state, detail = self.status(b, actions, on)
             out.append({**b.to_dict(), "status": state, "detail": detail})
         return out

@@ -19,6 +19,7 @@ from cyanmanager.core.models import AppDefinition, AppPlacement, Rect, WindowSta
 from cyanmanager.core.layout import desktops_needed
 from cyanmanager.core.placement import MODES
 from cyanmanager.core.store import ProfileError
+from .hotkeys import add_routes as add_hotkey_routes
 
 STATIC = Path(__file__).parent / "static"
 log = logging.getLogger(__name__)
@@ -69,7 +70,8 @@ class SetWindow(BaseModel):
 
 
 def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
-    """run_services: start the profile's services with the server and stop them with it.
+    """run_services: start the profile's services and the hotkeys with the server, and stop
+    them with it.
     Here and not around uvicorn.run(): after a SIGTERM uvicorn sends the signal to itself
     again once shut down, so code after run() never runs, and the hotkeys' keys stayed held."""
 
@@ -81,10 +83,15 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
             except Exception as e:
                 log.error("%s", e)
             await run_in_threadpool(cm.services.start_all)
+            try:
+                await run_in_threadpool(cm.hotkeys.start)
+            except Exception as e:
+                log.error("hotkeys: %s", e)
         try:
             yield
         finally:
             if run_services:
+                await run_in_threadpool(cm.hotkeys.stop)
                 await run_in_threadpool(cm.services.stop_all)
                 cm.stop_admin()
 
@@ -309,9 +316,20 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         except ProfileError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
+    @app.put("/api/devices/roles")
+    def audio_roles(body: dict):
+        """{"roles": ["speakers", "headphones", "tv"]}: the roles an output can have."""
+        roles = body.get("roles")
+        if not isinstance(roles, list):
+            raise bad(ValueError('{"roles": [...]}'))
+        try:
+            return cm.devices.set_roles(roles)
+        except ValueError as e:
+            raise bad(e)
+
     @app.put("/api/devices/audio/{output_id:path}")
     def audio_role(output_id: str, body: dict):
-        """{"role": "speakers" | "headphones" | null}, whoever had it takes this one's old role;
+        """{"role": one of the roles, or null}, whoever had it takes this one's old role;
         {"default": true}: play through it now."""
         try:
             if body.get("default"):
@@ -347,6 +365,8 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         except ProfileError as e:
             raise bad(e)
         return state()
+
+    add_hotkey_routes(app, cm)
 
     for service in cm.services.all():        # each service's own part of the API
         add = getattr(service, "add_routes", None)

@@ -73,17 +73,6 @@ def test_windows_follow_the_processes():
     assert [w.id for w in unmatched] == ["b"]
 
 
-def test_saved_process_and_command_line_fields_become_the_program():
-    from cyanmanager.platform.windows.legacy import upgrade_app
-    a = AppDefinition.from_dict("X", upgrade_app({"match": {
-        "linux": {"app_id": "", "process": "", "cmdline_contains": "llm_client.py provider"},
-        "windows": {"process": "Mattermost.exe", "title_include": ["Mattermost"]}},
-        "launch": {"windows": {"entry": "Mattermost"}}}))
-    assert a.launch["linux"].command == ["python3", "llm_client.py", "provider"]
-    assert a.launch["windows"].process == "Mattermost.exe" and a.match["windows"].title == "Mattermost"
-    assert "process" not in a.to_dict()["match"]["windows"]
-
-
 def test_a_wrapper_script_and_what_a_run_starts_are_the_applications():
     prog = program_of(LaunchSpec(entry="claude"), LINUX, "/usr/bin/claude-wrapper %u")
     procs = [ProcessInfo(1, "systemd"),

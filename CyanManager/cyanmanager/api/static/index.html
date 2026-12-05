@@ -126,7 +126,10 @@
   /* rows */
   .list { display: grid; gap: 8px; }
   /* hotkeys and services: side by side, as many per row as fit (2-3 on a wide screen) */
-  #hk-list, #sv-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); align-items: start; }
+  #hk-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); align-items: start; }
+  /* services: masonry, each card right under the one above (no holes beside a tall one), even gaps both ways */
+  #sv-list { display: block; columns: 3 480px; column-gap: 12px; }
+  #sv-list > .svcard { break-inside: avoid; margin-bottom: 12px; }
   /* the desktops' title bar as tall in both views: the layout's has the Apply button, the live one none */
   #deskbar > .bar { min-height: 34px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
@@ -249,10 +252,32 @@
   .dvcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px 24px; align-items: start; }
   .dvcols h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
   .dvcols .row { flex-wrap: nowrap; }
+  /* the roles: a card each (its outputs, its hotkey action), then a dashed one to add another */
+  .dv-roles-head { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 8px; }
+  .dv-roles-head h3 { margin: 0; }
+  .dv-roles-head .meta { color: var(--muted); font-size: 12px; }
+  .dv-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .role { position: relative; display: grid; gap: 2px; align-content: start; min-width: 0;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; transition: border-color .15s; }
+  .role:hover { border-color: #334052; }
+  .role .rn { font-weight: 600; padding-right: 22px; }
+  .role .rl-out { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .role .rl-out b { color: var(--cyan); font-weight: 500; }
+  .role .rl-out s { text-decoration: none; opacity: .6; }
+  .role code { justify-self: start; margin-top: 6px; font: 11px/1.6 ui-monospace, monospace; letter-spacing: .03em;
+               color: var(--violet); background: var(--violet-dim); border-radius: 4px; padding: 0 6px; }
+  .role .x { position: absolute; top: 6px; right: 6px; background: none; border: 0; padding: 2px 6px; color: var(--muted); opacity: 0; transition: opacity .15s; }
+  .role:hover .x, .role .x:focus-visible { opacity: 1; }
+  .role .x:hover:not(:disabled) { color: var(--err); }
+  .role.add { border-style: dashed; background: transparent; align-content: center; cursor: text; min-height: 74px; }
+  .role.add:hover, .role.add:focus-within { border-color: var(--cyan); }
+  .role.add input { font: inherit; color: var(--text); background: none; border: 0; outline: none; padding: 0; width: 100%; }
+  .role.add input::placeholder { color: var(--muted); }
   .dvcols .group { flex: none; }
   .dvcols .row > .tag, .dvcols .row > button { flex: none; margin: 0; }
   /* the hotkeys' keyboard (as the old CyanManager's): sizes in key units, scaled to the width */
-  .kbd-toolbar { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 10px; }
+  .kbd-toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 4px 0 10px; }
+  .kbd-toolbar .grow { flex: 1; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .chip { border-radius: 999px; padding: 4px 12px; font-size: 12px; }
   .chip span { font-size: 11px; color: var(--muted); margin-left: 6px; }
@@ -327,7 +352,9 @@
 <main id="hkview" hidden>
   <section>
     <p class="hint" id="hk-hint"></p>
-    <div class="kbd-toolbar"><div class="chips" id="hk-layers"></div></div>
+    <div class="kbd-toolbar"><div class="chips grow" id="hk-layers"></div>
+      <select id="hk-keyboard" title="The keyboard drawn"></select>
+      <button class="pw" id="hk-power" title="Hotkeys on or off">ON</button></div>
     <div class="kbd-card"><div class="kbd" id="hk-kbd"></div></div>
     <div class="bar hk-head"><h3 class="grow" id="hk-title"></h3><span class="meta" id="hk-note"></span>
       <button id="hk-all" hidden>Show all</button><button class="primary" id="hk-add">+ Add hotkey</button></div>
@@ -339,7 +366,9 @@
   <section>
     <div class="dvcols">
       <div><h3>Screens</h3><div class="list" id="dv-screens"></div></div>
-      <div><h3>Audio outputs</h3><div class="list" id="dv-audio"></div></div>
+      <div><h3>Audio outputs</h3><div class="list" id="dv-audio"></div>
+        <div class="dv-roles-head"><h3>Roles</h3><span class="meta">each one a hotkey action that switches the sound to its output</span></div>
+        <div class="dv-roles" id="dv-roles"></div></div>
     </div>
   </section>
 </main>
@@ -1121,42 +1150,67 @@ function argInput(i, p, value) {
   return `<input class="arg" data-arg="${p.name}" data-i="${i}" ${p.type === "integer" ? 'type="number" min="1"' : p.type === "number" ? 'type="number" min="0" max="1" step="0.01"' : ""} placeholder="${p.name}" title="${esc(p.description)}" value="${esc(v)}">`;
 }
 
-// ---- the keyboard: a full-size one in key units (1 = a letter key); name: the core's key name
-// (null: a key hotkeys cannot use), mod: a modifier (clicking it picks that layer)
-// a 96% keyboard (1800 layout): the main block, one column of Home/PgUp/PgDn, the arrows tucked
-// under it, the numpad beside; on top Delete, Scroll Lock, a spare key and the volume knob
-const KB_W = 20.5, KB_H = 6.25;
-const KB = (() => {
+// ---- the keyboard drawn, as the profile's hotkeys say (KEYBOARDS in core/hotkeys.py): in key
+// units (1 = a letter key); name: the core's key name (null: a key hotkeys cannot use), mod: a
+// modifier (clicking it picks that layer)
+const KEYBOARD_NAMES = { full: "Full size", "96%": "96%", tkl: "Tenkeyless", "75%": "75%", "60%": "60%" };
+function buildKeyboard(layout) {
   const keys = [];
   const add = (label, name, x, y, w = 1, h = 1, mod, shape) => keys.push({ label, name, x, y, w, h, mod, shape });
   const row = (y, x, items) => { for (const [label, name, w = 1] of items) { add(label, name, x, y, w); x += w; } };
-  add("Esc", "Escape", 0, 0);
-  for (let i = 0; i < 12; i++) add(`F${i + 1}`, `F${i + 1}`, 2 + i + Math.floor(i / 4) * 0.5, 0);
-  add("Delete", "Delete", 15.25, 0); add("Scroll", "ScrollLock", 16.5, 0); add("🖱", null, 17.5, 0);
-  // the knob: turned it is VolumeDown/VolumeUp, pressed VolumeMute
-  add("−", "VolumeDown", 19.5, 0, 0.5, 1, null, "knobL"); add("+", "VolumeUp", 20, 0, 0.5, 1, null, "knobR");
-  add("🔇", "VolumeMute", 19.75, 0.25, 0.5, 0.5, null, "knobC");
-  const y = (r) => 1.25 + r;
+  const fRow = layout !== "60%";
+  // 96% and 75%: the arrows tucked under the main block, one column of Home/PgUp/PgDn beside it
+  const compact = layout === "96%" || layout === "75%";
+  const top = fRow ? 1.25 : 0, y = (r) => top + r;
+  if (fRow) {
+    add("Esc", "Escape", 0, 0);
+    for (let i = 0; i < 12; i++) add(`F${i + 1}`, `F${i + 1}`, 2 + i + Math.floor(i / 4) * 0.5, 0);
+  }
+  // the main block, the same on all of them but its last two rows
   row(y(0), 0, [["`", "Backquote"], ...[..."1234567890"].map((d) => [d, d]), ["-", "Minus"], ["=", "Equal"], ["Backspace", "Backspace", 2]]);
   row(y(1), 0, [["Tab", "Tab", 1.5], ...[..."QWERTYUIOP"].map((c) => [c, c]), ["[", "BracketLeft"], ["]", "BracketRight"], ["\\", "Backslash", 1.5]]);
   row(y(2), 0, [["Caps Lock", null, 1.75], ...[..."ASDFGHJKL"].map((c) => [c, c]), [";", "Semicolon"], ["'", "Quote"], ["Enter", "Enter", 2.25]]);
   add("Shift", null, 0, y(3), 2.25, 1, "Shift");
   row(y(3), 2.25, [...[..."ZXCVBNM"].map((c) => [c, c]), [",", "Comma"], [".", "Period"], ["/", "Slash"]]);
-  add("Shift", null, 12.25, y(3), 1.75, 1, "Shift");
-  add("↑", "Up", 14.25, y(3));
   add("Ctrl", null, 0, y(4), 1.25, 1, "Ctrl"); add("Win", null, 1.25, y(4), 1.25, 1, "Meta"); add("Alt", null, 2.5, y(4), 1.25, 1, "Alt");
   add("Space", "Space", 3.75, y(4), 6.25);
-  add("Alt", null, 10, y(4), 1.25, 1, "Alt"); add("Fn", null, 11.25, y(4), 1.25);
-  row(y(4), 13.25, [["←", "Left"], ["↓", "Down"], ["→", "Right"]]);
-  add("Home", "Home", 15.25, y(0)); add("PgUp", "PageUp", 15.25, y(1)); add("PgDn", "PageDown", 15.25, y(2));
-  const nx = 16.5;
-  row(y(0), nx, [["Lock", null], ["/", "NumDivide"], ["*", "NumMultiply"], ["−", "NumSubtract"]]);
-  row(y(1), nx, [["7", "Num7"], ["8", "Num8"], ["9", "Num9"]]); add("+", "NumAdd", nx + 3, y(1), 1, 2);
-  row(y(2), nx, [["4", "Num4"], ["5", "Num5"], ["6", "Num6"]]);
-  row(y(3), nx, [["1", "Num1"], ["2", "Num2"], ["3", "Num3"]]); add("Enter", "NumEnter", nx + 3, y(3), 1, 2);
-  add("0", "Num0", nx, y(4), 2); add(".", "NumDecimal", nx + 2, y(4));
-  return keys;
-})();
+  add("Alt", null, 10, y(4), 1.25, 1, "Alt");
+  if (compact) {
+    add("Shift", null, 12.25, y(3), 1.75, 1, "Shift"); add("↑", "Up", 14.25, y(3));
+    add("Fn", null, 11.25, y(4), 1.25);
+    row(y(4), 13.25, [["←", "Left"], ["↓", "Down"], ["→", "Right"]]);
+    add("Home", "Home", 15.25, y(0)); add("PgUp", "PageUp", 15.25, y(1)); add("PgDn", "PageDown", 15.25, y(2));
+    add("Delete", "Delete", 15.25, 0);
+  } else {
+    add("Shift", null, 12.25, y(3), 2.75, 1, "Shift");
+    add("Win", null, 11.25, y(4), 1.25, 1, "Meta"); add("Menu", null, 12.5, y(4), 1.25); add("Ctrl", null, 13.75, y(4), 1.25, 1, "Ctrl");
+  }
+  if (layout === "full" || layout === "tkl") {
+    row(0, 15.25, [["PrtSc", "Print"], ["Scroll", "ScrollLock"], ["Pause", "Pause"]]);
+    row(y(0), 15.25, [["Ins", "Insert"], ["Home", "Home"], ["PgUp", "PageUp"]]);
+    row(y(1), 15.25, [["Del", "Delete"], ["End", "End"], ["PgDn", "PageDown"]]);
+    add("↑", "Up", 16.25, y(3)); row(y(4), 15.25, [["←", "Left"], ["↓", "Down"], ["→", "Right"]]);
+  }
+  const numpad = (nx) => {
+    row(y(0), nx, [["Lock", null], ["/", "NumDivide"], ["*", "NumMultiply"], ["−", "NumSubtract"]]);
+    row(y(1), nx, [["7", "Num7"], ["8", "Num8"], ["9", "Num9"]]); add("+", "NumAdd", nx + 3, y(1), 1, 2);
+    row(y(2), nx, [["4", "Num4"], ["5", "Num5"], ["6", "Num6"]]);
+    row(y(3), nx, [["1", "Num1"], ["2", "Num2"], ["3", "Num3"]]); add("Enter", "NumEnter", nx + 3, y(3), 1, 2);
+    add("0", "Num0", nx, y(4), 2); add(".", "NumDecimal", nx + 2, y(4));
+  };
+  let w = 15;
+  if (layout === "full") { numpad(18.5); w = 22.5; }
+  else if (layout === "tkl") w = 18.25;
+  else if (layout === "75%") w = 16.25;
+  else if (layout === "96%") {
+    // on top Scroll Lock, a spare key and the volume knob: turned VolumeDown/VolumeUp, pressed VolumeMute
+    add("Scroll", "ScrollLock", 16.5, 0); add("🖱", null, 17.5, 0);
+    add("−", "VolumeDown", 19.5, 0, 0.5, 1, null, "knobL"); add("+", "VolumeUp", 20, 0, 0.5, 1, null, "knobR");
+    add("🔇", "VolumeMute", 19.75, 0.25, 0.5, 0.5, null, "knobC");
+    numpad(16.5); w = 20.5;
+  }
+  return { keys, w, h: top + 5 };
+}
 const MODS = ["Ctrl", "Alt", "Shift", "Meta"];
 function chordParts(keys) {   // "Ctrl+Alt+Num6" -> { mods: "Ctrl+Alt", key: "Num6" }
   const parts = (keys || "").split("+").filter(Boolean);
@@ -1179,6 +1233,7 @@ function renderKeyboard(bindings) {
   });
   const inLayer = (b) => hkLayer === null || chordParts(b.keys).mods === hkLayer;
   const held = hkLayer ? hkLayer.split("+") : [];
+  const { keys: KB, w: KB_W, h: KB_H } = buildKeyboard(hk.keyboard);
   const kb = $("#hk-kbd"); kb.style.aspectRatio = `${KB_W} / ${KB_H}`; kb.style.maxWidth = `calc(34vh * ${KB_W / KB_H})`; kb.innerHTML = "";
   for (const k of KB) {
     const all = (k.name && byKey[k.name]) || [], shown = all.filter(({ b }) => inLayer(b));
@@ -1222,12 +1277,25 @@ function renderAddKey() {
 function renderHotkeys() {
   if (!hk) return;
   const known = Object.fromEntries(hk.actions.map((a) => [a.name, a]));
-  $("#hk-hint").innerHTML = (hk.running ? ""
+  $("#hk-hint").innerHTML = (hk.error ? `<b style="color:var(--err)">${esc(hk.error)}</b> `
       : !hk.available ? "<b>This platform has no global hotkeys.</b> "
-      : !hk.enabled ? `<b>The Hotkeys service is off in this profile.</b> <button id="hk-on">Turn it on</button> `
-      : `<b>Hotkeys are not running</b>${hk.error ? `: <span style="color:var(--err)">${esc(hk.error)}</span>` : " (CyanManager was started with --no-services)"}. `)
+      : !hk.running ? "<b>Hotkeys are not running</b> (CyanManager was started with --no-services). " : "")
     + (hk.last ? `Last pressed: <b>${esc(hk.last.keys)}</b> → ${esc(hk.last.action)}${hk.last.error ? ` <span style="color:var(--err)">${esc(hk.last.error)}</span>` : " ✓"}` : "");
-  $("#hk-on")?.addEventListener("click", () => act(() => api("POST", "/api/services/Hotkeys", { enabled: true }), "Hotkeys on"));
+  const pw = $("#hk-power");
+  pw.className = "pw" + (hk.enabled ? " on" : ""); pw.innerHTML = POWER_ICON;
+  pw.title = hk.enabled ? "Hotkeys on: click to turn them all off" : "Hotkeys off: click to turn them on";
+  pw.onclick = async () => {
+    busy = true;
+    try { hk = await api("PUT", "/api/hotkeys", { enabled: !hk.enabled }); toast(hk.enabled ? "Hotkeys on" : "Hotkeys off"); }
+    catch (e) { toast(e.message, true); }
+    busy = false; renderHotkeys();
+  };
+  const kbSel = $("#hk-keyboard");
+  kbSel.innerHTML = hk.keyboards.map((k) => `<option value="${esc(k)}"${k === hk.keyboard ? " selected" : ""}>${esc(KEYBOARD_NAMES[k] || k)}</option>`).join("");
+  kbSel.onchange = async () => {
+    try { hk = await api("PUT", "/api/hotkeys", { keyboard: kbSel.value }); } catch (e) { toast(e.message, true); }
+    renderHotkeys();
+  };
   const inLayer = renderKeyboard(hk.bindings);
   renderAddKey();
   $("#hk-title").textContent = hkKey ? `${hkKey}` : hkLayer === null ? "All hotkeys" : (hkLayer || "No modifier");
@@ -1399,6 +1467,25 @@ function renderDevices() {
       () => put("audio", o.id, { default: true }, `Playing through ${o.name}`),
       seg(roles, o.role, (v) => put("audio", o.id, { role: v }, v ? `${o.name}: ${v}` : `${o.name}: no role`))));
   }
+  // the roles an output can have: each one an action (SPEAKERS) that switches to its output
+  const putRoles = (list, ok) => act(async () => { devices = await api("PUT", "/api/devices/roles", { roles: list }); }, ok);
+  const rl = $("#dv-roles");
+  const actionOf = (r) => r.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();   // as role_action()
+  rl.innerHTML = devices.roles.map((r) => {
+    const outs = devices.audio.filter((o) => o.role === r).sort((a, b) => b.connected - a.connected);
+    const to = outs.length ? "→ " + outs.map((o) => o.connected ? `<b>${esc(o.name)}</b>` : `<s title="not connected">${esc(o.name)}</s>`).join(", ")
+                           : "no output yet";
+    return `<div class="role"><div class="rn">${esc(r[0].toUpperCase() + r.slice(1))}</div>
+      <div class="rl-out" title="${esc(outs.map((o) => o.name).join(", "))}">${to}</div>
+      <code title="The hotkey action that switches to it">${esc(actionOf(r))}</code>
+      <button class="x" data-role="${esc(r)}" title="Remove the role ${esc(r)}">✕</button></div>`;
+  }).join("") + `<label class="role add"><input id="dv-newrole" maxlength="32" placeholder="+ Add a role" title="A new role (Enter): e.g. tv"></label>`;
+  rl.querySelectorAll("[data-role]").forEach((b) => b.onclick = () =>
+    putRoles(devices.roles.filter((r) => r !== b.dataset.role), `Role ${b.dataset.role} removed`));
+  $("#dv-newrole").onkeydown = (e) => {
+    const v = e.target.value.trim();
+    if (e.key === "Enter" && v) putRoles([...devices.roles, v], `Role ${v} added`);
+  };
 }
 
 const openLogs = new Set(), logText = {};
