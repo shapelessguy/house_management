@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 NAME = "PC devices"
 log = logging.getLogger(__name__)
 PORT = 6743
+DETECTING = 30.0     # s after the start: OpenRGB opens its server first and finds the devices after
 ON = (0, 180, 255)
 OFF = (0, 0, 0)
 DEVICES = {"mousepad": "MOUSEMAT", "motherboard": "MOTHERBOARD", "keyboard": "KEYBOARD", "mouse": "MOUSE",
@@ -49,6 +50,7 @@ class RgbService(BaseService):
         super().__init__(cm)
         self.programs = programs
         self._lock = threading.Lock()
+        self._started = 0.0
 
     @property
     def available(self) -> str | None:
@@ -67,6 +69,7 @@ class RgbService(BaseService):
             return s.connect_ex(("127.0.0.1", PORT)) == 0
 
     def on_start(self) -> None:
+        self._started = time.monotonic()
         if not self._listening():
             exe = self.programs.find("openrgb")
             self.programs.spawn([exe, "--server", "--startminimized", "--server-port", str(PORT)])
@@ -79,19 +82,34 @@ class RgbService(BaseService):
         raise RuntimeError(f"OpenRGB did not open its server on port {PORT}")
 
     def set_color(self, device: str, color: tuple[int, int, int]) -> None:
-        """One device's colour, the first of its type (mousepad, motherboard...)."""
-        from openrgb import OpenRGBClient
+        """One device's colour, the first of its type (mousepad, motherboard...). Just after the
+        start (the session's start lights them) OpenRGB may not answer yet or not have found the
+        device yet: then it is asked again each second, until DETECTING has passed."""
         from openrgb.utils import DeviceType, RGBColor
         kind = DeviceType[DEVICES.get(device.casefold(), device.upper())]
         with self._lock:
-            client = OpenRGBClient(address="127.0.0.1", port=PORT, name="CyanManager")
-            try:
-                found = [d for d in client.devices if d.type == kind]
-                if not found:
-                    raise ValueError(f"OpenRGB sees no {device}")
-                found[0].set_color(RGBColor(*color))
-            finally:
-                client.disconnect()
+            while True:
+                try:
+                    if self._set(kind, RGBColor(*color)):
+                        return
+                    why: Exception = ValueError(f"OpenRGB sees no {device}")
+                except (OSError, TimeoutError) as e:
+                    why = e
+                if time.monotonic() - self._started > DETECTING or self.sleep(1):
+                    raise why
+
+    @staticmethod
+    def _set(kind, color) -> bool:
+        """False if OpenRGB has no such device (yet)."""
+        from openrgb import OpenRGBClient
+        client = OpenRGBClient(address="127.0.0.1", port=PORT, name="CyanManager")
+        try:
+            found = [d for d in client.devices if d.type == kind]
+            if found:
+                found[0].set_color(color)
+            return bool(found)
+        finally:
+            client.disconnect()
 
     def lights(self, on: bool) -> None:
         """Mousepad and motherboard, both (the session's start and end)."""

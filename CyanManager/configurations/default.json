@@ -330,7 +330,12 @@
       }
     },
     "Hardware Monitor · CyanManager": {
-      "match": {},
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": "^Hardware Monitor · CyanManager"
+        }
+      },
       "launch": {
         "linux": {
           "entry": "chrome-ndnoopcjapepdkbkgfbakgofoodhcjgc-Default",
@@ -341,7 +346,7 @@
           "args": []
         }
       },
-      "startup": false,
+      "startup": true,
       "placement": {
         "desktops": [
           1
@@ -593,8 +598,8 @@
     }
   },
   "hwmonitor": {
-    "window": 60,
-    "columns": 2,
+    "window": 300,
+    "columns": 3,
     "height": 100,
     "graphs": [
       {
@@ -613,14 +618,18 @@
       },
       {
         "uid": "yiut5v0",
-        "title": "CPU temperature",
+        "title": "Temperature",
         "sensors": [
           {
             "id": "temp:coretemp:0",
             "color": "#f2777a"
+          },
+          {
+            "id": "nvml:0:temp",
+            "color": "#22d3ee"
           }
         ],
-        "style": "area",
+        "style": "line",
         "min": null,
         "max": null,
         "warn": 90
@@ -630,11 +639,11 @@
         "title": "GPU usage",
         "sensors": [
           {
-            "id": "nvml:0:load",
-            "color": "#7ee08f"
+            "id": "intel:0000:00:02.0:load",
+            "color": "#a78bfa"
           },
           {
-            "id": "nvml:0:memload",
+            "id": "nvml:0:load",
             "color": "#22d3ee"
           }
         ],
@@ -786,7 +795,10 @@
       "@cyanserver:net:nordlynx:down": "Nordlynx-down",
       "@cyanserver:net:nordlynx:up": "Nordlynx-up",
       "@cyanserver:disk:read": "Disk read",
-      "@cyanserver:disk:write": "Disk write"
+      "@cyanserver:disk:write": "Disk write",
+      "nvml:0:load": "NVIDIA RTX 4070 SUPER",
+      "nvml:0:temp": "NVIDIA RTX 4070 SUPER temp",
+      "temp:coretemp:0": "CPU temp"
     },
     "autoHeight": true
   }

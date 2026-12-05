@@ -837,8 +837,8 @@ function progSplit(cmd) {
 const progArgs = (l) => l.entry ? (l.args || []) : progSplit(l.command || [])[1];
 let installed = [];
 let draft = null;      // the application whose details have unsaved edits: that panel is not redrawn
-async function loadInstalled() {
-  installed = await api("GET", "/api/installed");
+async function loadInstalled(refresh = false) {
+  installed = await api("GET", `/api/installed${refresh ? "?refresh=true" : ""}`);
   let dl = document.getElementById("installed-list");
   if (!dl) { dl = document.createElement("datalist"); dl.id = "installed-list"; document.body.append(dl); }
   // the id is what is stored (two apps may share a name); the label names it too, as some
@@ -1037,13 +1037,18 @@ function appDetail(box, a) {
   if (box.querySelector("[data-pos]")) drawPos(box.querySelector("[data-pos]"), a.name, true);
 
   box.querySelector("[data-discard]").onclick = () => { draft = null; renderDetail(true); };
-  box.querySelector("[data-save]").onclick = () => {
+  box.querySelector("[data-save]").onclick = async () => {
     const d = structuredClone(appDefs[a.name] || {});
     d.match = d.match || {}; d.launch = d.launch || {};
     const M = d.match[osKey] = d.match[osKey] || {}, L = d.launch[osKey] = d.launch[osKey] || {};
     const prog = F("prog").value.trim(), args = words(F("args").value);
-    const named = installed.filter((x) => x.name === prog);
-    const hit = installed.find((x) => x.id === prog) || (named.length === 1 ? named[0] : null);
+    const find = () => {
+      const named = installed.filter((x) => x.name === prog);
+      return installed.find((x) => x.id === prog) || (named.length === 1 ? named[0] : null);
+    };
+    let hit = find();
+    // not in the list the page loaded: installed since (a browser's web app...)? asked again
+    if (prog && !hit) { await loadInstalled(true); hit = find(); }
     if (!prog) { L.entry = ""; L.command = []; L.args = []; }
     else if (hit) { L.entry = hit.id; L.command = []; L.args = args; }
     else { L.entry = ""; L.command = [...words(prog), ...args]; L.args = []; }

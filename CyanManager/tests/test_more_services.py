@@ -679,3 +679,29 @@ def test_a_powershell_script_gets_its_own_modules(tmp_path, monkeypatch):
     script.write_text("(Get-Module -ListAvailable Microsoft.PowerShell.Archive | Select-Object -First 1).Path\n", encoding="ascii")
     ok, out = run_script(script)
     assert ok and "WindowsPowerShell" in out and "PowerShell\7" not in out
+
+
+def test_a_light_waits_for_openrgb_to_find_its_devices(cm, monkeypatch):
+    """At the session's start OpenRGB answers before it has found the devices: the colour is
+    asked again until it has, but only then -- later, a device that is not there fails at once."""
+    import cyanmanager.services.rgb.service as rgb
+    s = cm.services.get("PC devices")
+    answers = [ConnectionRefusedError(), False, False, True]   # not listening, no device yet x2, set
+    asked = []
+
+    def fake_set(kind, color):
+        asked.append(kind)
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    monkeypatch.setattr(s, "_set", fake_set)
+    monkeypatch.setattr(s, "sleep", lambda _s: False)
+    s._started = time.monotonic()
+    s.set_color("mousepad", rgb.ON)
+    assert len(asked) == 4 and not answers
+
+    s._started = time.monotonic() - rgb.DETECTING - 1                   # long after the start
+    monkeypatch.setattr(s, "_set", lambda kind, color: False)
+    with pytest.raises(ValueError, match="sees no mousepad"):
+        s.set_color("mousepad", rgb.ON)
