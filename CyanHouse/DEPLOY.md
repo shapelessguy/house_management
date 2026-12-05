@@ -157,7 +157,7 @@ ExecStart=/usr/bin/tmux new -s cyanhouse-api -d '/home/claudio/Documents/sharedC
 ExecStop=/usr/bin/tmux kill-session -t cyanhouse-api
 # The API runs Plex, qBittorrent and pyLoad while the media drive is there
 # (api/services/drive_watch.py); when it stops, or dies, they stop with it.
-ExecStopPost=-/usr/bin/docker stop cyanhouse-qbittorrent cyanhouse-pyload
+ExecStopPost=-/usr/bin/docker stop cyanhouse-qbittorrent cyanhouse-pyload cyanhouse-earth-dav
 ExecStopPost=-/usr/bin/systemctl --no-ask-password stop plexmediaserver.service
 Restart=always
 

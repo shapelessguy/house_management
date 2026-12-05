@@ -29,9 +29,10 @@ from starlette.concurrency import run_in_threadpool
 from api import longpoll
 from api import routers as _routers_pkg
 from api.auth import (USERS, granted, has_password, require_panel, require_user, set_password,
-                      token_for_password, visible_panels)
+                      token_for_password, visible_panels, watch_users)
 from api.config import DEV_ORIGINS, FRONTEND_DIST
 from api.db import connect, diary_version_key, get_version, init_db
+from api.services import earth_dav
 
 
 def _discover_router_modules() -> list:
@@ -83,6 +84,7 @@ EXPOSED_VERSION_HEADERS = [f"X-{name.capitalize()}-Version" for name in _VERSION
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    watch_users()  # users.json, read again when it changes (api/auth.py)
     for mod in ROUTER_MODULES:
         init = getattr(mod, "init", None)
         if callable(init):
@@ -245,6 +247,23 @@ def login(body: Login, request: Request, response: Response):
 @app.post("/api/token", tags=["meta"])
 def token(body: PasswordLogin):
     return {"token": token_for_password(body.username, body.password)}
+
+
+# Earth's share as a WebDAV drive (EARTH.md): nginx's auth_request asks this
+# before every request to /earth/, with the client's Basic header. Here and
+# not in a router module, which would put require_user (the token only) in
+# front of it. nginx keeps it internal: from outside, /api/earth/auth is a 404.
+@app.get("/api/earth/auth", tags=["meta"], status_code=204)
+def earth_auth(request: Request, response: Response):
+    try:
+        user = earth_dav.check(request.headers.get("authorization", ""))
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            exc.headers = {"WWW-Authenticate": 'Basic realm="Earth", charset="UTF-8"'}
+        raise
+    # For nginx to send rclone instead of the client's own login: rclone gives
+    # each user their own folder (EARTH.md, "WebDAV").
+    response.headers["X-Earth-Auth"] = earth_dav.rclone_auth(user)
 
 
 class NewPassword(BaseModel):

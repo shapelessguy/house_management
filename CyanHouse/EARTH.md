@@ -7,7 +7,7 @@ mounted at `/mnt/earth` and split in two top-level folders:
 
 | Folder | Who uses it |
 |---|---|
-| `/mnt/earth/EARTH` | The Windows PC, as drive **E:** over SMB (`\\cyanserver\EARTH`). Nothing on the server points here |
+| `/mnt/earth/EARTH` | The Windows PC, as drive **E:** over SMB (`\\cyanserver\EARTH`); `Shared/` is also the Media panel's **Documents** (`DOCUMENTS_DIR`): each user their own `Shared/<user>`, in the panel and as a WebDAV drive (below) |
 | `/mnt/earth/CYAN` | This server only; not shared |
 
 What lives in CYAN and who reads it:
@@ -18,6 +18,7 @@ What lives in CYAN and who reads it:
 | CyanHouse API (Movies/Music/Images panels) | `MOVIES_DIR=/mnt/earth/CYAN/Video/Movies`, etc. in `config.json` |
 | qBittorrent container | bind `/mnt/earth` → `/mnt/earth` (`rslave`) |
 | pyLoad container | bind `/mnt/earth` → `/mnt/earth` (`rslave`) |
+| earth-dav container (WebDAV, EARTH only) | bind `/mnt/earth` → `/mnt/earth` (`rslave`), serves `/mnt/earth/EARTH/Shared/<user>` to each user |
 
 Keeping CYAN out of the share means the PC and the server never work on the
 same files. Windows never touches the disk itself: it talks to Samba, and
@@ -45,7 +46,7 @@ decides for the rest. The condition is `/mnt/earth/CYAN` being there.
 | Event | What happens |
 |---|---|
 | Partition appears (boot, replug), not mounted | API runs `systemctl start mnt-earth.mount` |
-| `/mnt/earth/CYAN` becomes readable | API starts qBittorrent + pyLoad, then Plex |
+| `/mnt/earth/CYAN` becomes readable | API starts qBittorrent, pyLoad and earth-dav, then Plex |
 | `/mnt/earth/CYAN` gone | API stops them, and keeps them stopped |
 | Mounted device isn't the plugged-in one (pulled while busy, came back as a new `sdX`) | API stops them, unmounts the dead mount, mounts the drive again next round |
 | API stops, restarts or dies | `ExecStopPost` of `cyanhouse-api.service` stops them (DEPLOY.md §9); a restarted API starts them again if the drive is there |
@@ -122,6 +123,71 @@ The Samba password is separate from the Linux one: `sudo smbpasswd -a claudio`.
 On the PC: *Map network drive* → `E:` → `\\cyanserver\EARTH` (or
 `\\192.168.178.192\EARTH`), *Connect using different credentials*, user
 `claudio`, *Remember my credentials*.
+
+## Documents and WebDAV: each user's own folder
+
+`/mnt/earth/EARTH/Shared` is the Media panel's Documents
+(`"DOCUMENTS_DIR": "/mnt/earth/EARTH/Shared"` in config.json), and every
+user has a folder of their own there, `Shared/<user>`, made the first time
+they open Documents or sign in to the drive. It is private, full stop: no
+sharing, no rules (`folder_access.PRIVATE`); nobody sees anyone else's
+folder, and the folder itself can't be renamed, moved or deleted, only
+what is in it. The same folder is reached three ways:
+
+* the Documents tab of the Media panel (browser and app);
+* a WebDAV drive, from home or outside, over the site's HTTPS (below);
+* the PC, as `E:\Shared\<user>` — the PC sees the whole share, everyone's
+  folders included, as it always did. Files loose in `Shared` itself are
+  nobody's: the panel and the drives don't show them.
+
+| | |
+|---|---|
+| Address | `https://cyanhouselan.v6.navy/earth/` at home, `https://cyanhouse.v6.navy/earth/` from outside (either works anywhere the name resolves) |
+| Login | a CyanHouse user and its **password** (the one set from the account menu), or its token |
+| Who | everyone who may see Documents (`"Documents"` or `"*"` in `permissions.media`, users.json) |
+
+How it is wired:
+
+* `earth-dav` in docker-compose.yml: rclone `serve webdav` on
+  `127.0.0.1:8095` only, with an auth proxy
+  (`docker/earth-dav/auth_proxy.sh`) that turns a user into their root,
+  `Shared/<user>`, and makes it if missing. The API's own files in a
+  folder (`.cyanhouse.json`, a vault's `.cyanhouse-vault.json`) are left out
+  of the drive, so it cannot break an encrypted folder. It starts only if the drive is
+  mounted, and the API starts and stops it with the drive
+  (`MEDIA_DRIVE_CONTAINERS`).
+* nginx (`location /earth/` in docker/nginx.conf.template) asks the API
+  before every request (`auth_request` → `GET /api/earth/auth`, internal;
+  a 404 from outside), and sends rclone the API's `<user>:<secret>` instead
+  of the client's login. The secret, `docker/earth-dav/secret` (made by the
+  API, not in git), is what the proxy checks: a request to port 8095 that
+  didn't come through nginx gets nowhere. No upload size limit, no buffering.
+* `api/services/earth_dav.py` checks the login. A matching password is
+  remembered in memory for 10 minutes, so a syncing client doesn't pay
+  ~0.3 s of PBKDF2 on every request; changing the password ends that at
+  once. Wrong passwords count towards the usual lockout (5 in 15 min),
+  during which the drive answers 403 to that user's password; the token
+  still works.
+
+Both sides work on the same files through Linux (Samba and rclone), so the
+NTFS is safe; only the same file saved from two devices at once clashes,
+and the last save wins. rclone re-reads a folder after 2 s, so what the PC
+changes shows up almost at once.
+
+Clients: Android — Solid Explorer, CX File Explorer, Material Files, or
+FolderSync / Autosync for WebDAV to back up the camera roll. Windows —
+*Map network drive* → `https://cyanhouse.v6.navy/earth/` (or RaiDrive).
+macOS — Finder, *Go → Connect to Server*. Linux — Dolphin/Nautilus,
+`davs://cyanhouse.v6.navy/earth/`.
+
+Check from anywhere:
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -u cian_cl -X PROPFIND -H 'Depth: 1' https://cyanhouse.v6.navy/earth/
+```
+`207` is right; `401` a wrong login, `403` a user without Documents, `502`
+the container down (the drive is missing, or `docker logs cyanhouse-earth-dav`);
+`401` with the right login means rclone refused the secret (the proxy says
+why in `docker logs cyanhouse-earth-dav`).
 
 ## Plex registration safety net (from Pangea, still installed)
 

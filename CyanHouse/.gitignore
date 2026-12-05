@@ -18,3 +18,4 @@ docker/jackett/
 docker/open-webui/
 docker/logs/
 docker/chatmock/data/
+docker/earth-dav/secret

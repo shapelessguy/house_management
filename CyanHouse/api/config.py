@@ -291,7 +291,12 @@ MEDIA_DRIVE_MOUNT = os.environ.get("MEDIA_DRIVE_MOUNT", "/mnt/earth").strip().rs
 MEDIA_DRIVE_READY_DIR = Path(os.environ.get("MEDIA_DRIVE_READY_DIR", "/mnt/earth/CYAN"))
 MEDIA_DRIVE_SERVICES = [s for s in os.environ.get("MEDIA_DRIVE_SERVICES", "plexmediaserver").split(",") if s.strip()]
 MEDIA_DRIVE_CONTAINERS = [c for c in os.environ.get(
-    "MEDIA_DRIVE_CONTAINERS", "cyanhouse-qbittorrent,cyanhouse-pyload").split(",") if c.strip()]
+    "MEDIA_DRIVE_CONTAINERS", "cyanhouse-qbittorrent,cyanhouse-pyload,cyanhouse-earth-dav").split(",") if c.strip()]
+# The key the API hands rclone (earth-dav, docker-compose.yml) with each
+# checked login, so rclone can tell nginx's requests from anyone else's.
+# Made by api/services/earth_dav.py when missing; never in git.
+EARTH_DAV_SECRET_FILE = Path(os.environ.get(
+    "EARTH_DAV_SECRET_FILE", PROJECT_DIR / "docker" / "earth-dav" / "secret"))
 MEDIA_DRIVE_INTERVAL = int(os.environ.get("MEDIA_DRIVE_INTERVAL", "10"))
 
 # ── public address ─────────────────────────────────────────────────────────

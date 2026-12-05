@@ -1,0 +1,134 @@
+"""Who may open their own folder of Documents as a WebDAV drive (EARTH.md,
+"WebDAV").
+
+nginx asks GET /api/earth/auth before every request to /earth/
+(auth_request), passing on the client's `Authorization: Basic` header. The
+login is a CyanHouse one: the user's password (passwords.json), or their
+token as the Android app sends it. Whoever may see Documents in the Media
+panel gets in.
+
+Each user sees only their own folder, Documents/<user> -- the same one the
+panel shows them (folder_access.PRIVATE), on Earth's share at
+Shared/<user>. The answer carries, for
+rclone, `<user>:<secret>` as the Basic header nginx sends on in place of the
+client's (rclone_auth); rclone's auth proxy (docker/earth-dav/auth_proxy.sh)
+takes the folder from the name, and the secret shows nginx sent it.
+
+A WebDAV client sends the password with every request, hundreds a minute
+while syncing, and a password check is 600 000 rounds of PBKDF2 (~0.3 s).
+So a password that matched is remembered for CACHE_SECONDS, in memory only,
+by a salted digest of user and password -- and only for as long as the
+stored hash is the one it matched: a changed or removed password is asked
+of the slow check again at once. Wrong passwords go through
+token_for_password, and count towards its lockout like any other.
+"""
+import base64
+import hashlib
+import hmac
+import secrets
+import threading
+import time
+
+from fastapi import HTTPException, status
+
+from api import auth
+from api.config import EARTH_DAV_SECRET_FILE
+from api.services import folder_access
+
+CACHE_SECONDS = 10 * 60
+
+_salt = secrets.token_bytes(16)   # new at every start: the cache is never written anywhere
+_cache: dict[bytes, tuple[str, float]] = {}   # digest -> (stored hash it matched, expiry)
+_lock = threading.Lock()
+
+
+def may_use(user: str) -> bool:
+    return auth.may_see_media(user, folder_access.PRIVATE)
+
+
+def _credentials(header: str) -> tuple[str, str] | None:
+    if header[:6].lower() != "basic ":
+        return None
+    try:
+        user, sep, secret = base64.b64decode(header[6:].strip()).decode("utf-8").partition(":")
+    except Exception:
+        return None
+    return (user, secret) if sep and user and secret else None
+
+
+def _token_matches(user: str, secret: str) -> bool:
+    token = (auth.USERS.get(user) or {}).get("token")
+    return bool(token) and secrets.compare_digest(token.encode("utf-8"), secret.encode("utf-8"))
+
+
+def _password_matches(user: str, secret: str) -> bool:
+    """The slow check, unless this very password matched lately. Raises the
+    429 of token_for_password's lockout."""
+    stored = auth._read_passwords().get(user)
+    if not stored:
+        return False
+    key = hmac.new(_salt, f"{user}\0{secret}".encode("utf-8"), hashlib.sha256).digest()
+    now = time.monotonic()
+    with _lock:
+        hit = _cache.get(key)
+        if hit and hit[0] == stored and hit[1] > now:
+            return True
+    try:
+        auth.token_for_password(user, secret)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+            raise
+        return False
+    with _lock:
+        for k in [k for k, (_, exp) in _cache.items() if exp <= now]:
+            del _cache[k]
+        _cache[key] = (stored, now + CACHE_SECONDS)
+    return True
+
+
+def _secret() -> str:
+    """The key shared with rclone's auth proxy, made the first time.
+    Readable by the container's user (claudio, as the API), nobody else."""
+    try:
+        secret = EARTH_DAV_SECRET_FILE.read_text("ascii").strip()
+        if secret:
+            return secret
+    except FileNotFoundError:
+        pass
+    with _lock:
+        EARTH_DAV_SECRET_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = EARTH_DAV_SECRET_FILE.with_suffix(".tmp")
+        tmp.write_text(secrets.token_hex(32), "ascii")
+        tmp.chmod(0o600)
+        tmp.replace(EARTH_DAV_SECRET_FILE)
+        return EARTH_DAV_SECRET_FILE.read_text("ascii").strip()
+
+
+def rclone_auth(user: str) -> str:
+    """The Basic header nginx sends rclone for `user`, checked already."""
+    cred = f"{user}:{_secret()}".encode("utf-8")
+    return "Basic " + base64.b64encode(cred).decode("ascii")
+
+
+def check(header: str) -> str:
+    """The user signing in with `header`, if they may open the drive.
+    401 for a missing or wrong login, 403 for a user without Documents or
+    locked out after too many wrong passwords. Their folder is made if it
+    is not there yet."""
+    creds = _credentials(header)
+    if creds is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sign in")
+    user, secret = creds
+    try:
+        ok = _token_matches(user, secret) or _password_matches(user, secret)
+    except HTTPException:
+        # Locked out. nginx passes on only a 401 or a 403 of its auth
+        # request (anything else becomes a 500), and a 401 would have the
+        # client ask for the password again, which only renews the lockout.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "too many wrong passwords, try again later")
+    if not ok:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad username or password")
+    if not may_use(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "not permitted to see Documents")
+    folder_access.ensure_home(user)
+    return user

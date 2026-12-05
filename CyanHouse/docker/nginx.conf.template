@@ -239,6 +239,53 @@ http {
             add_header Cache-Control "no-cache";
         }
 
+        # Earth's share as a WebDAV drive, each user their own folder
+        # (EARTH.md, "WebDAV"): rclone (docker-compose.yml, earth-dav) serves
+        # it under /earth/, and every
+        # request is first put to the API, which answers 204 for a CyanHouse
+        # user granted "Earth" and 401/403 otherwise (its WWW-Authenticate
+        # goes back to the client). No size cap and no buffering, either way:
+        # a film copied up goes straight to the drive, not first to nginx's
+        # temp files; the long timeouts let a big file through a slow line.
+        location = /earth {
+            return 301 /earth/;
+        }
+        location /earth/ {
+            auth_request /_earth_auth;
+            # The API's answer names the user for rclone (`user:secret`),
+            # sent on in place of the client's own login: rclone's auth
+            # proxy gives each user their own folder, Shared/<user>.
+            auth_request_set $earth_auth $upstream_http_x_earth_auth;
+            proxy_pass http://127.0.0.1:8095;
+            proxy_http_version 1.1;
+            client_max_body_size 0;
+            proxy_request_buffering off;
+            proxy_buffering off;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+            proxy_set_header Host $host;
+            proxy_set_header Authorization $earth_auth;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+        location = /_earth_auth {
+            internal;
+            proxy_pass http://127.0.0.1:${API_PORT}/api/earth/auth;
+            proxy_method GET;
+            # The subrequest checks the client's Content-Length against its
+            # own location's cap (1 MB by default) and fails any bigger file
+            # with a 500, though the body never comes here.
+            client_max_body_size 0;
+            proxy_pass_request_body off;
+            proxy_set_header Content-Length "";
+            proxy_set_header X-Original-Method $request_method;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+        location = /api/earth/auth {
+            return 404;
+        }
+
         # The sign-in routes, throttled (the login zone, above).
         location = /api/login {
             limit_req zone=login burst=5 nodelay;

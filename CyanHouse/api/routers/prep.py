@@ -257,6 +257,8 @@ async def list_files(request: Request, area: str = Query(...), user: str = Depen
     Images and Documents libraries, only the folders this user may see, each
     with its `access` (folder_access)."""
     try:
+        if area == DOCUMENTS:
+            await run_in_threadpool(folder_access.ensure_home, user)
         files = await run_in_threadpool(movie_prep.browse, area)
         if folder_access.shared(area):
             files = await run_in_threadpool(folder_access.filter_listing, user, area, files)
@@ -477,6 +479,14 @@ def _shared(user: str, area: str, path: str, need: str) -> None:
         raise HTTPException(e.status_code, str(e))
 
 
+def _not_home(area: str, path: str) -> None:
+    """A user's own folder of Documents is where it is: things in it change,
+    it does not (folder_access.PRIVATE)."""
+    rel = path.strip("/")
+    if area == DOCUMENTS and rel and "/" not in rel:
+        raise HTTPException(403, "your Documents folder itself cannot be renamed, moved or deleted")
+
+
 def _not_protected(area: str, name: str) -> None:
     """A new name (a rename, a folder, an upload) that is not one of the
     server's own files."""
@@ -543,6 +553,7 @@ async def rename_entry(
     """Rename one file or folder where it sits."""
     may_change(user, area)
     _shared(user, area, path, "manage")
+    _not_home(area, path)
     _not_protected(area, name)
     try:
         done = await run_in_threadpool(movie_prep.rename_entry, area, path, name)
@@ -588,6 +599,7 @@ async def move_entry(
     a change to it as putting something in."""
     may_move(user, area, to_area)
     _shared(user, area, path, "manage")
+    _not_home(area, path)
     _shared(user, to_area, to, "add")
     _same_vault(area, path, to_area, to)
     try:
@@ -618,6 +630,7 @@ async def resolve_conflict(
     the same name: replace that one, or keep both."""
     may_move(user, area, to_area)
     _shared(user, area, path, "manage")
+    _not_home(area, path)
     _shared(user, to_area, dest.rpartition("/")[0], "manage" if action == "replace" else "add")
     _same_vault(area, path, to_area, dest.rpartition("/")[0])
     try:
@@ -637,6 +650,7 @@ async def delete_entry(
     panel asks twice before it calls this."""
     may_change(user, area)
     _shared(user, area, path, "manage")
+    _not_home(area, path)
     try:
         done = await run_in_threadpool(movie_prep.delete_entry, area, path)
     except movie_prep.PrepError as e:

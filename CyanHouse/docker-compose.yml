@@ -141,6 +141,56 @@ services:
       - ./docker/pyload-overrides/svc-pyload-run:/etc/s6-overlay/s6-rc.d/svc-pyload/run:ro
       - ./docker/pyload-overrides/move_to_complete.sh:/config/scripts/archive_processed/move_to_complete.sh:ro
 
+  # Earth's share (/mnt/earth/EARTH, the PC's E: over Samba) as a WebDAV
+  # drive for every other device, at https://<site>/earth/ (EARTH.md,
+  # "WebDAV"), each user their own folder: Shared/<user>, made on first use
+  # -- their Documents in the Media panel (DOCUMENTS_DIR is Shared).
+  # rclone, since nginx's own dav module cannot list a folder (no
+  # PROPFIND). Published on the loopback only: nginx is the way in, and asks
+  # the API who may (auth_request, api/services/earth_dav.py) before every
+  # request, then sends rclone `<user>:<secret>` in place of the client's
+  # login; the auth proxy (docker/earth-dav/auth_proxy.sh) checks the secret
+  # (docker/earth-dav/secret, made by the API) and gives that user's folder
+  # as the root, which nobody gets above. The drive at its host
+  # path with rslave, as qBittorrent and pyLoad; the API starts and stops
+  # it with the drive (MEDIA_DRIVE_CONTAINERS), so it never answers for an
+  # empty mount point -- and since the nightly `docker compose up -d` (the
+  # 04:30 line in claudio's crontab) starts it regardless, it also won't start
+  # itself unless the drive is mounted: otherwise a file sent to it would
+  # land on the internal disk under the bare mount point. As claudio, the
+  # owner of everything on the NTFS mount, like Samba's `force user`.
+  # The API's own files in a folder (a vault's key file) are left out, so a
+  # drive cannot break an encrypted folder. Folder listings are kept 2 s only: the PC changes the same folders
+  # through Samba, behind rclone's back.
+  earth-dav:
+    image: rclone/rclone:latest
+    container_name: cyanhouse-earth-dav
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      - TZ=Europe/Berlin
+      - HOME=/tmp
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mountpoint -q /mnt/earth && test -d /mnt/earth/EARTH
+        || { echo "Earth is not mounted"; exit 1; };
+        exec rclone serve webdav
+        --auth-proxy /earth-dav/auth_proxy.sh
+        --addr :8080 --baseurl /earth
+        --dir-cache-time 2s --vfs-cache-mode off
+        --exclude .cyanhouse.json --exclude .cyanhouse-vault.json
+        --config /dev/null --log-level NOTICE
+    ports:
+      - "127.0.0.1:8095:8080"
+    volumes:
+      - ./docker/earth-dav:/earth-dav:ro
+      - type: bind
+        source: /mnt/earth
+        target: /mnt/earth
+        bind:
+          propagation: rslave
+
   # Open WebUI: a chat with language models (OpenRouter, set in its own
   # admin settings), at its own name, webui.<LAN_HOST> — it cannot be served
   # under a path such as /webui, since its frontend always asks for /api,

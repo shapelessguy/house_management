@@ -6,7 +6,9 @@ precedence; Android sends the Basic header (it has no cookie).
 Users come from, in order:
   1. env var  DIARY_USERS='{"alice":{"token":"tok1","permissions":{}}}'
   2. users.json (git-ignored; top level, or wherever config.json's
-     USERS_FILE says) -- see users.json.example
+     USERS_FILE says) -- see users.json.example. Read again whenever it
+     changes (watch_users): a user added, removed or given other
+     permissions counts within a couple of seconds, no restart needed.
   3. dev fallback  {"dev": {"token": "dev", "permissions": {}}}  (logs a warning)
 
 Each user is `{"token": str, "permissions": dict}`:
@@ -21,7 +23,8 @@ Each user is `{"token": str, "permissions": dict}`:
     (LIBRARIES), and any staging area and its output by the name it has in
     config.json ("Downloads", "Audio", "TV Series", ...). "downloaders"
     gives the Torrents and Downloads tabs (qBittorrent and pyLoad) together;
-    "*" gives everything. Omitted, a user has none of them.
+    "*" gives everything. Omitted, a user has none of them. "Documents" also
+    gives the user's own folder of it as a WebDAV drive (services/earth_dav.py).
   * other names, opt-in flags, off unless set true: `publish` (move things
     between the Media panel's folders). Albums and Documents folders (folder_access.py) and
     calendars (services/calendar.py) answer to their owners and whoever they
@@ -46,7 +49,7 @@ from urllib.parse import unquote
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.requests import HTTPConnection
 
-from api.config import API_DATA_DIR, MOVIES_KEY, STAGING, USERS_DATA
+from api.config import API_DATA_DIR, MOVIES_KEY, STAGING, USERS_DATA, USERS_PATH
 from api.passwords import hash_password, password_matches, password_problem
 
 
@@ -63,6 +66,80 @@ def _load_users() -> dict[str, dict]:
 
 
 USERS = _load_users()
+
+
+# ── users.json, read again when it changes ─────────────────────────────────
+# USERS is updated in place, never replaced: every module that imported it
+# holds this same dict. A file that doesn't parse (saved half-way, a typo)
+# changes nothing; the next good save is taken.
+USERS_CHECK_SECONDS = 2
+
+
+def _users_stamp() -> tuple[int, int] | None:
+    try:
+        st = USERS_PATH.stat()
+        return st.st_mtime_ns, st.st_size
+    except OSError:
+        return None
+
+
+_users_seen = _users_stamp()
+
+
+def reload_users() -> bool:
+    """Take users.json again if it changed since last read. True if it did."""
+    global _users_seen
+    stamp = _users_stamp()
+    if stamp is None or stamp == _users_seen:
+        return False
+    _users_seen = stamp
+    try:
+        data = json.loads(USERS_PATH.read_text("utf-8"))
+        # Only a whole, valid file is taken: an object of users, each an
+        # object with a token, and permissions (if any) an object too.
+        if not isinstance(data, dict) or not data:
+            raise ValueError("it should be an object of users")
+        for name, entry in data.items():
+            if not isinstance(entry, dict):
+                raise ValueError(f"{name}: not an object")
+            if not isinstance(entry.get("token"), str) or not entry["token"]:
+                raise ValueError(f"{name}: no token")
+            if not isinstance(entry.get("permissions", {}), dict):
+                raise ValueError(f"{name}: permissions should be an object")
+        fresh = {str(k): dict(v) for k, v in data.items()}
+    except Exception as e:
+        print(f"WARNING: users.json not taken, keeping the users as they were: {e}")
+        return False
+    added = set(fresh) - set(USERS)
+    removed = set(USERS) - set(fresh)
+    USERS.clear()
+    USERS.update(fresh)
+    print(f"users.json read again: {len(fresh)} users"
+          + (f", added {sorted(added)}" if added else "")
+          + (f", removed {sorted(removed)}" if removed else ""))
+    if added:
+        # A new user's diary starts as everyone's does (api/db.py).
+        from api.db import _seed_all_users, connect  # db imports this module
+        with connect() as conn:
+            _seed_all_users(conn)
+    return True
+
+
+def watch_users() -> None:
+    """Keeps USERS in step with users.json, in a thread of its own -- not
+    when the users come from DIARY_USERS (or the dev fallback)."""
+    if os.environ.get("DIARY_USERS") or not USERS_DATA:
+        return
+
+    def loop():
+        while True:
+            time.sleep(USERS_CHECK_SECONDS)
+            try:
+                reload_users()
+            except Exception as e:
+                print(f"WARNING: reading users.json again failed: {e}")
+
+    threading.Thread(target=loop, name="users-json", daemon=True).start()
 
 
 def _split(b64: str) -> tuple[str, str] | None:
@@ -266,6 +343,16 @@ def require_media_area(request: Request, user: str = Depends(require_user)) -> s
     for area in named:
         if area is not None and not may_see_media(user, area):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not permitted to see that folder")
+    if "id" in q:
+        # A video in Images or Documents (`@<area>/<path>`) is also judged by
+        # its folder: in Documents, nobody plays what is in another's folder.
+        from api.services import folder_access  # it imports this module
+        movie_id = unquote(q.get("id") or "")
+        area, _, rel = movie_id[1:].partition("/") if movie_id.startswith("@") else ("", "", "")
+        if folder_access.shared(area) and (
+                any(p in folder_access.PROTECTED for p in rel.split("/"))
+                or not folder_access.can(user, area, rel.strip("/"), "see")):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such movie")
     return user
 
 
