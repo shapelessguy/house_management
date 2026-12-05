@@ -4,11 +4,17 @@ one of the profile's (speakers, headphones by default: SPEAKERS / HEADPHONES swi
 
 Kept in the profile as
     "devices": {"screens": {<display id>: {"name": ..., "number": 1}},
-                "audio":   {<output id>:  {"name": ..., "role": "speakers"}},
+                "audio":   {"linux":   {<output id>: {"name": ..., "role": "speakers"}},
+                            "windows": {<output id>: {...}}},
                 "roles":   ["speakers", "headphones", "tv"]}
 by id, so a screen or a pair of headphones not there now keeps its number or role (and is
 listed, not connected). A number or a role belongs to one device at a time: giving it to
 another swaps them.
+
+A screen's id is what the monitor says it is, the same on every OS, so the screens are
+shared; an output's id is the OS's own (PipeWire's node, Windows' endpoint), so each OS
+has its outputs, and the roles they play are the profile's. Each OS sees, swaps and
+remembers only its own.
 """
 from __future__ import annotations
 
@@ -28,7 +34,15 @@ _ROLE = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,31}$")
 def role_action(role: str) -> str:
     """The action that switches to it: "speakers" -> SPEAKERS, "living room" -> LIVING_ROOM."""
     return re.sub(r"[^A-Za-z0-9]+", "_", role).strip("_").upper()
+
+
 SECTION = "devices"
+
+
+def one_list(audio: Any) -> bool:
+    """The outputs saved as before, one list for every OS ({<output id>: {"role": ...}})."""
+    return isinstance(audio, dict) and any(isinstance(v, dict) and {"name", "role"} & v.keys()
+                                           for v in audio.values())
 
 
 class Devices:
@@ -43,8 +57,22 @@ class Devices:
         if not isinstance(saved, dict):
             saved = self._from_old_settings()
         roles = saved.get("roles")
-        return {"screens": dict(saved.get("screens") or {}), "audio": dict(saved.get("audio") or {}),
+        audio = saved.get("audio")
+        if one_list(audio):          # the OS that reads it first is the one that wrote it
+            out = {**saved, "audio": {self.cm.platform.key: dict(audio)}}
+            self.cm.store.put_section(SECTION, out)
+            return self._saved()
+        audio = {k: dict(v) for k, v in audio.items() if isinstance(v, dict)} if isinstance(audio, dict) else {}
+        return {"screens": dict(saved.get("screens") or {}), "audio": audio,
                 "roles": list(roles) if isinstance(roles, list) else list(DEFAULT_ROLES)}
+
+    def _put(self, saved: dict) -> None:
+        saved["audio"] = {k: v for k, v in sorted(saved["audio"].items()) if v}
+        self.cm.store.put_section(SECTION, saved)
+
+    def _part(self, saved: dict, kind: str) -> dict:
+        """The screens, or this OS's outputs."""
+        return saved["screens"] if kind == "screens" else saved["audio"].setdefault(self.cm.platform.key, {})
 
     def roles(self) -> list[str]:
         return self._saved()["roles"]
@@ -72,7 +100,7 @@ class Devices:
 
     def audio(self) -> list[dict]:
         """Every output there is now, then those the profile remembers that are not."""
-        saved = self._saved()["audio"]
+        saved = self._part(self._saved(), "audio")
         out = [{"id": o["id"], "name": o["name"], "default": bool(o["default"]), "connected": True,
                 "role": (saved.get(o["id"]) or {}).get("role")} for o in self._outputs()]
         seen = {o["id"] for o in out}
@@ -89,7 +117,7 @@ class Devices:
     def _assign(self, kind: str, key: str, device_id: str, value: Any, name: str) -> None:
         with self._lock:
             saved = self._saved()
-            part = saved[kind]
+            part = self._part(saved, kind)
             old = (part.get(device_id) or {}).get(key)
             if value is not None:
                 for other_id, other in part.items():      # whoever had it takes this one's old value
@@ -98,7 +126,7 @@ class Devices:
             part[device_id] = {**part.get(device_id, {}), "name": name, key: value}
             for i in [i for i, v in part.items() if v.get(key) is None]:
                 del part[i]
-            self.cm.store.put_section(SECTION, saved)
+            self._put(saved)
 
     def set_screen_number(self, screen_id: str, number: int | None) -> dict:
         hit = next((s for s in self.screens() if s["id"] == screen_id), None)
@@ -134,8 +162,9 @@ class Devices:
         with self._lock:
             saved = self._saved()
             saved["roles"] = out
-            saved["audio"] = {i: v for i, v in saved["audio"].items() if v.get("role") in out}
-            self.cm.store.put_section(SECTION, saved)
+            saved["audio"] = {os_key: {i: v for i, v in part.items() if v.get("role") in out}
+                              for os_key, part in saved["audio"].items()}    # every OS's
+            self._put(saved)
         return self.describe()
 
     # ------------------------------------------------------------ using them
@@ -186,7 +215,8 @@ class Devices:
         """What the Devices service's settings named (part of a name), matched to the devices
         there are now; kept, and the service's entry dropped."""
         old = (self.cm.store.get_services().get("Devices") or {}).get("settings") or {}
-        saved: dict[str, dict] = {"screens": {}, "audio": {}}
+        saved: dict[str, dict] = {"screens": {}, "audio": {}, "roles": list(DEFAULT_ROLES)}
+        audio = self._part(saved, "audio")
         if not old:
             return saved
         for role in DEFAULT_ROLES:
@@ -194,7 +224,7 @@ class Devices:
             hit = next((o for o in self._outputs() if want and (want in o["name"].casefold()
                                                                    or want in o["id"].casefold())), None)
             if hit:
-                saved["audio"][hit["id"]] = {"name": hit["name"], "role": role}
+                audio[hit["id"]] = {"name": hit["name"], "role": role}
         from .displays import find_display
         displays = self.cm.displays()
         for n in (1, 2):
@@ -203,7 +233,7 @@ class Devices:
                 if d is not None and d.id not in saved["screens"]:
                     saved["screens"][d.id] = {"name": d.name, "number": n}
                     break
-        self.cm.store.put_section(SECTION, saved)
+        self._put(saved)
         services = self.cm.store.section("services", {})
         services.pop("Devices", None)
         self.cm.store.put_section("services", services)

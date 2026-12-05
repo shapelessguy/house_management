@@ -12,6 +12,7 @@ node_modules/
 profile.txt
 configurations/*.json
 !configurations/default.json
+!configurations/cyan.json
 # what CyanManager borrowed from KDE, to give back after a crash
 .kde-borrowed.json
 # what the services write and use on this PC

@@ -95,8 +95,28 @@ def test_devices_take_over_the_old_devices_settings(cm):
     cm.store.set_service("Devices", enabled=True, settings={"Speakers": "spdif", "Screen 1": a.connector})
     assert {o["id"]: o["role"] for o in cm.devices.audio()}["spdif"] == "speakers"
     assert {s["id"]: s["number"] for s in cm.devices.screens()}[a.id] == 1
-    assert cm.store.section("devices")["audio"]["spdif"]["role"] == "speakers"
+    assert cm.store.section("devices")["audio"]["linux"]["spdif"]["role"] == "speakers"
     assert "Devices" not in cm.store.get_services()
+
+
+def test_devices_keep_each_oss_outputs_apart(cm):
+    """An output's id is its OS's own: the other OS's are kept, never shown, swapped or matched."""
+    win = {"{0.0.0.00000000}.{abc}": {"name": "Headphones (Soundcore Life Q30)", "role": "headphones"}}
+    cm.store.put_section("devices", {"audio": {"windows": win}})
+    assert {o["id"] for o in cm.devices.audio()} == {"spdif", "bt"}             # the Linux ones only
+    cm.devices.set_audio_role("bt", "headphones")                               # no swap with Windows'
+    saved = cm.store.section("devices")["audio"]
+    assert saved["windows"] == win and saved["linux"]["bt"]["role"] == "headphones"
+    cm.devices.set_roles(["speakers"])                                          # gone on every OS
+    assert cm.store.section("devices")["audio"] == {}
+
+
+def test_devices_take_over_the_one_list_of_outputs(cm):
+    """Before, the outputs were one list: the OS that reads it first wrote it, and keeps it."""
+    cm.store.put_section("devices", {"audio": {"bt": {"name": "Soundcore Life Q30", "role": "headphones"}}})
+    assert {o["id"]: o["role"] for o in cm.devices.audio()}["bt"] == "headphones"
+    assert cm.store.section("devices")["audio"] == {
+        "linux": {"bt": {"name": "Soundcore Life Q30", "role": "headphones"}}}
 
 
 def test_cyanhouse_queues_commands(cm, monkeypatch):
