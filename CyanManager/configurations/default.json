@@ -559,7 +559,7 @@
         "Port": 8766,
         "Interval": 1.0,
         "History": 60,
-        "Plugin": "plugins/cyanserver.py"
+        "Plugins": "plugins/cyanserver.py"
       }
     }
   },
@@ -603,8 +603,8 @@
     "height": 100,
     "graphs": [
       {
-        "uid": "e8dpq6l",
-        "title": "CPU usage",
+        "uid": "svyt3ul",
+        "title": "CPU",
         "sensors": [
           {
             "id": "cpu:load",
@@ -617,7 +617,39 @@
         "warn": null
       },
       {
-        "uid": "yiut5v0",
+        "uid": "7xa9ugl",
+        "title": "GPU",
+        "sensors": [
+          {
+            "id": "nvml:0:load",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "intel:0000:00:02.0:load",
+            "color": "#f59e0b"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": 100,
+        "warn": null
+      },
+      {
+        "uid": "ftwu3jl",
+        "title": "Game",
+        "sensors": [
+          {
+            "id": "fps",
+            "color": "#34d399"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 200,
+        "warn": null
+      },
+      {
+        "uid": "e9a9os3",
         "title": "Temperature",
         "sensors": [
           {
@@ -627,138 +659,46 @@
           {
             "id": "nvml:0:temp",
             "color": "#22d3ee"
+          },
+          {
+            "id": "temp:nvme:0",
+            "color": "#a78bfa"
           }
         ],
         "style": "line",
-        "min": null,
-        "max": null,
+        "min": 0,
+        "max": 100,
         "warn": 90
       },
       {
-        "uid": "n4gully",
-        "title": "GPU usage",
+        "uid": "enhjd0q",
+        "title": "GPU clock",
         "sensors": [
           {
-            "id": "intel:0000:00:02.0:load",
-            "color": "#a78bfa"
+            "id": "nvml:0:clock",
+            "color": "#22d3ee"
           },
           {
-            "id": "nvml:0:load",
-            "color": "#22d3ee"
+            "id": "intel:0000:00:02.0:clock",
+            "color": "#f59e0b"
           }
         ],
-        "style": "area",
-        "min": null,
-        "max": null,
+        "style": "line",
+        "min": 0,
+        "max": 3000,
         "warn": null
       },
       {
-        "uid": "xakwfay",
-        "title": "GPU temperature",
-        "sensors": [
-          {
-            "id": "nvml:0:temp",
-            "color": "#f0b45e"
-          }
-        ],
-        "style": "area",
-        "min": null,
-        "max": null,
-        "warn": 85
-      },
-      {
-        "uid": "by24r5d",
-        "title": "Memory usage",
-        "sensors": [
-          {
-            "id": "mem:load",
-            "color": "#a78bfa"
-          }
-        ],
-        "style": "area",
-        "min": null,
-        "max": null,
-        "warn": null
-      },
-      {
-        "uid": "jk0hw56",
+        "uid": "8d86c7n",
         "title": "Network",
         "sensors": [
           {
             "id": "net:down",
-            "color": "#60a5fa"
+            "color": "#22d3ee"
           },
           {
             "id": "net:up",
-            "color": "#f472b6"
-          }
-        ],
-        "style": "line",
-        "min": null,
-        "max": null,
-        "warn": null
-      },
-      {
-        "uid": "q1e2p4j",
-        "title": "FPS",
-        "sensors": [
-          {
-            "id": "fps",
-            "color": "#22d3ee"
-          }
-        ],
-        "style": "area",
-        "min": null,
-        "max": null,
-        "warn": null
-      },
-      {
-        "uid": "zi5bqyd",
-        "title": "CyanServer usage",
-        "sensors": [
-          {
-            "id": "@cyanserver:cpu:load",
-            "color": "#22d3ee"
-          },
-          {
-            "id": "@cyanserver:mem:load",
-            "color": "#a78bfa"
-          }
-        ],
-        "style": "line",
-        "min": null,
-        "max": null,
-        "warn": null
-      },
-      {
-        "uid": "tbzyh58",
-        "title": "CyanServer disk usage",
-        "sensors": [
-          {
-            "id": "@cyanserver:disk:write",
-            "color": "#22d3ee"
-          },
-          {
-            "id": "@cyanserver:disk:read",
-            "color": "#a78bfa"
-          }
-        ],
-        "style": "area",
-        "min": null,
-        "max": null,
-        "warn": null
-      },
-      {
-        "uid": "o4cnj49",
-        "title": "CyanServer network download",
-        "sensors": [
-          {
-            "id": "@cyanserver:net:nordlynx:down",
-            "color": "#22d3ee"
-          },
-          {
-            "id": "@cyanserver:net:enp0s31f6:down",
-            "color": "#a78bfa"
+            "color": "#f59e0b"
           }
         ],
         "style": "line",
@@ -767,38 +707,144 @@
         "warn": null
       },
       {
-        "uid": "umczqyg",
-        "title": "CyanServer network upload",
+        "uid": "d6d0mau",
+        "title": "CPU clock",
         "sensors": [
           {
-            "id": "@cyanserver:net:enp0s31f6:up",
+            "id": "cpu:clock",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": 5500,
+        "warn": null
+      },
+      {
+        "uid": "3o5gtqs",
+        "title": "GPU memory",
+        "sensors": [
+          {
+            "id": "nvml:0:vram",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 12884901888,
+        "warn": null
+      },
+      {
+        "uid": "xd1pvqo",
+        "title": "CyanServer",
+        "sensors": [
+          {
+            "id": "@cyanserver:cpu:load",
             "color": "#22d3ee"
           },
           {
-            "id": "@cyanserver:net:nordlynx:up",
+            "id": "@cyanserver:mem:load",
+            "color": "#f59e0b"
+          },
+          {
+            "id": "@cyanserver:fs:/mnt/earth:usage",
             "color": "#a78bfa"
           }
         ],
         "style": "line",
-        "min": null,
+        "min": 0,
+        "max": 100,
+        "warn": null
+      },
+      {
+        "uid": "9hpwify",
+        "title": "RAM",
+        "sensors": [
+          {
+            "id": "mem:used",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "mem:swap",
+            "color": "#f59e0b"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 68719476736,
+        "warn": null
+      },
+      {
+        "uid": "4fmj0i2",
+        "title": "GPU power",
+        "sensors": [
+          {
+            "id": "nvml:0:power",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 220,
+        "warn": null
+      },
+      {
+        "uid": "dl84vph",
+        "title": "CyanServer I/O",
+        "sensors": [
+          {
+            "id": "@cyanserver:net:down",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "@cyanserver:net:up",
+            "color": "#f59e0b"
+          },
+          {
+            "id": "@cyanserver:disk:read",
+            "color": "#34d399"
+          },
+          {
+            "id": "@cyanserver:disk:write",
+            "color": "#f2777a"
+          }
+        ],
+        "style": "line",
+        "min": 0,
         "max": null,
         "warn": null
       }
     ],
     "names": {
-      "@cyanserver:mem:load": "Memory usage",
+      "@cyanserver:mem:load": "Memory",
       "@cyanserver:mem:used": "Memory used",
       "@cyanserver:mem:swap": "Swap used",
-      "@cyanserver:cpu:load": "CPU usage",
+      "@cyanserver:cpu:load": "CPU",
       "@cyanserver:net:enp0s31f6:down": "Enp0s31f6-down",
       "@cyanserver:net:enp0s31f6:up": "Enp0s31f6-up",
       "@cyanserver:net:nordlynx:down": "Nordlynx-down",
       "@cyanserver:net:nordlynx:up": "Nordlynx-up",
       "@cyanserver:disk:read": "Disk read",
       "@cyanserver:disk:write": "Disk write",
-      "nvml:0:load": "NVIDIA RTX 4070 SUPER",
-      "nvml:0:temp": "NVIDIA RTX 4070 SUPER temp",
-      "temp:coretemp:0": "CPU temp"
+      "nvml:0:load": "RTX 4070 S",
+      "nvml:0:temp": "RTX",
+      "temp:coretemp:0": "CPU",
+      "cpu:load": "CPU",
+      "intel:0000:00:02.0:load": "Intel iGPU",
+      "temp:nvme:0": "NVMe",
+      "nvml:0:clock": "RTX",
+      "intel:0000:00:02.0:clock": "Intel iGPU",
+      "net:down": "Download",
+      "net:up": "Upload",
+      "nvml:0:vram": "RTX memory",
+      "mem:used": "Used",
+      "mem:swap": "Swap",
+      "nvml:0:power": "RTX power",
+      "@cyanserver:fs:/mnt/earth:usage": "/mnt/earth",
+      "@cyanserver:net:down": "Download",
+      "@cyanserver:net:up": "Upload",
+      "cpu:clock": "CPU clock",
+      "fps": "FPS"
     },
     "autoHeight": true
   }

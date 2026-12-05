@@ -1,5 +1,6 @@
 """The hardware monitor: its readings kept, its page's API on its own port, hardware that comes
 and goes; the sensors read here (psutil) and PresentMon's frames counted."""
+from pathlib import Path
 import json
 import socket
 import time
@@ -211,7 +212,7 @@ def test_a_bad_answer_is_turned_down_saying_why():
 
 def _plugin(cm, tmp_path, code):
     (tmp_path / "plug.py").write_text(code)
-    cm.services.set_settings(NAME, {"Port": _free_port(), "Interval": 0.2, "Plugin": str(tmp_path / "plug.py")})
+    cm.services.set_settings(NAME, {"Port": _free_port(), "Interval": 0.2, "Plugins": str(tmp_path / "plug.py")})
     svc = cm.services.get(NAME)
     svc.start()
     return svc
@@ -233,8 +234,8 @@ def test_a_turned_down_answer_shows_nothing_and_is_logged_not_shown(cm, tmp_path
     caplog.set_level("INFO", logger="cyanmanager.services.hwmonitor.plugin")
     svc = _plugin(cm, tmp_path, "def fetch():\n    return {'NAS': [{'id': 'x'}]}\n")
     try:
-        _wait(lambda: "missing group, name, unit, value" in svc.plugin.error)
-        _wait(lambda: svc.plugin.module.fetch and len(svc.samples) >= 5)
+        _wait(lambda: "missing group, name, unit, value" in svc.plugins[0].error)
+        _wait(lambda: svc.plugins[0].module.fetch and len(svc.samples) >= 5)
         assert not any(s.get("machine") for s in svc.current()["sensors"])
         assert svc.current()["notes"] == ["GPU: not plugged in"]           # the fake PC's own, no plugin's
         said = [r.getMessage() for r in caplog.records if "turned down" in r.getMessage()]
@@ -260,7 +261,7 @@ def test_a_plugin_that_raises_is_logged_once_and_again_when_it_answers(cm, tmp_p
 def test_a_plugin_without_fetch_does_not_load(cm, tmp_path):
     svc = _plugin(cm, tmp_path, "x = 1\n")
     try:
-        assert svc.plugin is None and "did not load: it has no fetch() function" in svc.plugin_error
+        assert svc.plugins == [] and "did not load: it has no fetch() function" in svc.plugin_errors[0]
         assert svc.current()["notes"] in ([], ["GPU: not plugged in"])
     finally:
         svc.stop()
@@ -271,10 +272,38 @@ def test_a_slow_plugin_holds_up_nothing_and_is_not_asked_again_meanwhile(cm, tmp
                                 "    return " + repr(GOOD) + "\n")
     try:
         _wait(lambda: len(svc.samples) >= 4)           # this PC's readings go on, every 0.2 s
-        assert len(svc.plugin.module.calls) == 1        # the plugin still in its first fetch()
+        assert len(svc.plugins[0].module.calls) == 1        # the plugin still in its first fetch()
         _wait(lambda: any(s.get("machine") == "NAS" for s in svc.current()["sensors"]))
     finally:
         svc.stop()
+
+
+def test_several_plugins_each_its_machines_one_machine_one_plugin(cm, tmp_path, caplog):
+    """Each plugin as if alone (one that does not load leaves the others); a machine two give
+    is the first's, the other's readings of it left out and said once."""
+    caplog.set_level("INFO", logger="cyanmanager.services.hwmonitor.service")
+    sensor = {"id": "cpu:load", "group": "CPU", "name": "CPU usage", "unit": "%", "value": 1}
+    tmp_path = Path(cm.platform.config_dir)          # relative paths: from the config folder
+    (tmp_path / "nas.py").write_text("def fetch():\n    return " + repr({"NAS": [sensor]}) + "\n")
+    (tmp_path / "router.py").write_text("def fetch():\n    return " + repr({"Router": [{**sensor, "value": 2}],
+                                                                              "NAS": [{**sensor, "value": 99}]}) + "\n")
+    (tmp_path / "broken.py").write_text("x = 1\n")
+    cm.services.set_settings(NAME, {"Port": _free_port(), "Interval": 0.2,
+                                    "Plugins": " nas.py ; broken.py;router.py; "})
+    svc = cm.services.get(NAME)
+    svc.start()
+    try:
+        assert [p.name for p in svc.plugins] == ["nas", "router"]
+        assert len(svc.plugin_errors) == 1 and "broken.py: did not load" in svc.plugin_errors[0]
+        _wait(lambda: {"@NAS:cpu:load", "@Router:cpu:load"} <= {s["id"] for s in svc.current()["sensors"]})
+        _wait(lambda: len(svc.samples) >= 5)
+        values = {s["id"]: s["value"] for s in svc.current()["sensors"]}
+        assert values["@NAS:cpu:load"] == 1 and values["@Router:cpu:load"] == 2      # NAS: nas.py's
+        said = [r.getMessage() for r in caplog.records if "already plugin" in r.getMessage()]
+        assert len(said) == 1 and "router.py: NAS is already plugin" in said[0]
+    finally:
+        svc.stop()
+    assert svc.plugins == []
 
 
 def test_mangohud_fps_from_the_last_games_log(tmp_path):

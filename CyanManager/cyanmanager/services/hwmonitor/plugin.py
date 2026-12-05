@@ -1,8 +1,8 @@
 """The hardware monitor's plugin: a Python script that reads other machines (over SSH, an
 HTTP API, a serial port...) and gives their sensors to the graphs, as this PC's.
 
-The script is the service's "Plugin" setting (a path; relative: from the config folder),
-loaded when the service starts. It must have a function `fetch()`, which CyanManager calls
+The scripts are the service's "Plugins" setting (paths separated by ";"; relative: from the
+config folder), each loaded when the service starts, as if it were the only one. It must have a function `fetch()`, which CyanManager calls
 once a reading (every "Interval" seconds), in a thread of its own: a slow plugin does not
 hold up this PC's readings, and while its fetch() is still running, the readings it misses
 are not asked again.

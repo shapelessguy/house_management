@@ -93,3 +93,30 @@ def test_api_hotkeys(cm):
         assert c.post("/api/hotkeys/run", json={"action": "NOPE"}).status_code == 400
     finally:
         cm.services.get("Hotkeys").stop()
+
+
+def test_kde_keeps_what_it_could_not_give_back(tmp_path):
+    """At logout kglobalaccel may be gone before CyanManager: Plasma's volume keys it borrowed
+    stay in the record, given back by the next run, not forgotten."""
+    import asyncio
+    pytest.importorskip("dbus_next")
+    from cyanmanager.platform.linux_kde.borrowed import Borrowed
+    from cyanmanager.platform.linux_kde.hotkeys import KdeHotkeys
+    b = Borrowed(tmp_path / "borrowed.json")
+    aid = ["kmix", "increase_volume", "Audio Volume", "Increase Volume"]
+    b.keep("kglobalaccel/kmix/increase_volume", {"id": aid, "keys": [16777330]})
+    h = KdeHotkeys(borrowed=b)
+    calls = []
+
+    async def gone(member, *a, **k):
+        raise RuntimeError("kglobalaccel setForeignShortcut: UnknownObject")
+
+    async def there(member, signature="", body=(), **k):
+        calls.append((member, list(body)))
+        return []
+    h._call = gone
+    asyncio.run(h._give_back())
+    assert b.keys("kglobalaccel/") == ["kglobalaccel/kmix/increase_volume"]     # kept
+    h._call = there
+    asyncio.run(h._give_back())
+    assert calls == [("setForeignShortcut", [aid, [16777330]])] and b.keys("kglobalaccel/") == []

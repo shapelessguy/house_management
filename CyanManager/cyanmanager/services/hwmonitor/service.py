@@ -3,7 +3,7 @@ a game's FPS where the OS has them) read every few seconds and kept for a while,
 graphs on a page of its own, on its own port (app.py), as MSI Afterburner shows them.
 
 What there is to read, and how, is the platform's (port.py); other machines' sensors may come
-from a plugin (plugin.py), a script set as "Plugin". The graphs,
+from plugins (plugin.py), the scripts set as "Plugins". The graphs,
 as set on the page, are kept in the profile ("hwmonitor").
 """
 from __future__ import annotations
@@ -36,8 +36,8 @@ class HardwareMonitorService(BaseService):
         Param("Port", "integer", "where its page is, on this PC", default=PORT),
         Param("Interval", "number", "seconds between readings", default=1.0),
         Param("History", "integer", "minutes of readings kept", default=60),
-        Param("Plugin", "string", "a Python script with fetch(), for other machines' sensors (empty: none)",
-              required=False, default=""),
+        Param("Plugins", "string", "Python scripts with fetch(), for other machines' sensors, "
+              "separated by ; (empty: none)", required=False, default=""),
     )
 
     def __init__(self, cm, sensors: "SensorsBackend | None"):
@@ -50,8 +50,9 @@ class HardwareMonitorService(BaseService):
         self.read_ms = 0.0                      # the CPU time one reading takes, averaged
         self._server = None
         self._server_thread: threading.Thread | None = None
-        self.plugin: Plugin | None = None
-        self.plugin_error = ""          # why the plugin set did not load
+        self.plugins: list[Plugin] = []
+        self.plugin_errors: list[str] = []      # why those set that did not load did not
+        self._clashes: set[tuple[str, str]] = set()   # (plugin's path, machine) said in the log
 
     @property
     def available(self) -> str | None:
@@ -72,7 +73,7 @@ class HardwareMonitorService(BaseService):
         with self._lock:
             self.samples = deque(maxlen=max(1, int(float(self.setting("History")) * 60 / interval)))
             self.meta, self.notes, self.read_ms = {}, [], 0.0
-        self._load_plugin()
+        self._load_plugins()
         port = int(self.setting("Port"))
         self._server = uvicorn.Server(uvicorn.Config(create_app(self), host="127.0.0.1", port=port,
                                                      log_level="warning", timeout_graceful_shutdown=2))
@@ -86,26 +87,29 @@ class HardwareMonitorService(BaseService):
             self.on_stop()
             raise RuntimeError(f"cannot listen on port {port} (taken?)")
 
-    def _load_plugin(self) -> None:
-        """The script set as "Plugin", if one is: one that does not load is said in the log."""
-        self.plugin, self.plugin_error = None, ""
-        path = str(self.setting("Plugin") or "").strip()
-        if not path:
-            return
-        full = Path(path).expanduser()
-        if not full.is_absolute():
-            full = Path(self.cm.platform.config_dir) / full
-        plugin = Plugin(full)
-        try:
-            if not full.is_file():
-                raise ValueError(f"there is no {full}")
-            plugin.load()
-        except Exception as e:
-            log.warning("hardware monitor plugin %s did not load: %s", full, e)
-            self.plugin_error = f"Plugin {full.name}: did not load: " + (str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}")
-            return
-        self.plugin = plugin
-        log.info("hardware monitor plugin %s loaded", full)
+    def _load_plugins(self) -> None:
+        """The scripts set as "Plugins", each loaded as it is alone: one that does not load is
+        said in the log, and the others load all the same."""
+        self.plugins, self.plugin_errors, self._clashes = [], [], set()
+        for path in str(self.setting("Plugins") or "").split(";"):
+            path = path.strip()
+            if not path:
+                continue
+            full = Path(path).expanduser()
+            if not full.is_absolute():
+                full = Path(self.cm.platform.config_dir) / full
+            plugin = Plugin(full)
+            try:
+                if not full.is_file():
+                    raise ValueError(f"there is no {full}")
+                plugin.load()
+            except Exception as e:
+                log.warning("hardware monitor plugin %s did not load: %s", full, e)
+                self.plugin_errors.append(f"Plugin {full.name}: did not load: "
+                                          + (str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"))
+                continue
+            self.plugins.append(plugin)
+            log.info("hardware monitor plugin %s loaded", full)
 
     def _serve(self) -> None:
         try:
@@ -114,9 +118,9 @@ class HardwareMonitorService(BaseService):
             pass
 
     def on_stop(self) -> None:
-        if self.plugin is not None:
-            self.plugin.stop()
-            self.plugin = None
+        for plugin in self.plugins:
+            plugin.stop()
+        self.plugins = []
         if self._server is not None:
             self._server.should_exit = True
             self._server_thread.join(10)
@@ -126,9 +130,9 @@ class HardwareMonitorService(BaseService):
         start = time.thread_time()
         readings, notes = self.sensors.read()
         cost = (time.thread_time() - start) * 1000
-        # the plugin's last answer (its fetch() runs in its own thread: not this one's cost)
-        if self.plugin is not None:          # what goes wrong with it: in the log (plugin.py)
-            readings = readings + self.plugin.read(stale=max(10.0, 3 * self.loop_every))
+        # each plugin's last answer (its fetch() runs in its own thread: not this one's cost);
+        # what goes wrong with one: in the log (plugin.py)
+        readings = readings + self._plugins_readings(stale=max(10.0, 3 * self.loop_every))
         now = time.time()
         with self._lock:
             for r in readings:
@@ -137,6 +141,21 @@ class HardwareMonitorService(BaseService):
             self.samples.append((round(now, 3), {r["id"]: round(float(r["value"]), 3) for r in readings}))
             self.notes = list(notes)
             self.read_ms = cost if not self.read_ms else self.read_ms * 0.9 + cost * 0.1
+
+    def _plugins_readings(self, stale: float) -> list[dict]:
+        """A machine is one plugin's: the first in "Plugins" that gives it (its ids are unique in
+        that machine only); another one's readings of it are left out, said once in the log."""
+        out, owner = [], {}
+        for plugin in self.plugins:
+            for r in plugin.read(stale=stale):
+                m = r["machine"]
+                if owner.setdefault(m, plugin) is plugin:
+                    out.append(r)
+                elif (str(plugin.path), m) not in self._clashes:
+                    self._clashes.add((str(plugin.path), m))
+                    log.warning("hardware monitor plugin %s: %s is already plugin %s's: its readings of it "
+                                "are left out", plugin.path, m, owner[m].path)
+        return out
 
     # ------------------------------------------------------------ what the page asks
 

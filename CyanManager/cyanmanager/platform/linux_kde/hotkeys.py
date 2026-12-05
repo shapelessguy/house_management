@@ -158,7 +158,9 @@ class KdeHotkeys:
             try:
                 await self._call("setForeignShortcut", "asai", [b["id"], b["keys"]])
             except (RuntimeError, KeyError):
-                log.exception("could not give back %s", k)
+                # kept: at logout kglobalaccel may be gone before us; the next run gives it back
+                log.exception("could not give back %s (the next run will)", k)
+                continue
             self.borrowed.give_back(k)
 
     async def _bind(self, chords: Mapping[str, Chord], labels: Mapping[str, str]) -> dict[str, str | None]:
