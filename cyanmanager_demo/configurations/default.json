@@ -46,59 +46,14 @@
       "startup": true,
       "placement": {
         "desktops": [
-          1,
-          2
+          1
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
         "rect": {
-          "x": 960,
-          "y": 628,
-          "width": 960,
-          "height": 404
-        },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
-      }
-    },
-    "Visual Studio Code": {
-      "match": {
-        "linux": {
-          "app_id": "",
-          "title": ""
-        },
-        "windows": {
-          "app_id": "Microsoft.VisualStudioCode",
-          "title": ""
-        }
-      },
-      "launch": {
-        "linux": {
-          "entry": "com.microsoft.VSCode",
-          "command": [],
-          "cwd": "",
-          "elevated": false,
-          "process": "",
-          "args": []
-        },
-        "windows": {
-          "entry": "Microsoft.VisualStudioCode",
-          "command": [],
-          "cwd": "",
-          "elevated": false,
-          "process": "",
-          "args": []
-        }
-      },
-      "startup": false,
-      "placement": {
-        "desktops": [],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
-        "rect": {
-          "x": 147,
+          "x": 921,
           "y": 0,
-          "width": 1316,
-          "height": 1032
+          "width": 999,
+          "height": 1080
         },
         "state": "normal",
         "enabled": true,
@@ -107,6 +62,10 @@
     },
     "Telegram": {
       "match": {
+        "linux": {
+          "app_id": "",
+          "title": ""
+        },
         "windows": {
           "app_id": "Telegram.TelegramDesktop",
           "title": ""
@@ -133,14 +92,14 @@
       "startup": true,
       "placement": {
         "desktops": [
-          1
+          2
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
         "rect": {
-          "x": 1,
+          "x": 0,
           "y": 541,
           "width": 960,
-          "height": 491
+          "height": 539
         },
         "state": "normal",
         "enabled": true,
@@ -160,10 +119,8 @@
       },
       "launch": {
         "linux": {
-          "entry": "",
-          "command": [
-            "chrome-hnpfjngllnobngcgfapefoaidbinmjnm-Default"
-          ],
+          "entry": "chrome-hnpfjngllnobngcgfapefoaidbinmjnm-Default",
+          "command": [],
           "cwd": "",
           "elevated": false,
           "process": "chrome",
@@ -181,7 +138,7 @@
       "startup": true,
       "placement": {
         "desktops": [
-          1
+          2
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
         "rect": {
@@ -197,6 +154,10 @@
     },
     "Spotify": {
       "match": {
+        "linux": {
+          "app_id": "",
+          "title": ""
+        },
         "windows": {
           "app_id": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
           "title": ""
@@ -223,25 +184,25 @@
       "startup": true,
       "placement": {
         "desktops": [
-          1
+          2
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
         "rect": {
           "x": 961,
           "y": 0,
           "width": 959,
-          "height": 628
+          "height": 1080
         },
         "state": "normal",
         "enabled": true,
         "on_top": false
       }
     },
-    "Cyan House": {
+    "NordVPN": {
       "match": {},
       "launch": {
-        "windows": {
-          "entry": "Chrome._crx_menkohnfkodmghenkojlodfpkd",
+        "linux": {
+          "entry": "nordvpn-gui",
           "command": [],
           "cwd": "",
           "elevated": false,
@@ -252,14 +213,145 @@
       "startup": false,
       "placement": {
         "desktops": [
+          1
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+        "rect": {
+          "x": 1034,
+          "y": 653,
+          "width": 758,
+          "height": 427
+        },
+        "state": "closed",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "CyanManager": {
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": "^CyanManager"
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "chrome-gicdkkjalcpcfgoekepcelcopokhgleo-Default",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "chrome",
+          "args": []
+        }
+      },
+      "startup": true,
+      "placement": {
+        "desktops": [
           2
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
         "rect": {
-          "x": 1315,
+          "x": 0,
           "y": 0,
-          "width": 605,
-          "height": 1032
+          "width": 1920,
+          "height": 1080
+        },
+        "state": "maximized",
+        "enabled": true,
+        "on_top": true
+      }
+    },
+    "Cyan House": {
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": ""
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "chrome-menkohnfkopefmandmghenkojlodfpkd-Default",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": true,
+      "placement": {
+        "desktops": [
+          1
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 921,
+          "height": 1080
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "Thunderbird": {
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": ".*?Mozilla Thunderbird"
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "org.mozilla.thunderbird",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": true,
+      "placement": {
+        "desktops": [
+          1
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+        "rect": {
+          "x": 758,
+          "y": 0,
+          "width": 1162,
+          "height": 1080
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "Hardware Monitor · CyanManager": {
+      "match": {},
+      "launch": {
+        "linux": {
+          "entry": "chrome-ndnoopcjapepdkbkgfbakgofoodhcjgc-Default",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          1
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 758,
+          "height": 1080
         },
         "state": "normal",
         "enabled": true,
@@ -422,13 +514,48 @@
     },
     "STT": {
       "settings": {
-        "Whisper Model": "small",
+        "Whisper Model": "large",
         "Model": ""
       },
       "enabled": false
     },
     "Clef-flash": {
       "enabled": false
+    },
+    "Volume": {
+      "enabled": true
+    },
+    "Start&Shutdown": {
+      "enabled": true,
+      "settings": {
+        "Mouse Jiggle": false,
+        "Shutdown": false,
+        "Inactivity to Shutdown": 120,
+        "Shutdown from": "02:00",
+        "Shutdown to": "08:00",
+        "Screens off": "1, 2",
+        "Startup apps": true
+      }
+    },
+    "Desk": {
+      "enabled": true
+    },
+    "Timer": {
+      "enabled": true
+    },
+    "API Server": {
+      "settings": {
+        "Port": 10000
+      }
+    },
+    "Hardware Monitor": {
+      "enabled": true,
+      "settings": {
+        "Port": 8766,
+        "Interval": 1.0,
+        "History": 60,
+        "Plugin": "plugins/cyanserver.py"
+      }
     }
   },
   "devices": {
@@ -454,7 +581,213 @@
       "{0.0.0.00000000}.{0fdb8c4d-19c7-4dfa-8a22-323199a4e4e7}": {
         "name": "SPDIF-Out (Sound Blaster Z SE)",
         "role": "speakers"
+      },
+      "bluez_output.AC_12_2F_23_F7_F3.1": {
+        "name": "Soundcore Life Q30",
+        "role": "headphones"
+      },
+      "alsa_output.pci-0000_04_00.0.iec958-stereo": {
+        "name": "SB Audigy Fx Digital",
+        "role": "speakers"
       }
     }
+  },
+  "hwmonitor": {
+    "window": 60,
+    "columns": 2,
+    "height": 100,
+    "graphs": [
+      {
+        "uid": "e8dpq6l",
+        "title": "CPU usage",
+        "sensors": [
+          {
+            "id": "cpu:load",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 100,
+        "warn": null
+      },
+      {
+        "uid": "yiut5v0",
+        "title": "CPU temperature",
+        "sensors": [
+          {
+            "id": "temp:coretemp:0",
+            "color": "#f2777a"
+          }
+        ],
+        "style": "area",
+        "min": null,
+        "max": null,
+        "warn": 90
+      },
+      {
+        "uid": "n4gully",
+        "title": "GPU usage",
+        "sensors": [
+          {
+            "id": "nvml:0:load",
+            "color": "#7ee08f"
+          },
+          {
+            "id": "nvml:0:memload",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": null,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "xakwfay",
+        "title": "GPU temperature",
+        "sensors": [
+          {
+            "id": "nvml:0:temp",
+            "color": "#f0b45e"
+          }
+        ],
+        "style": "area",
+        "min": null,
+        "max": null,
+        "warn": 85
+      },
+      {
+        "uid": "by24r5d",
+        "title": "Memory usage",
+        "sensors": [
+          {
+            "id": "mem:load",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "area",
+        "min": null,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "jk0hw56",
+        "title": "Network",
+        "sensors": [
+          {
+            "id": "net:down",
+            "color": "#60a5fa"
+          },
+          {
+            "id": "net:up",
+            "color": "#f472b6"
+          }
+        ],
+        "style": "line",
+        "min": null,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "q1e2p4j",
+        "title": "FPS",
+        "sensors": [
+          {
+            "id": "fps",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": null,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "zi5bqyd",
+        "title": "CyanServer usage",
+        "sensors": [
+          {
+            "id": "@cyanserver:cpu:load",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "@cyanserver:mem:load",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "line",
+        "min": null,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "tbzyh58",
+        "title": "CyanServer disk usage",
+        "sensors": [
+          {
+            "id": "@cyanserver:disk:write",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "@cyanserver:disk:read",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "area",
+        "min": null,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "o4cnj49",
+        "title": "CyanServer network download",
+        "sensors": [
+          {
+            "id": "@cyanserver:net:nordlynx:down",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "@cyanserver:net:enp0s31f6:down",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "umczqyg",
+        "title": "CyanServer network upload",
+        "sensors": [
+          {
+            "id": "@cyanserver:net:enp0s31f6:up",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "@cyanserver:net:nordlynx:up",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "line",
+        "min": null,
+        "max": null,
+        "warn": null
+      }
+    ],
+    "names": {
+      "@cyanserver:mem:load": "Memory usage",
+      "@cyanserver:mem:used": "Memory used",
+      "@cyanserver:mem:swap": "Swap used",
+      "@cyanserver:cpu:load": "CPU usage",
+      "@cyanserver:net:enp0s31f6:down": "Enp0s31f6-down",
+      "@cyanserver:net:enp0s31f6:up": "Enp0s31f6-up",
+      "@cyanserver:net:nordlynx:down": "Nordlynx-down",
+      "@cyanserver:net:nordlynx:up": "Nordlynx-up",
+      "@cyanserver:disk:read": "Disk read",
+      "@cyanserver:disk:write": "Disk write"
+    },
+    "autoHeight": true
   }
 }
