@@ -8,3 +8,5 @@
 /captures
 .externalNativeBuild
 .cxx
+# Built by scripts/build_rclone.sh, not kept in git.
+/app/src/main/jniLibs/

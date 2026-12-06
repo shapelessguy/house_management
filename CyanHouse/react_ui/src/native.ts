@@ -80,6 +80,20 @@ export interface PhoneSettings {
   weather: boolean;
 }
 
+/** The phone's folder kept the same as the user's Documents (the shell's
+ *  Sync.kt): its settings, and how the last sync went. */
+export interface NativeSync {
+  type: "sync";
+  enabled: boolean;
+  dir: string | null;  // none until picked
+  mayWrite: boolean;   // "All files access" given
+  running: boolean;
+  ok: boolean | null;  // the last sync; null: never
+  at: number;          // when it ended, ms; 0: never
+  code: string;        // how it went: i18n sync_s_<code> (SettingsDialog)
+  detail: string;      // what the code needs: a count, a path, rclone's words
+}
+
 /** The phone's PC-audio player (the shell's PcAudioService). */
 export interface NativePcAudio {
   type: "pcaudio";

@@ -1733,6 +1733,13 @@ table.grid tr.today td.sticky-col { background: rgba(255, 90, 90, 0.28); color: 
 .settings-row select { width: auto; }
 /* A long label wraps; the checkbox beside it keeps its size. */
 .settings-row input[type="checkbox"] { flex: none; }
+/* The phone folder sync (SettingsDialog SyncRows): the folder under its
+   label, a failed sync in red. */
+.settings-folder { display: flex; flex-direction: column; min-width: 0; }
+.settings-folder small { opacity: 0.7; overflow-wrap: anywhere; }
+.settings-row .error { color: var(--danger, #d33); }
+.settings-icons { display: inline-flex; gap: 6px; flex: none; }
+.settings-icons .icon-btn { padding: 6px; display: inline-flex; }
 /* Personal's Balances tab (panels/BalancesView.tsx). */
 .bal-view { display: flex; flex-direction: column; gap: 10px; }
 .bal-presets { display: flex; gap: 4px; }
@@ -3224,7 +3231,9 @@ html.phone .ig-tile { border-radius: 8px; }
 }
 .ig-albumaccess.public { opacity: 1; }
 .ig-crumbaccess { margin-left: 8px; }
-.ig-crumbtool { margin-left: auto; display: inline-flex; }
+/* A Documents folder the phone keeps (Earth sync). */
+.ig-phoneon { margin-left: 8px; display: inline-flex; flex-shrink: 0; opacity: 0.6; }
+.ig-crumbtool { margin-left: auto; padding-left: 10px; display: inline-flex; }
 
 .sd-overlay {
   position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center;

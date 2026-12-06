@@ -122,6 +122,24 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   // because the top folder's name is "" too, and dropping on one must not
   // light up everything.
   const [dropOn, setDropOn] = useState<string | null>(null);
+  // Documents: which folders the phone keeps (api/routers/phone_sync.py):
+  // a folder's own rule or the nearest above; none, not on the phone.
+  const [phoneRules, setPhoneRules] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    if (!docs) return;
+    api.phoneRules().then((r) => setPhoneRules(r.paths)).catch(() => setPhoneRules(null));
+  }, [!!docs, files]);
+  const onPhone = (path: string) => {
+    if (!phoneRules) return false;
+    const parts = path.split("/");
+    for (let i = parts.length; i > 0; i--) {
+      const rule = phoneRules[parts.slice(0, i).join("/")];
+      if (rule !== undefined) return rule;
+    }
+    return false;
+  };
+  const setKeep = (path: string, keep: boolean) =>
+    api.phoneKeep(path, keep).then((r) => setPhoneRules(r.paths)).catch((e) => window.alert(String(e)));
   // Each folder's access, from the listing (the server attaches it).
   const accessOf = useMemo(() => {
     const m = new Map<string, FolderAccess>();
@@ -535,6 +553,7 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
                 <span className="ig-albumname">{a.name}</span>
                 <span className="ig-albumsub">
                   {docs ? [
+                    onPhone(a.path) && t("phone_on"),
                     `${a.count + a.videos + a.audios + a.others} ${a.count + a.videos + a.audios + a.others === 1 ? "file" : "files"}`,
                     a.albums > 0 && `${a.albums} ${a.albums === 1 ? "folder" : "folders"}`,
                   ].filter(Boolean).join(" · ") : [
@@ -612,10 +631,17 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   );
   // The path bar's menu: what can be done here, each only where it may be.
   const deletable = !!at && !!onRemove && pickable.has(at);
+  // Earth sync: this folder kept on the phone or not (inside the user's
+  // own folder; the folder itself is the whole sync).
+  const hereOnPhone = !!docs && onPhone(at);
+  const phoneItem: MenuItem | false = !!docs && phoneRules !== null && at.includes("/") && !q && (
+    hereOnPhone ? { key: "phone", icon: "phoneOff", label: t("phone_dont_keep"), run: () => setKeep(at, false) }
+      : { key: "phone", icon: "phone", label: t("phone_keep"), run: () => setKeep(at, true) });
   const menuItems: MenuItem[] = [
     canCreate && { key: "folder", icon: "folderPlus", label: t("vault_new_folder"), run: () => setNaming(true) },
     !!onUploadFiles && !q && mayAdd(at) && { key: "upload", icon: "upload", label: t("vault_upload"), files: (fs: File[]) => onUploadFiles(fs, at) },
     !!docs?.onNewVault && !q && mayAdd(at) && { key: "vault", icon: "lock", label: t("vault_new"), run: () => docs.onNewVault!(at) },
+    phoneItem,
     pickable.size > 0 && shownOrder().length > 0 && { key: "select", icon: "check", label: t("ig_select_items"), run: () => setSelecting(true) },
     deletable && { key: "delete", icon: "trash", label: t("ig_delete_folder"), danger: true, run: () => {
       if (!window.confirm(t("ig_delete_folder_ask", { name: crumbs[crumbs.length - 1] ?? at }))) return;
@@ -662,6 +688,11 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
           {at && accessOf.get(at) && (
             <AccessBadge access={accessOf.get(at)!} className="ig-crumbaccess"
                          onShare={onShare ? () => onShare(at) : undefined} />
+          )}
+          {hereOnPhone && (
+            <span className="ig-phoneon" title={t("phone_on")}>
+              <Icon name="phone" size={16} className="" />
+            </span>
           )}
           {selBar}
           {!selBar && menuItems.length > 0 && <span className="ig-crumbtool"><GalleryMenu items={menuItems} /></span>}

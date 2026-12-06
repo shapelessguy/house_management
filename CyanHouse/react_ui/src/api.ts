@@ -1030,6 +1030,14 @@ export const api = {
   prepBytes: (area: string, path: string) =>
     f("/api/prep/raw?" + new URLSearchParams({ area, path, download: "true" })).then(bytesOf),
 
+  /** Earth sync's "keep on phone" rules (api/routers/phone_sync.py), by
+   *  the Documents tab's paths: a folder follows its own or the nearest
+   *  above; with none it is not on the phone. */
+  phoneRules: () => f("/api/phone-sync").then(j<{ paths: Record<string, boolean> }>),
+  phoneKeep: (path: string, keep: boolean) =>
+    f("/api/phone-sync", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ path, keep }) })
+      .then(j<{ paths: Record<string, boolean> }>),
+
   /** Create an empty folder inside `path` ("" being the area's root). */
   prepMkdir: (area: string, path: string, name: string) =>
     f("/api/prep/mkdir?" + new URLSearchParams({ area, path, name }), { method: "POST" })

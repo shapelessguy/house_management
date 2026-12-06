@@ -65,6 +65,12 @@ class MainActivity : ComponentActivity() {
         /** An intent extra: where in the page to go ("music": the Media
          *  panel's Music tab, from the music notification). */
         const val OPEN = "open"
+
+        @Volatile private var shown: java.lang.ref.WeakReference<MainActivity>? = null
+
+        /** The page's "sync.pick": the system's folder picker, for the phone
+         *  folder sync's folder (Sync.kt). Main thread. */
+        fun pickSyncFolder() { shown?.get()?.pickFolder?.launch(null) }
     }
 
     private lateinit var web: WebView
@@ -84,7 +90,25 @@ class MainActivity : ComponentActivity() {
         fileCallback = null
     }
 
+    // The phone folder sync's folder, picked in the system's folder picker.
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        tree ?: return@registerForActivityResult
+        val path = Sync.pathOf(tree)
+        if (path == null) {
+            android.widget.Toast.makeText(this, "Pick a folder on the phone or its SD card", android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            Sync.set(this, org.json.JSONObject().put("dir", path))
+        }
+    }
+
     private val startUrl = "https://${Route.PUBLIC_HOST}/ui/"
+
+    override fun onResume() {
+        super.onResume()
+        shown = java.lang.ref.WeakReference(this)
+        // Back from "All files access", maybe: the page's sync rows say so.
+        Sync.publish(this)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +131,8 @@ class MainActivity : ComponentActivity() {
         Net.init()
         Bridge.attach(web, this)
         AlarmService.start(this)
+        // Earth sync: its schedule and live watcher, in case Android dropped them.
+        Sync.apply(this)
         askPermissions()
 
         chip = TextView(this).apply {

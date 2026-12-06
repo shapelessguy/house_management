@@ -32,15 +32,20 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 /** Calendar alarms with the app closed. Always on (started by the app and
  *  at boot), a foreground service holding a wake lock, as Doze would
  *  otherwise stop it noticing anything.
  *
- *  It fetches the month's events every [IDLE_FETCH_MS] (every
- *  [RINGING_FETCH_MS] while ringing, to notice a snooze or close made
- *  elsewhere; at once when the page says it made one) and checks them for
- *  a due alarm every second, by the same rules as react_ui's alarms.ts.
+ *  It keeps one request open to the server, GET /api/version (held there
+ *  until a counter moves, api/longpoll.py), and from it fetches the month's
+ *  events again when the "calendar" counter moves, and starts the phone
+ *  folder sync when "documents" does (Sync.kt). Events are also fetched
+ *  every [RINGING_FETCH_MS] while ringing (a snooze or close made
+ *  elsewhere), at once when the page says it made one, and every
+ *  [IDLE_FETCH_MS] in any case (a new month). It checks them for a due
+ *  alarm every second, by the same rules as react_ui's alarms.ts.
  *
  *  A due alarm rings here, and brings up the alarm window (AlarmActivity:
  *  only the alarm, over whatever is on screen or the lock screen, waking
@@ -62,7 +67,8 @@ class AlarmService : Service() {
         private const val CHANNEL_ALARM = "alarms"
         private const val NOTIF_SERVICE = 1
         private const val NOTIF_ALARM = 2
-        private const val IDLE_FETCH_MS = 2 * 60 * 1000L
+        private const val IDLE_FETCH_MS = 30 * 60 * 1000L
+        private const val HOLD_S = 25
         private const val RINGING_FETCH_MS = 2 * 1000L
         private val WEATHER_AT: LocalTime = LocalTime.of(7, 0)
 
@@ -115,6 +121,8 @@ class AlarmService : Service() {
             .apply { description = "Keeps calendar alarms working while the app is closed" })
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ALARM, "Calendar alarms", NotificationManager.IMPORTANCE_HIGH)
             .apply { description = "Brings the app up when a calendar alarm is due"; setSound(null, null) })
+        // Earth sync's own notification, from before it ran in here.
+        nm.deleteNotificationChannel("sync")
         // Its type (specialUse) comes from the manifest.
         startForeground(NOTIF_SERVICE,
             NotificationCompat.Builder(this, CHANNEL_SERVICE)
@@ -127,9 +135,12 @@ class AlarmService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cyanshell:alarms")
             .apply { setReferenceCounted(false); acquire() }
         emitSettings(this)
+        // Earth sync's watch of the phone folder lives as long as this does.
+        Sync.apply(this)
         // Not on the day the app is installed, whatever the time.
         prefs(this).run { if (!contains("weather_day")) edit().putString("weather_day", LocalDate.now().toString()).apply() }
         scope.launch { loop() }
+        scope.launch { watchVersions() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -155,6 +166,32 @@ class AlarmService : Service() {
             val due = if (prefs(this).getBoolean("alarms", true)) due(events, System.currentTimeMillis()) else emptyList()
             withContext(Dispatchers.Main) { ring(due); weather() }
             delay(1000)
+        }
+    }
+
+    /** The one request kept open: /api/version, answered when a counter
+     *  moves (or after [HOLD_S] s with nothing new). */
+    private suspend fun watchVersions() {
+        val held = Net.client.newBuilder().readTimeout(HOLD_S + 20L, TimeUnit.SECONDS).build()
+        var tag: String? = null
+        var calendar: Long? = null
+        while (true) {
+            try {
+                val url = Net.url("/api/version?wait=$HOLD_S" + (tag?.let { "&since=$it" } ?: ""))
+                held.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                    check(r.isSuccessful) { "HTTP ${r.code}" }
+                    tag = r.header("X-Tag")
+                    val v = JSONObject(r.body!!.string())
+                    val cal = v.optLong("calendar", -1)
+                    if (cal != calendar) { calendar = cal; fetchNow = true }
+                    if (v.has("documents")) Sync.serverStamp(this, v.getLong("documents").toString())
+                }
+            } catch (e: Exception) {
+                // Offline, signed out, the server restarting: ask again in a while.
+                Log.i(TAG, "version: ${e.javaClass.simpleName}: ${e.message}")
+                tag = null
+                delay(15_000)
+            }
         }
     }
 
@@ -256,12 +293,14 @@ class AlarmService : Service() {
     }
 }
 
-/** Starts the alarm watcher once the phone has booted, and after an update
- *  of the app (which stops it). */
+/** Starts the alarm watcher (and live Earth sync) once the phone has
+ *  booted, and after an update of the app (which stops them). */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             AlarmService.start(context)
+            // Live Earth sync's watcher; the 15-minute job comes back by itself.
+            Sync.apply(context)
         }
     }
 }

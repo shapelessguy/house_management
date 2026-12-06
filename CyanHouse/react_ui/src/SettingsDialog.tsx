@@ -5,7 +5,7 @@ import { PasswordDialog, PasswordForm } from "./PasswordDialog";
 import { logout } from "./auth";
 import { usePhone } from "./narrow";
 import { Icon } from "./panels/icons";
-import { inShell, PhoneSettings, send, useNative } from "./native";
+import { inShell, NativeSync, PhoneSettings, send, useNative } from "./native";
 
 /** The signed-in user's settings, behind the gear by their name: the
  *  app's language, and their password (its own dialog, over this one). In
@@ -17,6 +17,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { t } = useT();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const phone = useNative<PhoneSettings>("settings");
+  const sync = useNative<NativeSync>("sync");
   const narrow = usePhone();
   // The phone page's password section: a header row, the form under it once tapped.
   const [pwShown, setPwShown] = useState(false);
@@ -41,6 +42,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <input type="checkbox" checked={phone.weather}
                onChange={(e) => send("settings", { weather: e.target.checked })} />
       </label>
+      {sync && <SyncRows sync={sync} />}
     </>
   );
 
@@ -95,6 +97,68 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
+    </>
+  );
+}
+
+// The codes Sync.kt reports a sync's outcome with ("done" is plural, apart).
+const SYNC_CODES = new Set(["no_folder", "no_rclone", "need_access", "offline", "signed_out", "cannot_create",
+  "keep_failed", "applied", "up_to_date", "too_long", "refused", "lost_track", "phone_empty", "server_empty",
+  "too_many_deletes", "failed"]);
+
+/** The phone's folder sync (the shell's Sync.kt): which folder (none
+ *  until picked, and it cannot be on without one), on or off, and the last sync. What goes to the phone is chosen per folder
+ *  in Documents. */
+function SyncRows({ sync }: { sync: NativeSync }) {
+  const { t, tn, lang } = useT();
+  // The last sync, in the user's language: when (the time; the date too if
+  // not today) and how it went.
+  const syncStatus = (s: NativeSync): string => {
+    if (s.running) return t("phone_sync_running");
+    if (s.code === "never" || !s.at) return t("sync_s_never");
+    const at = new Date(s.at);
+    const when = at.toDateString() === new Date().toDateString()
+      ? at.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
+      : at.toLocaleString(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const how = s.code === "done" ? tn("sync_s_done", Number(s.detail) || 0)
+      : SYNC_CODES.has(s.code) ? t(`sync_s_${s.code}` as Parameters<typeof t>[0], { detail: s.detail })
+      : s.code;  // from an older app: its own words
+    return `${when} · ${how}`;
+  };
+  return (
+    <>
+      <label className="settings-row">
+        <span>{t("phone_sync")}</span>
+        <input type="checkbox" checked={sync.enabled} disabled={!sync.dir}
+               onChange={(e) => send("sync.set", { enabled: e.target.checked })} />
+      </label>
+      {/* The folder, picked with the phone's own folder picker; none at first. */}
+      <div className="settings-row">
+        <span className="settings-folder">
+          {t("phone_sync_folder")}
+          <small>{sync.dir ? sync.dir.replace(/^\/storage\/emulated\/0\//, "") : t("phone_sync_no_folder")}</small>
+        </span>
+        <button type="button" onClick={() => send("sync.pick")}>{t("phone_sync_choose")}</button>
+      </div>
+      {sync.enabled && <>
+        {!sync.mayWrite && (
+          <div className="settings-row">
+            <span>{t("phone_sync_access_why")}</span>
+            <button type="button" onClick={() => send("sync.access")}>{t("phone_sync_access")}</button>
+          </div>
+        )}
+        <div className="settings-row">
+          <span className={sync.ok === false ? "error" : ""}>{syncStatus(sync)}</span>
+          <span className="settings-icons">
+            <button type="button" className="ghost icon-btn" disabled={sync.running}
+                    title={t("phone_sync_now")} aria-label={t("phone_sync_now")}
+                    onClick={() => send("sync.now")}><Icon name="sync" size={18} className="" /></button>
+            <button type="button" className="ghost icon-btn" disabled={sync.running}
+                    title={t("phone_sync_startover")} aria-label={t("phone_sync_startover")}
+                    onClick={() => send("sync.now", { startOver: true })}><Icon name="restart" size={18} className="" /></button>
+          </span>
+        </div>
+      </>}
     </>
   );
 }

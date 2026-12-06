@@ -41,6 +41,16 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
+    // Earth sync runs rclone as a program: Android allows that only from the
+    // installed native library folder, so the .so files must be unpacked
+    // there, and librclone.so (a Go program, scripts/build_rclone.sh) is
+    // left as built.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/librclone.so"
+        }
+    }
 }
 
 dependencies {
@@ -53,4 +63,5 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.media3.datasource.okhttp)
+    implementation(libs.androidx.work.runtime.ktx)
 }
