@@ -62,9 +62,14 @@ def _plasma(key: str, value: str | None = None) -> str:
 def _reload_plasma_audio() -> None:
     """kded's audio module loaded again: it reads plasmaparc's settings only as it loads."""
     for method in ("unloadModule", "loadModule"):
-        r = subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.kded6", "--object-path", "/kded",
-                            "--method", f"org.kde.kded6.{method}", PLASMA_AUDIO],
-                           capture_output=True, text=True, timeout=5)
+        try:
+            r = subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.kded6", "--object-path", "/kded",
+                                "--method", f"org.kde.kded6.{method}", PLASMA_AUDIO],
+                               capture_output=True, text=True, timeout=15)   # kded is slow at login
+        except subprocess.TimeoutExpired:
+            # kded still starting, as at login: it reads plasmaparc as it loads, so it gets the settings anyway
+            log.warning("Plasma's audio module (%s %s): kded did not answer", method, PLASMA_AUDIO)
+            return
         if r.returncode != 0:
             log.warning("Plasma's audio module (%s %s): %s", method, PLASMA_AUDIO, r.stderr.strip())
             return
