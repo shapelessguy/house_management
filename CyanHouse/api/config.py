@@ -286,7 +286,7 @@ PLEX_TOKEN = os.environ.get("PLEX_TOKEN", "").strip()
 # starts them once the folder is readable, and stops them when it's gone.
 # The mount and Plex are system units, allowed to the API by a polkit rule
 # (EARTH.md); the containers only need the docker group.
-MEDIA_DRIVE_UUID = os.environ.get("MEDIA_DRIVE_UUID", "BEB01463B0142505").strip()
+MEDIA_DRIVE_UUID = os.environ.get("MEDIA_DRIVE_UUID", "9447da67-ef76-42b3-ad52-c6ee2eed88bb").strip()
 MEDIA_DRIVE_MOUNT = os.environ.get("MEDIA_DRIVE_MOUNT", "/mnt/earth").strip().rstrip("/")
 MEDIA_DRIVE_READY_DIR = Path(os.environ.get("MEDIA_DRIVE_READY_DIR", "/mnt/earth/CYAN"))
 MEDIA_DRIVE_SERVICES = [s for s in os.environ.get("MEDIA_DRIVE_SERVICES", "plexmediaserver").split(",") if s.strip()]

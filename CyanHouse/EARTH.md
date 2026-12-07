@@ -1,9 +1,12 @@
 # Earth HDD — layout, mount, share
 
-Earth is an 8 TB Seagate IronWolf (NTFS, label `EARTH`, UUID
-`BEB01463B0142505`) in a USB3-SATA dock (ASMedia bridge `174c:55aa`, UAS).
-It replaced Pangea (4 TB, UUID `E408CE9E08CE6F5C`) in September 2026. It is
-mounted at `/mnt/earth` and split in two top-level folders:
+Earth is an 8 TB Seagate IronWolf in a USB3-SATA dock (ASMedia bridge
+`174c:55aa`, UAS): one GPT partition over the whole disk, ext4, label `EARTH`,
+UUID `9447da67-ef76-42b3-ad52-c6ee2eed88bb`. It replaced Pangea (4 TB, UUID
+`E408CE9E08CE6F5C`) in September 2026. Until December 2026 it was NTFS (UUID
+`BEB01463B0142505`); it was moved to ext4 in place by copying through a
+temporary second partition (see "From NTFS to ext4" below). It is mounted at
+`/mnt/earth` and split in two top-level folders:
 
 | Folder | Who uses it |
 |---|---|
@@ -22,7 +25,7 @@ What lives in CYAN and who reads it:
 
 Keeping CYAN out of the share means the PC and the server never work on the
 same files. Windows never touches the disk itself: it talks to Samba, and
-only Linux reads and writes the NTFS.
+only Linux reads and writes the disk.
 
 ## Mount
 
@@ -30,12 +33,14 @@ One line in `/etc/fstab` mounts it at boot (Pangea's udev mount rule and
 automount unit were removed). After a replug the API mounts it again (next
 section), since systemd doesn't remount an fstab entry on hot-plug:
 ```
-UUID=BEB01463B0142505 /mnt/earth ntfs3 rw,uid=1000,gid=1000,umask=002,nofail,force,x-systemd.device-timeout=180s 0 0
+UUID=9447da67-ef76-42b3-ad52-c6ee2eed88bb /mnt/earth ext4 defaults,nofail,x-systemd.device-timeout=180s 0 2
 ```
 `nofail`: the boot doesn't hang if the dock is off. `device-timeout=180s`:
-the dock can be slow to present the partition. `force`: mounts even when the
-volume is flagged dirty (fix that with `chkdsk E: /f` on Windows with the
-disk plugged in directly, never while this server has it mounted).
+the dock can be slow to present the partition. `0 2`: fsck checks it before
+mounting (also when the API mounts it after a replug); after a drop the ext4
+journal is replayed, so there is no "dirty volume" to fix by hand any more.
+`MEDIA_DRIVE_UUID` in `api/config.py` must be the same UUID: the API treats a
+mount of any other device at `/mnt/earth` as dead and unmounts it.
 
 ## The API runs what needs the drive
 
@@ -92,9 +97,11 @@ included, if a scan ever ran against a missing folder.
 
 ## Permissions
 
-The NTFS driver maps everything to `claudio` (`uid=1000`), mode 775. Windows
-marks many folders Read-only (those with a custom icon), and ntfs3 turns that
-into "not writable" — clear it with:
+Everything is owned by `claudio:claudio`, folders 775, files 664 (carried
+over from the NTFS mount options in the move to ext4). About 12 000 files,
+almost all under `EARTH/Backup`, are 555: they had the Windows Read-only flag
+and stay read-only, as they were on NTFS. A folder that isn't writable (from a
+copy made on the server side) is fixed with:
 ```bash
 find /mnt/earth/EARTH /mnt/earth/CYAN -type d ! -perm -u+w -exec chmod u+w {} +
 ```
@@ -170,7 +177,7 @@ How it is wired:
   still works.
 
 Both sides work on the same files through Linux (Samba and rclone), so the
-NTFS is safe; only the same file saved from two devices at once clashes,
+filesystem is safe; only the same file saved from two devices at once clashes,
 and the last save wins. rclone re-reads a folder after 2 s, so what the PC
 changes shows up almost at once.
 
@@ -234,3 +241,23 @@ It should list CYAN's folders, not nothing.
 grep -E 'servers.xml|No server' "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log" | head
 ```
 You want a `201 response from POST https://servers.plex.tv/servers.xml` and no `No server`.
+
+## From NTFS to ext4 (December 2026)
+
+The NTFS kept getting flagged dirty by the dock's USB drops (see the logs of
+Sep 12 and Nov 11, 2026), so it could only be mounted with `force` and
+gathered errors. With ~3 TB used and no second disk, it was moved in place:
+
+1. `chkdsk E: /f` on Windows; NTFS shrunk to 4 TB (Windows, then checked
+   with `ntfsresize --info`).
+2. A temporary ext4 partition in the freed space; NTFS mounted read-only and
+   copied there with `rsync -aH` (without `$RECYCLE.BIN`); file lists and
+   sizes compared, a sample checksummed.
+3. The NTFS partition formatted ext4, everything copied back, compared again
+   (paths, sizes, modes, owners, mtimes).
+4. The temporary partition and the 16 MB Microsoft reserved partition
+   deleted, the data partition grown to the whole disk with `resize2fs` and
+   renumbered to `sda1` (`sfdisk -r`).
+
+The data never moved left on the disk: every step was a copy into a
+partition, and the only resize was growing to the right.
