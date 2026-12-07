@@ -212,8 +212,8 @@ export function FoodPanel() {
   const { food } = useVersionPoll("food");
   const [data, setData] = useState<FoodData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Categories start collapsed; `expanded` holds the ones the user has opened,
-  // `everOpened` gates whether a category's <img> nodes are mounted at all
+  // On a desktop every category starts open (see below); on a phone one at a
+  // time, as chips. `expanded` holds the ones open now, `everOpened` gates whether a category's <img> nodes are mounted at all
   // (so nothing downloads until you open it), `imgLoaded` marks the ones whose
   // images have all finished — those skip the loading bar next time.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -273,6 +273,17 @@ export function FoodPanel() {
       if (gap < 0) panel.scrollTop += gap;
     }
   }, []);
+
+  // A desktop: every category open when the dishes first arrive. Once only,
+  // so a category closed by hand stays closed when the list reloads.
+  const openedAll = useRef(false);
+  useEffect(() => {
+    if (phone || !data || openedAll.current) return;
+    openedAll.current = true;
+    const keys = categoryGroups(data).map(groupKey);
+    setExpanded(new Set(keys));
+    setEverOpened(new Set(keys));
+  }, [phone, data]);
 
   // Chips always show a category: the last one picked, else the first.
   useEffect(() => {

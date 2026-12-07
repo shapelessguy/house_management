@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ACCESS_RANK, api, MOVIES_KEY, MovieInfo, MovieItem, MovieTrack, MovieSource, MusicAuto, MusicSong, PrepPlan, RemuxJob, StagedFile } from "../api";
 import { FileView, FileTree, MoviesHome, PrepIdentity, PrepCommit, DRAG_TYPE, draggedArea, fmtSize, selectionRoots } from "./StagingView";
 import { useVersionPoll, useVisibility } from "../api";
@@ -378,6 +378,30 @@ export function MoviesPanel() {
     return () => document.removeEventListener("pointerdown", down);
   }, [tabMenu]);
   useEffect(() => { if (!narrow) setTabMenu(false); }, [narrow]);
+  // A desktop: the tabs are one row with their names when that fits, else
+  // icons only (the name stays as the tooltip). Measured as the panel bar
+  // in App does it: the row overflows to show it is out of room; with the
+  // names gone, `needed` is the width that brings them back.
+  const [iconsOnly, setIconsOnly] = useState(false);
+  const needed = useRef(0);
+  useLayoutEffect(() => {
+    const el = sourcesRef.current;
+    if (!el || narrow) { setIconsOnly(false); return; }
+    const check = () => {
+      if (!el.classList.contains("mv-icons")) {
+        if (el.scrollWidth > el.clientWidth + 1) {
+          needed.current = el.scrollWidth;
+          setIconsOnly(true);
+        }
+      } else if (el.clientWidth >= needed.current) {
+        setIconsOnly(false);
+      }
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [narrow, iconsOnly, groups, downloaders, !!running]);
   useDragScroll(tabStripRef);
   const [coverSize, setCoverSizeState] = useState(() => {
     const n = Number(readCookie(COVER_COOKIE));
@@ -1829,7 +1853,7 @@ export function MoviesPanel() {
           its inbox and its output together, one above the other — then
           the torrent client. Spans the whole panel, above both columns,
           so the torrent client gets the full width when it is open. */}
-      <div className="mv-sources" ref={sourcesRef}>
+      <div className={"mv-sources" + (iconsOnly ? " mv-icons" : "")} ref={sourcesRef}>
         {narrow && (() => {
           const ext = EXTERNAL.find((x) => x.key === external);
           const g = groups.find((x) => x.key === tab);

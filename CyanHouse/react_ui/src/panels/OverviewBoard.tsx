@@ -46,10 +46,6 @@ function SegmentRow({ s, timeLabel }: { s: OverviewSegment; timeLabel: string })
           {s.precip_mm} mm (L{s.rain_level})
         </span>
         <span>{s.temperature_c ?? "–"}°</span>
-        <span>{s.humidity_pct ?? "–"}%</span>
-        <span>
-          {s.wind_speed_kmh ?? "–"} km/h (L{s.wind_level})
-        </span>
       </span>
     </div>
   );
@@ -72,8 +68,6 @@ function HeaderRow() {
         <span>{t("ov_rain")} %</span>
         <span>{t("ov_rain")}</span>
         <span>{t("ov_temp")}</span>
-        <span>{t("ov_humidity")}</span>
-        <span>{t("ov_wind")}</span>
       </span>
     </div>
   );

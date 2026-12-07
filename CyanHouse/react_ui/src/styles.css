@@ -2,10 +2,30 @@
  * One rule for the whole app, in src/narrow.ts: at most 700px wide OR at
  * most 700px tall. While it holds, <html> has the class `phone`; write a
  * phone rule as `html.phone .foo { ... }`, never with an @media width or
- * height of its own. A phone held sideways: `@media (orientation:
- * landscape)` around html.phone rules. The @media widths left in this file
- * are about room on a desktop, not phones.
+ * height of its own. A phone held sideways (wide but short): `@media
+ * (orientation: landscape) and (max-height: 700px)` around html.phone rules
+ * -- not a window that is merely wider than tall. The @media / @container
+ * widths left in this file are about room on a desktop, above the switch.
  * ────────────────────────────────────────────────────────────────────── */
+/* Scrollbars: slim, and drawn inset so the thumb keeps a gap from the
+ * content beside it (the transparent border is the gap). Only with a mouse:
+ * touch screens keep their own overlay scrollbars. Firefox has no
+ * ::-webkit-scrollbar and takes the thin standard one instead. */
+@media (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: #3a414f; background-clip: padding-box;
+      border: solid transparent; border-width: 2px 2px 2px 6px; border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb:horizontal { border-width: 6px 2px 2px 2px; }
+    ::-webkit-scrollbar-thumb:hover { background-color: #4f5768; }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: #3a414f transparent; }
+  }
+}
 :root {
   --bg: #0e1117;
   --panel: #161a23;
@@ -37,6 +57,10 @@ button {
   padding: 4px 10px;
   cursor: pointer;
 }
+/* A desktop: the shared button ~30% taller (~39px rather than ~30px). In
+ * :where() so it weighs no more than `button` above: a button with a size
+ * of its own (`.foo button { padding: ... }`) keeps it. */
+:where(html:not(.phone)) button { padding: 8.5px 12px; }
 button:hover { border-color: #3a414f; }
 button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.ghost { background: transparent; }
@@ -87,7 +111,12 @@ h3 { font-size: 0.85rem; margin: 12px 0 6px; text-transform: uppercase; letter-s
 /* Never wrap or squeeze: the bar has to overflow to notice it is out of room
  * (App.tsx), and then drops the labels instead. */
 .switcher > button { flex: 0 0 auto; white-space: nowrap; }
-.sw-label { margin-left: 0.4em; }
+/* A desktop: the panel tabs as tall as the user box beside them (name over
+ * settings/sign-out), not a thin row with empty bar above and below. */
+html:not(.phone) .switcher:not(.compact) > button {
+  height: 48px; padding: 0 16px; font-size: 1rem; border-radius: 8px;
+}
+.sw-label { margin-left: 0.5em; }
 .switcher.compact .sw-label { display: none; }
 /* Icons only: the buttons share the whole bar (up to 20px short of the user
  * box) at twice the usual height, so they stay easy to hit on a phone. */
@@ -139,6 +168,14 @@ h3 { font-size: 0.85rem; margin: 12px 0 6px; text-transform: uppercase; letter-s
 .panel.environment { height: 100%; align-items: stretch; }
 .panel.environment.panel--column { flex-direction: column; gap: 10px; }
 .env-tabs { display: flex; gap: 6px; flex: 0 0 auto; }
+/* A desktop: the weather tabs as Media's and Personal's (.mv-tabstrip):
+ * the page's font size, not a button's smaller default, and the same gap
+ * after the icon. */
+html:not(.phone) .env-tabs > button { font-size: inherit; }
+/* Not stretched to the tallest thing in the row (the city picker): every
+ * tab row's tabs are the button's own height. */
+html:not(.phone) .env-tabs, html:not(.phone) .mv-sources { align-items: center; }
+.env-tabs > button > .tm-icon { margin-right: 5px; }
 .env-tab-body { display: flex; gap: 20px; align-items: stretch; flex: 1 1 auto; min-height: 0; }
 .env-controls {
   flex: 0 0 240px;
@@ -172,7 +209,16 @@ h3 { font-size: 0.85rem; margin: 12px 0 6px; text-transform: uppercase; letter-s
 .overview-toolbar select { width: auto; min-width: 160px; }
 .overview-toolbar .presets { display: flex; gap: 4px; }
 .overview-toolbar .presets button { padding: 4px 12px; font-size: 0.8rem; }
-.ov-board { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.ov-board { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px;
+            container-type: inline-size; }
+/* The numbers table needs ~730px of board next to the icons. On a board
+ * narrower than that it goes, as on a phone, rather than being cut off at
+ * the right edge, and the icons spread across the row. */
+@container (max-width: 730px) {
+  .ov-numbers, .ov-header, .ov-header-row { display: none; }
+  .ov-row { grid-template-columns: 60px repeat(4, 1fr); justify-items: center; }
+  .ov-time { justify-self: start; }
+}
 .ov-day-label { margin: 0 0 4px; font-size: 1rem; }
 /* Header row for "today": indented to match .ov-part-label's fixed width so
  * its columns land under the real per-part rows below it. */
@@ -223,7 +269,7 @@ h3 { font-size: 0.85rem; margin: 12px 0 6px; text-transform: uppercase; letter-s
 .ov-numbers {
   justify-self: end;
   display: grid;
-  grid-template-columns: 40px 40px 45px 85px 35px 45px 95px;
+  grid-template-columns: 40px 40px 45px 85px 35px;
   gap: 10px;
   font-size: 0.8rem;
   color: var(--muted);
@@ -238,14 +284,9 @@ h3 { font-size: 0.85rem; margin: 12px 0 6px; text-transform: uppercase; letter-s
   font-variant-numeric: tabular-nums;
 }
 .temp-bar-label, .humidity-gauge-label, .wind-icon-label { font-size: 0.78rem; color: var(--muted); }
-@media (max-width: 900px) {
-  .ov-numbers, .ov-header, .ov-header-row { display: none; }
-  /* No numbers/header to keep column-aligned with below this width, so let
-   * the icon columns stretch and spread across the row instead of leaving
-   * the fixed-width table columns bunched on the left. */
-  .ov-row { grid-template-columns: 56px repeat(4, 1fr); justify-items: center; }
-  .ov-time { justify-self: start; }
-}
+/* A phone: no room for the numbers and their header (the rows' columns are
+ * set with the other weather-overview phone rules further down). */
+html.phone .ov-numbers, html.phone .ov-header, html.phone .ov-header-row { display: none; }
 .env-title { display: flex; align-items: center; gap: 10px; padding-right: 6px; }
 .env-title h1 { flex: 1 1 auto; min-width: 0; }
 .env-citypick { position: relative; margin-left: auto; }
@@ -493,7 +534,7 @@ button.link:hover { color: var(--text); }
 /* A phone held sideways: the volume card and the tabs make a left column,
    what they show fills the right (the mouse's arrow / keyboard / right-click
    row goes under the left column). */
-@media (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 700px) {
   html.phone .panel.controls { display: grid; grid-template-columns: minmax(220px, 34%) 1fr; grid-template-rows: auto 1fr; gap: 8px 12px; }
   html.phone .controls > .ctl-head { grid-column: 1; grid-row: 1; min-width: 0; }
   html.phone .controls > .ctl-body { grid-column: 2; grid-row: 1 / 3; }
@@ -2175,11 +2216,20 @@ button.glyph-btn:disabled { opacity: 0.2; }
 .mv-sources { display: flex; gap: 4px; flex-wrap: wrap; flex: 0 0 auto; container-type: inline-size; }
 .mv-sources button { padding: 2px 10px; font-size: 0.78rem; }
 .mv-tabicon { margin-right: 5px; }
-/* Too narrow for every tab's name in one row: the tabs with an icon keep
-   only the icon (their name stays as the tooltip). */
+/* A desktop: the section tabs (Media's, Personal's) are the shared
+ * button, in one row that never squeezes them. */
+html:not(.phone) .mv-tabstrip > button { padding: 8.5px 12px; font-size: inherit; flex: 0 0 auto; white-space: nowrap; }
+/* Media: one row. When its tabs' names don't fit in it, MoviesPanel sets
+   .mv-icons and the tabs with an icon keep only the icon (the name stays
+   as the tooltip); only if even that doesn't fit does the row wrap. */
+html:not(.phone) .mv-sources:not(.personal-tabs) { flex-wrap: nowrap; }
+html:not(.phone) .mv-sources.mv-icons { flex-wrap: wrap; }
+.mv-sources.mv-icons .mv-tablabel { display: none; }
+.mv-sources.mv-icons .mv-tabicon { margin-right: 0; }
+/* Personal: too narrow for every tab's name in one row, icons only. */
 @container (max-width: 780px) {
-  .mv-sources .mv-tablabel { display: none; }
-  .mv-sources .mv-tabicon { margin-right: 0; }
+  .personal-tabs .mv-tablabel { display: none; }
+  .personal-tabs .mv-tabicon { margin-right: 0; }
 }
 /* Between the folders and the other programs' UIs: a different kind of tab. */
 .mv-srcsep { align-self: stretch; width: 1px; margin: 2px 6px; background: var(--line); }
@@ -3583,7 +3633,7 @@ html.phone .settings-full-signout { display: flex; align-items: center; justify-
 /* A phone held sideways: the panel tabs are a column of icons down the left
  * edge (the user's name, settings and sign-out at its foot) and the panel
  * gets the whole height. The labels go whatever App's measuring decided. */
-@media (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 700px) {
   html.phone .app { display: flex; flex-direction: row; align-items: flex-start; }
   html.phone .app--fixed { align-items: stretch; }
   html.phone .topbar {
@@ -3861,7 +3911,7 @@ html.phone .mp-buttons > :first-child { grid-column: 2; }   /* ⏮ ▶ ⏭ in th
 html.phone .mp-buttons .mv-volpop { justify-self: end; }
 /* Sideways there is no height to spare: two rows, not three -- the song
  * (a smaller cover) with the buttons beside it, then the seek bar. */
-@media (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 700px) {
   html.phone .mp-bar { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 10px; }
   html.phone .mp-controls { display: contents; }
   html.phone .mp-now { grid-column: 1; grid-row: 1; }
@@ -3873,7 +3923,7 @@ html.phone .mp-buttons .mv-volpop { justify-self: end; }
 /* Sideways, a full-width 16:9 picture is taller than the screen: it
  * takes the height left over by its title, seek bar and buttons instead
  * (not in full screen, where it has the whole screen). */
-@media (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 700px) {
   html.phone .mv-filmdialog .mv-stage:not(:fullscreen), html.phone .mv-sheet .mv-stage:not(:fullscreen) {
     height: calc(100dvh - 140px); width: auto; max-width: 100%; align-self: center;
   }
@@ -3889,7 +3939,7 @@ html.phone .overview-toolbar .presets button { flex: 1 1 0; padding: 4px 2px; wh
 html.phone .ov-part { gap: 4px; }
 /* Sideways: the city and the days on one row, and the rows a readable
  * height, scrolling, rather than sharing a short screen until they overlap. */
-@media (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 700px) {
   html.phone .overview-toolbar { flex-wrap: nowrap; margin-bottom: 6px; }
   html.phone .overview-toolbar select { flex: 0 1 34%; }
   html.phone .overview-toolbar .presets { flex: 1 1 auto; min-width: 0; }
