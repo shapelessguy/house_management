@@ -269,6 +269,32 @@ class AppDefinition:
         )
 
 
+@dataclass
+class FunctionDefinition:
+    """A function of the profile: a command to run, per OS ("linux", "windows"), as an
+    application's Start, but with no window, no process to follow, no placement. Run
+    from the page, or by a hotkey (RUN_FUNCTION). Keys this version does not know are
+    kept in `extra` and saved back."""
+    name: str
+    description: str = ""
+    run: dict[str, LaunchSpec] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def launcher(self, os_key: str) -> LaunchSpec:
+        return self.run.get(os_key) or LaunchSpec()
+
+    def to_dict(self) -> dict:
+        return {**self.extra, "description": self.description,
+                "run": {k: l.to_dict() for k, l in sorted(self.run.items())}}
+
+    @classmethod
+    def from_dict(cls, name: str, d: dict) -> "FunctionDefinition":
+        known = {"name", "description", "run"}
+        return cls(name=name, description=str(d.get("description", "")),
+                   run={k: LaunchSpec.from_dict(v) for k, v in (d.get("run") or {}).items()},
+                   extra={k: v for k, v in d.items() if k not in known})
+
+
 # ---------------------------------------------------------------- scan results
 
 @dataclass(frozen=True)

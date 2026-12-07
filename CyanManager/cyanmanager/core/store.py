@@ -15,7 +15,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from .models import AppDefinition
+from .models import AppDefinition, FunctionDefinition
 
 DEFAULT_PROFILE = "default"
 _NAME = re.compile(r"^[\w .-]{1,64}$")
@@ -114,6 +114,15 @@ class ProfileStore:
             return [AppDefinition.from_dict(n, d) for n, d in sorted(self._data["applications"].items(),
                                                                        key=lambda kv: kv[0].casefold())]
 
+    def apps_in_every_profile(self) -> list[tuple[str, AppDefinition]]:
+        """(profile, application) of every profile, as saved."""
+        with self._lock:
+            out = []
+            for profile in self.list_profiles():
+                data = self._data if profile == self._profile else self._load(profile)
+                out += [(profile, AppDefinition.from_dict(n, d)) for n, d in data["applications"].items()]
+            return out
+
     def get_app(self, name: str) -> AppDefinition | None:
         with self._lock:
             d = self._data["applications"].get(name)
@@ -139,6 +148,57 @@ class ProfileStore:
         with self._lock:
             if self._data["applications"].pop(name, None) is None:
                 return False
+            self._save()
+            return True
+
+    # ------------------------------------------------------------ functions
+
+    def _functions(self, data: dict | None = None) -> dict:
+        f = (self._data if data is None else data).get("functions")
+        return f if isinstance(f, dict) else {}
+
+    def list_functions(self) -> list[FunctionDefinition]:
+        with self._lock:
+            return [FunctionDefinition.from_dict(n, d) for n, d in sorted(self._functions().items(),
+                                                                            key=lambda kv: kv[0].casefold())]
+
+    def functions_in_every_profile(self) -> list[tuple[str, FunctionDefinition]]:
+        """(profile, function) of every profile, as saved."""
+        with self._lock:
+            out = []
+            for profile in self.list_profiles():
+                data = self._data if profile == self._profile else self._load(profile)
+                out += [(profile, FunctionDefinition.from_dict(n, d)) for n, d in self._functions(data).items()]
+            return out
+
+    def get_function(self, name: str) -> FunctionDefinition | None:
+        with self._lock:
+            d = self._functions().get(name)
+            return FunctionDefinition.from_dict(name, d) if d is not None else None
+
+    def put_function(self, fn: FunctionDefinition, old_name: str | None = None) -> None:
+        """Add or replace a function; with old_name, rename that one to fn.name."""
+        name = fn.name.strip()
+        if not name:
+            raise ProfileError("a function needs a name")
+        with self._lock:
+            funcs = self._functions()
+            if old_name is not None and old_name != name:
+                if old_name not in funcs:
+                    raise ProfileError(f"no function named {old_name!r}")
+                if name in funcs:
+                    raise ProfileError(f"a function named {name!r} already exists")
+                del funcs[old_name]
+            funcs[name] = fn.to_dict()
+            self._data["functions"] = funcs
+            self._save()
+
+    def delete_function(self, name: str) -> bool:
+        with self._lock:
+            funcs = self._functions()
+            if funcs.pop(name, None) is None:
+                return False
+            self._data["functions"] = funcs
             self._save()
             return True
 

@@ -1,8 +1,8 @@
 """Starting programs on Linux: a desktop entry as the menu starts it, or a command line.
 
 Started detached (a session of their own, output discarded), so they outlive CyanManager.
-As administrator only in the admin helper (admin.py), which runs as root: this launcher
-does not elevate anything itself.
+As administrator only through the admin launcher (admin.py, admin_run.py): this launcher
+does not elevate anything itself, it only says what would run (resolve, admin_run's).
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 from cyanmanager.core.models import LaunchSpec
+from . import admin_run
 from .catalog import data_dirs, read_entry
 
 
@@ -36,25 +37,36 @@ def _spawn(cmd: list[str], cwd: str | None = None) -> None:
                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
 
 
+def _exec_words(path: Path) -> tuple[list[str], dict]:
+    """A desktop entry's Exec, field codes (%F...) dropped, and the entry."""
+    entry = read_entry(path) or {}
+    try:
+        words = shlex.split(entry.get("Exec", ""))
+    except ValueError:
+        words = entry.get("Exec", "").split()
+    return [w for w in words if not re.fullmatch(r"%[a-zA-Z]", w)], entry
+
+
 class DesktopLauncher:
+    def resolve(self, spec: LaunchSpec) -> dict:
+        """What running it as root runs: {"argv", "cwd", "files"} (admin_run.resolve)."""
+        try:
+            return admin_run.resolve(spec.to_dict())
+        except admin_run.Refused as e:
+            raise RuntimeError(str(e)) from None
+
     def launch(self, spec: LaunchSpec) -> None:
-        if spec.elevated and os.geteuid() != 0:
-            raise RuntimeError("as administrator: only through the admin helper")
+        if spec.elevated:
+            raise RuntimeError("as administrator: only through the admin launcher")
         if spec.entry:
             path = entry_path(spec.entry)
             if path is None:
                 raise RuntimeError(f"no desktop entry {spec.entry!r}")
-            if not spec.args and not spec.elevated:
+            if not spec.args:
                 _spawn(["gio", "launch", str(path)])
                 return
-            # with arguments, or as root (gio needs the user's session): its Exec, field codes
-            # (%F...) dropped, then the arguments
-            entry = read_entry(path) or {}
-            try:
-                words = shlex.split(entry.get("Exec", ""))
-            except ValueError:
-                words = entry.get("Exec", "").split()
-            words = [w for w in words if not re.fullmatch(r"%[a-zA-Z]", w)]
+            # with arguments: its Exec, field codes (%F...) dropped, then the arguments
+            words, entry = _exec_words(path)
             if not words:
                 raise RuntimeError(f"{spec.entry}: its desktop entry has no Exec")
             cmd = [*words, *spec.args]

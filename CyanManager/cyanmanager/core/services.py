@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
@@ -242,9 +243,9 @@ class ServiceManager:
 
     def actions(self) -> dict[str, Action]:
         """The core's actions, and those every service offers (its actions() method)."""
-        out = default_actions()
+        out = {n: replace(a, group="CyanManager") for n, a in default_actions().items()}
         try:
-            out.update({a.name: a for a in self.cm.devices.actions()})
+            out.update({a.name: replace(a, group="Devices") for a in self.cm.devices.actions()})
         except Exception:
             log.exception("the devices' actions failed")
         for s in self._services.values():
@@ -253,7 +254,7 @@ class ServiceManager:
                 continue
             try:
                 for a in offer(s):
-                    out[a.name] = a
+                    out[a.name] = replace(a, group=a.group or s.name)
             except Exception:
                 log.exception("service %s: its actions failed", s.name)
         return out

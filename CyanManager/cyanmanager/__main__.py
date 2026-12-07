@@ -13,8 +13,6 @@
   actions               what a hotkey can do
   services              the services: on or off in this profile
   service NAME on|off   turn one on or off in the profile
-  admin-prompt on|off   whether the admin helper's start asks for the password (off: never;
-                        anything running as you then gets admin rights without one)
   autostart on|off      whether CyanManager starts (in the tray) when you log in
   tray [--port N]       as serve, with an icon in the system tray (what starts at login)
   serve [--port N]      the web API (127.0.0.1) and the profile's services (--no-services: not them)
@@ -48,7 +46,6 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("service"); p.add_argument("name"); p.add_argument("state", choices=("on", "off"))
     p = sub.add_parser("autostart"); p.add_argument("state", choices=("on", "off"))
     p = sub.add_parser("tray"); p.add_argument("--port", type=int, default=8765); p.add_argument("--host", default="127.0.0.1")
-    p = sub.add_parser("admin-prompt"); p.add_argument("state", choices=("on", "off"))
     p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8765); p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--no-services", action="store_true")
     a = ap.parse_args(argv)
@@ -72,16 +69,6 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         cm.platform.autostart.set(a.state == "on")
         print(f"start at login: {a.state}")
-        return 0
-    if a.cmd == "admin-prompt":
-        if cm.platform.admin is None:
-            print("this platform has no admin helper", file=sys.stderr)
-            return 1
-        try:
-            print(cm.platform.admin.set_prompt(a.state == "on"))
-        except RuntimeError as e:
-            print(e, file=sys.stderr)
-            return 1
         return 0
     if a.cmd == "hotkeys":
         rows = hotkeys.describe()
@@ -169,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "link":
         print("Linked:", ", ".join(cm.link_installed_apps()) or "nothing")
     elif a.cmd == "remove":
-        if not cm.store.delete_app(a.name):
+        if not cm.delete_app(a.name):
             print(f"No application named {a.name!r}", file=sys.stderr)
             return 1
         print(f"Removed '{a.name}'")

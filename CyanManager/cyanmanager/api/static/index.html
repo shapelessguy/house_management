@@ -153,6 +153,14 @@
   .group .lbl { color: var(--muted); font-size: 11px; margin-right: 3px; text-transform: uppercase; letter-spacing: .04em; }
   label.chk { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted); cursor: pointer; }
 
+  /* functions */
+  #fn-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); align-items: start; }
+  .fncard { display: grid; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .fncard .bar { display: flex; gap: 8px; align-items: center; }
+  .fncard .ifield .flabel { min-width: 80px; color: var(--muted); font-size: 12px; }
+  .fncard .changed { border-color: var(--amber) !important; box-shadow: 0 0 0 1px var(--amber); }
+  .fncard .other { color: var(--muted); font-size: 11px; }
+
   /* hotkeys */
   kbd.chord { display: inline-block; min-width: 130px; text-align: center; font: 600 12px/1 ui-monospace, monospace;
               background: #0a0e13; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
@@ -337,6 +345,7 @@
   <nav>
     <button data-view="layout">Layout</button>
     <button data-view="live">Live windows</button>
+    <button data-view="functions">Functions</button>
     <button data-view="hotkeys">Hotkeys</button>
     <button data-view="devices">Devices</button>
     <button data-view="services">Services</button>
@@ -360,6 +369,12 @@
       <button id="hk-all" hidden>Show all</button><button class="primary" id="hk-add">+ Add hotkey</button></div>
     <div class="list" id="hk-list"></div>
     <div class="hk-addkey" id="hk-addkey"></div>
+  </section>
+</main>
+<main id="fnview" hidden>
+  <section>
+    <div class="bar hk-head"><span class="grow"></span><button class="primary" id="fn-add">+ Add function</button></div>
+    <div class="list" id="fn-list"></div>
   </section>
 </main>
 <main id="dvview" hidden>
@@ -1032,7 +1047,7 @@ function appDetail(box, a) {
       ${ifield("Args", input('data-f="args"', joinWords(progArgs(l)), "mono"))}
       <div class="row2">${ifield("Folder", input('data-f="cwd"', l.cwd, "mono"))}
       ${ifield("Process", input('data-f="process"', l.process, "mono", "if not the program's"))}</div>
-      <div class="chks"><label class="chk"><input type="checkbox" data-f="elevated" ${l.elevated ? "checked" : ""}>Run as administrator</label>
+      <div class="chks"><label class="chk"><input type="checkbox" data-f="elevated" ${l.elevated ? "checked" : ""} title="Saving a new or changed program to run as administrator asks for the password, to register it">Run as administrator</label>
       <label class="chk"><input type="checkbox" data-f="startup" ${def.startup ? "checked" : ""}>Start with CyanManager</label></div></div>
     </div>`;
 
@@ -1086,6 +1101,7 @@ function appDetail(box, a) {
     d.startup = F("startup").checked;
     d.placement = (layout.apps.find((x) => x.name === a.name) || {}).placement || null;   // as the pad left it
     const name = F("name").value.trim() || a.name;
+    if (L.elevated) toast(`${name}: saving (if its program is new or changed, the password registers it)`);
     act(async () => {
       await api("PUT", `/api/applications/${enc(a.name)}${name !== a.name ? `?rename_to=${enc(name)}` : ""}`, d);
       draft = null; selected = name;
@@ -1107,7 +1123,7 @@ function appDetail(box, a) {
 
 // ------------------------------------------------------------------ page
 // ------------------------------------------------------------------ hotkeys
-let hk = null, hkApps = [], hkProfiles = [], capturing = null;   // capturing: the row index (-1: a new one)
+let hk = null, hkApps = [], hkProfiles = [], hkFunctions = [], capturing = null;   // capturing: the row index (-1: a new one)
 const CODE_NAMES = { Space: "Space", Enter: "Enter", Tab: "Tab", Escape: "Escape", Backspace: "Backspace", Insert: "Insert",
   Delete: "Delete", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ArrowLeft: "Left", ArrowRight: "Right",
   ArrowUp: "Up", ArrowDown: "Down", PrintScreen: "Print", Pause: "Pause", ScrollLock: "ScrollLock",
@@ -1129,8 +1145,8 @@ const STATUS = { active: ["run", "active"], off: ["off", "off"], stopped: ["off"
   no_action: ["warn", "not available yet"], bad_keys: ["err", "bad keys"], bad_args: ["err", "missing setting"] };
 
 async function loadHotkeys() {
-  const [h, l, st] = await Promise.all([api("GET", "/api/hotkeys"), api("GET", "/api/layout"), api("GET", "/api/state")]);
-  hk = h; hkApps = l.apps.map((a) => a.name); hkProfiles = st.profiles;
+  const [h, l, st, f] = await Promise.all([api("GET", "/api/hotkeys"), api("GET", "/api/layout"), api("GET", "/api/state"), api("GET", "/api/functions")]);
+  hk = h; hkApps = l.apps.map((a) => a.name); hkProfiles = st.profiles; hkFunctions = Object.keys(f);
 }
 async function saveHotkeys(bindings, ok) {
   busy = true;
@@ -1142,8 +1158,8 @@ const editBinding = (i, changes, ok) => saveHotkeys(hk.bindings.map((b, j) => j 
 
 function argInput(i, p, value) {
   const v = value ?? "";
-  if (p.name === "app" || p.name === "profile") {
-    const opts = p.name === "app" ? hkApps : hkProfiles;
+  if (p.name === "app" || p.name === "profile" || p.name === "function") {
+    const opts = { app: hkApps, profile: hkProfiles, function: hkFunctions }[p.name];
     return `<select data-arg="${p.name}" data-i="${i}" title="${esc(p.description)}"><option value="">${p.name}…</option>${
       opts.map((o) => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
   }
@@ -1258,20 +1274,43 @@ function renderKeyboard(bindings) {
   return inLayer;
 }
 
+// the action list: the actions, then the profile's functions by name (RUN_FUNCTION with that function)
+const FN_PREFIX = "fn:";
+function actionOptions(b) {
+  const fnName = b && b.action === "RUN_FUNCTION" ? b.args.function : null;
+  // grouped by where they come from (CyanManager's own first, then Devices, then each service), A-Z within
+  const groups = new Map();
+  for (const x of hk.actions.filter((x) => x.name !== "RUN_FUNCTION")) {
+    const g = x.group || "Other";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(x);
+  }
+  const rank = (g) => g === "CyanManager" ? 0 : g === "Devices" ? 1 : 2;
+  const order = [...groups.keys()].sort((p, q) => rank(p) - rank(q) || p.localeCompare(q));
+  const opt = (value, label, title, sel) => `<option value="${esc(value)}"${title ? ` title="${esc(title)}"` : ""}${sel ? " selected" : ""}>${esc(label)}</option>`;
+  const fnNames = fnName && !hkFunctions.includes(fnName) ? [...hkFunctions, fnName] : hkFunctions;
+  const fns = [...fnNames].sort((p, q) => p.localeCompare(q)).map((n) => opt(FN_PREFIX + n, n, "", n === fnName));
+  return (fns.length ? `<optgroup label="Functions">${fns.join("")}</optgroup>` : "")
+    + order.map((g) => `<optgroup label="${esc(g)}">${groups.get(g).sort((p, q) => p.name.localeCompare(q.name))
+        .map((x) => opt(x.name, x.name, x.description, b && x.name === b.action)).join("")}</optgroup>`).join("");
+}
+const pickAction = (v) => v.startsWith(FN_PREFIX) ? { action: "RUN_FUNCTION", args: { function: v.slice(FN_PREFIX.length) } } : { action: v, args: {} };
+
 function renderAddKey() {
   const box = $("#hk-addkey");
   if (!hkKey) { box.innerHTML = ""; return; }
   const keys = [...MODS.filter((m) => hkAddMods.includes(m)), hkKey].join("+");
   const taken = hk.bindings.find((b) => { const c = chordParts(b.keys); return c.key === hkKey && c.mods === MODS.filter((m) => hkAddMods.includes(m)).join("+"); });
   box.innerHTML = `<span class="meta">Add</span>${MODS.map((m) => `<button class="chip${hkAddMods.includes(m) ? " on" : ""}" data-addmod="${m}">${m}</button>`).join("")}
-    <kbd>${esc(hkKey)}</kbd><select id="hk-addfn"><option value="">Choose an action…</option>${hk.actions.map((a) => `<option title="${esc(a.description)}">${a.name}</option>`).join("")}</select>
+    <kbd>${esc(hkKey)}</kbd><select id="hk-addfn"><option value="">Choose an action…</option>${actionOptions(null)}</select>
     <button class="primary" id="hk-bind" disabled>${taken ? `Replace ${esc(taken.action)}` : "Bind"}</button>`;
   box.querySelectorAll("[data-addmod]").forEach((c) => c.onclick = () => {
     const m = c.dataset.addmod; hkAddMods = hkAddMods.includes(m) ? hkAddMods.filter((x) => x !== m) : [...hkAddMods, m]; renderHotkeys();
   });
   const fn = $("#hk-addfn"), bind = $("#hk-bind");
   fn.onchange = () => { bind.disabled = !fn.value; };
-  bind.onclick = () => saveHotkeys([...hk.bindings.filter((b) => b !== taken), { keys, action: fn.value, args: {}, enabled: true }], `${keys} → ${fn.value}`);
+  bind.onclick = () => { const p = pickAction(fn.value);
+    saveHotkeys([...hk.bindings.filter((b) => b !== taken), { keys, ...p, enabled: true }], `${keys} → ${p.args.function || p.action}`); };
 }
 
 function renderHotkeys() {
@@ -1315,9 +1354,8 @@ function renderHotkeys() {
     row.innerHTML = `
       <kbd class="chord${capturing === i ? " cap" : ""}" data-cap="${i}" title="Click, then press the new chord">${capturing === i ? "press keys…" : esc(b.keys || "—")}</kbd>
       <div class="act">
-        <select data-action="${i}">${a ? "" : `<option selected>${esc(b.action)}</option>`}${
-          hk.actions.map((x) => `<option${x.name === b.action ? " selected" : ""}>${x.name}</option>`).join("")}</select>
-        ${(a ? a.params : []).map((p) => argInput(i, p, b.args[p.name])).join("")}
+        <select data-action="${i}">${a ? "" : `<option selected>${esc(b.action)}</option>`}${actionOptions(b)}</select>
+        ${(a && b.action !== "RUN_FUNCTION" ? a.params : []).map((p) => argInput(i, p, b.args[p.name])).join("")}
         ${b.status ? `<span class="tag ${cls}" title="${esc(b.detail)}">${txt}</span>` : ""}
         ${b.detail && b.status !== "no_action" ? `<span class="meta">${esc(b.detail)}</span>` : ""}
         <span class="desc" title="${esc(a ? a.description : "")}">${esc(a ? a.description : "")}</span>
@@ -1331,7 +1369,8 @@ function renderHotkeys() {
   list.querySelectorAll("[data-cap]").forEach((k) => k.onclick = () => { capturing = Number(k.dataset.cap); renderHotkeys(); });
   list.querySelectorAll("[data-action]").forEach((s) => s.onchange = () => {
     const i = Number(s.dataset.action);
-    if (i >= 0) editBinding(i, { action: s.value, args: {} }, `→ ${s.value}`);
+    const p = pickAction(s.value);
+    if (i >= 0) editBinding(i, p, `→ ${p.args.function || p.action}`);
   });
   list.querySelectorAll("[data-arg]").forEach((el) => el.onchange = () => {
     const i = Number(el.dataset.i); if (i < 0) return;
@@ -1545,14 +1584,88 @@ function renderServices() {
   }
 }
 
+// ------------------------------------------------------------------ functions
+let fns = null;
+const fnDirty = new Set();     // cards with unsaved edits (by name; "" for the new one): not redrawn
+let fnNew = false;             // a new, unsaved card at the top
+function renderFunctions() {
+  if (!fns) return;
+  const list = $("#fn-list"); list.innerHTML = "";
+  const names = Object.keys(fns);
+  const items = (fnNew ? [""] : []).concat(names);
+  if (!items.length) list.innerHTML = `<p class="hint">No functions yet.</p>`;
+  for (const name of items) {
+    const d = fns[name] || { description: "", run: {} }, run = d.run || {};
+    const L = run[osKey] || {}, cmd = joinWords([...(L.command || [])]);
+    const others = Object.entries(run).filter(([k, l]) => k !== osKey && (l.command || []).length)
+      .map(([k, l]) => `<div class="other">${esc(k)}: <span class="path">${esc(joinWords(l.command))}</span>${l.elevated ? " · as administrator" : ""}</div>`).join("");
+    const card = document.createElement("div"); card.className = "fncard";
+    card.innerHTML = `
+      <div class="bar"><input class="dname grow" data-f="name" value="${esc(name)}" placeholder="Name">
+        <button class="primary" data-run ${name && cmd ? "" : "disabled"} title="Run it now">Run</button>
+        <button data-save disabled>Save</button><button data-discard hidden>Discard</button>
+        <button class="ico del" data-del title="Remove">✕</button></div>
+      <label class="ifield"><span class="flabel">Description</span><input data-f="description" value="${esc(d.description || "")}"></label>
+      <label class="ifield"><span class="flabel">Command · ${esc(osKey)}</span><input class="mono" data-f="command" value="${esc(cmd)}"
+        placeholder='a program and its arguments; several steps: /usr/bin/sh -c "a &amp;&amp; b"'></label>
+      <label class="chk"><input type="checkbox" data-f="elevated" ${L.elevated ? "checked" : ""}
+        title="Saving a new or changed command to run as administrator asks for the password, to register it">Run as administrator</label>
+      ${others}`;
+    const F = (k) => card.querySelector(`[data-f="${k}"]`);
+    const val = (i) => i.type === "checkbox" ? i.checked : i.value.trim();
+    card.querySelectorAll("[data-f]").forEach((i) => { i._saved = val(i); });
+    const key = name;
+    const mark = () => {
+      let dirty = !name;
+      card.querySelectorAll("[data-f]").forEach((i) => { const c = val(i) !== i._saved; i.classList.toggle("changed", c); dirty ||= c; });
+      if (dirty) fnDirty.add(key); else fnDirty.delete(key);
+      card.querySelector("[data-save]").disabled = !dirty || !F("name").value.trim();
+      card.querySelector("[data-discard]").hidden = !dirty;
+    };
+    card.querySelectorAll("[data-f]").forEach((i) => { i.oninput = mark; i.onchange = mark; });
+    mark();
+    card.querySelector("[data-discard]").onclick = () => { fnDirty.delete(key); if (!name) fnNew = false; renderFunctions(); };
+    card.querySelector("[data-save]").onclick = async () => {
+      const body = structuredClone(d), newName = F("name").value.trim();
+      body.description = F("description").value.trim();
+      body.run = body.run || {};
+      body.run[osKey] = { ...(body.run[osKey] || {}), entry: "", command: words(F("command").value), elevated: F("elevated").checked };
+      if (body.run[osKey].elevated) toast(`${newName}: saving (if its command is new or changed, the password registers it)`);
+      busy = true;
+      try {
+        await api("PUT", `/api/functions/${enc(name || newName)}${name && newName !== name ? `?rename_to=${enc(newName)}` : ""}`, body);
+        fnDirty.delete(key); if (!name) fnNew = false;
+        toast(`${newName}: saved`);
+        fns = await api("GET", "/api/functions");
+      } catch (e) { toast(e.message, true); }
+      busy = false; renderFunctions();
+    };
+    card.querySelector("[data-run]").onclick = async () => {
+      try { await api("POST", `/api/functions/${enc(name)}/run`); toast(`${name}: run`); } catch (e) { toast(e.message, true); }
+    };
+    card.querySelector("[data-del]").onclick = async () => {
+      if (!name) { fnNew = false; fnDirty.delete(""); return renderFunctions(); }
+      if (!confirm(`Remove the function ${name}?`)) return;
+      busy = true;
+      try { await api("DELETE", `/api/functions/${enc(name)}`); fnDirty.delete(key); toast(`${name}: removed`); fns = await api("GET", "/api/functions"); }
+      catch (e) { toast(e.message, true); }
+      busy = false; renderFunctions();
+    };
+    list.appendChild(card);
+  }
+}
+$("#fn-add").onclick = () => { fnNew = true; renderFunctions(); $("#fn-list [data-f=name]")?.focus(); };
+
 function render() {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
   $("#hkview").hidden = view !== "hotkeys"; $("#svview").hidden = view !== "services";
+  $("#fnview").hidden = view !== "functions";
   $("#dvview").hidden = view !== "devices";
-  $("#winview").hidden = ["hotkeys", "services", "devices"].includes(view);
+  $("#winview").hidden = ["hotkeys", "services", "devices", "functions"].includes(view);
   $("#subtabs").hidden = !["layout", "live"].includes(view);
-  $("#tabtitle").textContent = { hotkeys: "Hotkeys", devices: "Devices", services: "Services" }[view] || "";
-  if (["hotkeys", "services", "devices"].includes(view)) syncOverlay(null);
+  $("#tabtitle").textContent = { hotkeys: "Hotkeys", devices: "Devices", services: "Services", functions: "Functions" }[view] || "";
+  if (["hotkeys", "services", "devices", "functions"].includes(view)) syncOverlay(null);
+  if (view === "functions") return renderFunctions();
   if (view === "devices") return renderDevices();
   if (view === "hotkeys") return renderHotkeys();
   if (view === "services") return renderServices();
@@ -1617,9 +1730,17 @@ async function refresh(force = false) {
     catch (e) { $("#status").textContent = "error: " + e.message; }
     return;
   }
+  if (view === "functions") {   // not while a function is being edited
+    if (!force && (fnDirty.size || document.activeElement?.matches("#fn-list input"))) return;
+    try { const f = await api("GET", "/api/functions"), seen = JSON.stringify(["functions", f]);
+          if (seen === lastSeen && !force) return;
+          fns = f; lastSeen = seen; renderFunctions(); $("#status").textContent = `${Object.keys(fns).length} functions`; }
+    catch (e) { $("#status").textContent = "error: " + e.message; }
+    return;
+  }
   if (view === "hotkeys") {   // not while a chord is being pressed or a field edited
     if (capturing !== null || document.activeElement?.matches("#hk-list input, #hk-list select")) return;
-    try { await loadHotkeys(); const seen = JSON.stringify(["hotkeys", hk, hkApps, hkProfiles]);
+    try { await loadHotkeys(); const seen = JSON.stringify(["hotkeys", hk, hkApps, hkProfiles, hkFunctions]);
           if (seen === lastSeen && !force) return;
           lastSeen = seen; renderHotkeys(); $("#status").textContent = `${hk.bindings.length} hotkeys`; }
     catch (e) { $("#status").textContent = "error: " + e.message; }

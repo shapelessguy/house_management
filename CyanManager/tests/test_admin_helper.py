@@ -115,3 +115,127 @@ def test_admin_launcher_sends_only_elevated_programs():
     launcher.launch(plain)
     launcher.launch(ALLOWED)
     assert local.launched == plain and rec.calls == [("launch", (ALLOWED,), {})]
+
+
+# ---------------------------------------------------------------- the registry
+
+class MemoryRegistry:
+    def __init__(self, commands=(), refuse=False):
+        self.commands, self.refuse, self.writes = list(commands), refuse, 0
+
+    def read(self):
+        return list(self.commands)
+
+    def write(self, commands):
+        if self.refuse:
+            raise RuntimeError("not registered to run as administrator: the password prompt was dismissed")
+        self.writes += 1
+        self.commands = list(commands)
+
+
+class Resolver(Local):
+    """resolve(): the command as it is; start(): noted."""
+    def __init__(self):
+        self.started = []
+
+    def resolve(self, spec):
+        if spec.empty:
+            raise RuntimeError("nothing to start")
+        return {"argv": list(spec.command) + list(spec.args), "cwd": spec.cwd, "files": {}}
+
+    def start(self, run):
+        self.started.append(run)
+
+
+def test_a_new_program_is_registered_once():
+    reg = MemoryRegistry()
+    launcher = AdminLauncher(Resolver(), Recorder(), reg)
+    assert launcher.register("Tool", ALLOWED) is True
+    assert reg.commands == [{"app": "Tool", "run": {"argv": ["/usr/bin/tool", "--x"], "cwd": "", "files": {}}}]
+    assert launcher.register("Tool", ALLOWED) is False          # saved again unchanged: no password
+    assert launcher.register("Plain", LaunchSpec(command=["ls"]), keep=[ALLOWED]) is False     # not as administrator
+    assert reg.writes == 1
+
+
+def test_a_changed_program_drops_what_nothing_uses_any_more():
+    reg = MemoryRegistry()
+    launcher = AdminLauncher(Resolver(), Recorder(), reg)
+    other = LaunchSpec(command=["/usr/bin/other"], elevated=True)
+    launcher.register("Other", other)
+    launcher.register("Tool", ALLOWED, keep=[other])
+    changed = LaunchSpec(command=["/usr/bin/tool", "--y"], elevated=True)
+    assert launcher.register("Tool", changed, keep=[other]) is True
+    assert [c["run"]["argv"] for c in reg.commands] == [["/usr/bin/other"], ["/usr/bin/tool", "--y"]]
+
+
+def test_a_refused_registration_raises():
+    launcher = AdminLauncher(Resolver(), Recorder(), MemoryRegistry(refuse=True))
+    with pytest.raises(RuntimeError, match="dismissed"):
+        launcher.register("Tool", ALLOWED)
+
+
+def test_the_helper_runs_only_what_is_registered():
+    from cyanmanager.platform.common.admin import guarded
+    local, reg = Resolver(), MemoryRegistry()
+    launch = guarded(local, reg)
+    with pytest.raises(RuntimeError, match="not registered"):
+        launch(ALLOWED)
+    AdminLauncher(local, Recorder(), reg).register("Tool", ALLOWED)
+    launch(ALLOWED)
+    launch(LaunchSpec(command=["/usr/bin/tool", "--x"]))       # asked as not elevated: still checked, as root
+    with pytest.raises(RuntimeError, match="not registered"):
+        launch(LaunchSpec(command=["/usr/bin/sh", "-c", "anything"]))
+    assert len(local.started) == 2
+
+
+def test_a_file_the_user_can_change_is_registered_by_its_content(tmp_path):
+    from cyanmanager.platform.common.admin import fingerprints, guarded
+    script = tmp_path / "job.sh"
+    script.write_text("echo one\n")
+
+    class Files(Resolver):
+        def resolve(self, spec):
+            return {**super().resolve(spec), "files": fingerprints(spec.command, lambda p: False)}
+    local, reg = Files(), MemoryRegistry()
+    spec = LaunchSpec(command=["/bin/sh", str(script)], elevated=True)
+    AdminLauncher(local, Recorder(), reg).register("Job", spec)
+    guarded(local, reg)(spec)
+    script.write_text("echo two\n")
+    with pytest.raises(RuntimeError, match="changed since it was registered"):
+        guarded(local, reg)(spec)
+    assert fingerprints([str(script)], lambda p: True) == {}     # only root can change it: not hashed
+
+
+def test_saving_asks_first_and_a_refusal_saves_nothing(cm):
+    from cyanmanager.core.models import AppDefinition
+    asked = []
+
+    def register(name, spec, keep):
+        asked.append((name, spec, list(keep)))
+        if spec is not None and spec.command == ["/usr/bin/refused"]:
+            raise RuntimeError("the password prompt was dismissed")
+        return True
+    cm.platform.launcher.register = register
+    key = cm.platform.key
+    cm.save_app(AppDefinition("Tool", launch={key: ALLOWED}))
+    cm.save_app(AppDefinition("Plain", launch={key: LaunchSpec(command=["ls"])}))
+    assert [a[0] for a in asked] == ["Tool", "Plain"]
+    with pytest.raises(RuntimeError, match="dismissed"):
+        cm.save_app(AppDefinition("Bad", launch={key: LaunchSpec(command=["/usr/bin/refused"], elevated=True)}))
+    assert cm.store.get_app("Bad") is None
+    assert asked[-1][2] == [ALLOWED]            # the others' registrations are kept
+    assert cm.delete_app("Tool") and asked[-1][:2] == ("Tool", None)
+    assert cm.delete_app("Nothing") is False
+
+
+def test_unticked_changed_or_removed_it_is_unregistered_at_once():
+    reg = MemoryRegistry()
+    launcher = AdminLauncher(Resolver(), Recorder(), reg)
+    other = LaunchSpec(command=["/usr/bin/other"], elevated=True)
+    launcher.register("Other", other)
+    launcher.register("Tool", ALLOWED, keep=[other])
+    assert launcher.register("Tool", LaunchSpec(command=["/usr/bin/tool", "--x"]), keep=[other]) is True    # unticked
+    assert [c["app"] for c in reg.commands] == ["Other"]
+    assert launcher.register("Tool", LaunchSpec(command=["/usr/bin/tool"]), keep=[other]) is False         # nothing to remove
+    assert launcher.register("Other", None) is True and reg.commands == []                                 # removed
+    assert launcher.register("Other", None) is False and reg.writes == 4

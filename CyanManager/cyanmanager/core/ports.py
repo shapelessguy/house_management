@@ -108,6 +108,11 @@ class Launcher(Protocol):
         """Start it and return at once; raises if it could not be started."""
         ...
 
+    # Optional, where programs run as administrator only if registered (platform/common/admin.py):
+    # register(name, spec, keep) -> bool: before `name` is saved with `spec`, registers it if it is
+    # new or changed (the OS asks for the password; raises if refused); `keep`: every profile's other
+    # programs to run as administrator.
+
 
 class AdminHelper(Protocol):
     """A process of the platform with administrator rights, asked for once (the OS's
@@ -120,11 +125,6 @@ class AdminHelper(Protocol):
         ...
 
     def stop(self) -> None: ...
-
-    def set_prompt(self, on: bool) -> str:
-        """Whether starting it asks for the password from now on (off: anything running as
-        the user gets these rights without a password); says what was done."""
-        ...
 
 
 class Autostart(Protocol):

@@ -1,84 +1,122 @@
-"""The admin helper on Linux (common/admin.py): started as root through pkexec (polkit's
-prompt), it starts the programs marked "as administrator". It does nothing else: KWin moves
-every window and takes every input, root's too.
+"""Programs as administrator on Linux, without a prompt at start or at launch: through the
+admin launcher (admin_run.py), installed root's with a polkit rule that lets the user run
+it without a password. It runs only what the registry lists, and only root can change it
+or the registry: what CyanManager's own code (in the user's folder) may do changes nothing.
 
-A program it starts runs as root, with root's home and none of the user's session (no
-screen, sound or session bus): command-line tools and scripts, not windowed programs.
+The password is asked when an application to run as administrator that is new or changed
+is saved (common/admin.AdminLauncher.register): one pkexec writes the registry and installs
+the launcher and its rule, when they are not there or not this version's. A launcher out
+of date refuses until then (a launch says so).
 
-Without a password (set_prompt(False)): a polkit rule lets the user, in their active local
-session, run this Python with the helper's command line as root without asking. The
-helper's code is in the user's folder: any program running as the user can then become
-root without a password (as passwordless sudo) - the user's choice.
+No admin helper on Linux: KWin moves every window and takes every input, root's too.
 """
 from __future__ import annotations
 
 import getpass
 import json
 import os
-import shutil
 import subprocess
-import sys
-import tempfile
 from pathlib import Path
 
-MODULE = __name__
-RULES = Path("/etc/polkit-1/rules.d/49-cyanmanager-admin.rules")
+from . import admin_run
+
+LAUNCHER = admin_run.INSTALLED
+RULE = Path("/etc/polkit-1/rules.d/49-cyanmanager-admin-run.rules")
+# what an older CyanManager wrote ("admin-prompt off": its helper, from the user's folder, as root): removed
+OLD_RULE = Path("/etc/polkit-1/rules.d/49-cyanmanager-admin.rules")
+
+_WHY = {126: "the password prompt was dismissed", 127: "not authorized"}
+
+# run as root (python3 -I -c), the files on its stdin: each written whole or not at all
+_INSTALL = """
+import json, os, sys, tempfile
+d = json.loads(sys.stdin.read())
+def put(path, text, mode):
+    folder = os.path.dirname(path)
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".cyanmanager-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chown(tmp, 0, 0)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+for path, text, mode in d["files"]:
+    put(path, text, mode)
+for path in d["remove"]:
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+"""
 
 
-def spawn(args: list[str]):
-    """This Python as root; pkexec asks for the password through Plasma's polkit agent."""
-    if shutil.which("pkexec") is None:
-        raise RuntimeError("pkexec not found (polkit)")
-    p = subprocess.Popen(["pkexec", sys.executable, *args], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
-
-    def failed() -> str | None:     # pkexec becomes the helper: it ends only if refused or broken
-        if p.poll() is None:
-            return None
-        return {126: "the password prompt was dismissed", 127: "not authorized"}.get(
-            p.returncode, f"pkexec ended (exit {p.returncode})")
-    return failed
+def _source() -> str:
+    return Path(admin_run.__file__).read_text(encoding="utf-8")
 
 
 def _rule() -> str:
-    from ..common.admin import BOOT, ROOT
-    programs = sorted({sys.executable, os.path.realpath(sys.executable)})
-    args = f" -c {BOOT} {ROOT} {MODULE} "        # what spawn() gives pkexec, up to the pipe's address
-    return f"""// CyanManager's admin helper as root without a password, for {getpass.getuser()} in their session.
-// Written by `python -m cyanmanager admin-prompt off`; `admin-prompt on` removes it.
+    user = getpass.getuser()
+    return f"""// CyanManager's admin launcher without a password, for {user} in their active local session:
+// it runs only what {admin_run.REGISTRY} registers, and only root can change either.
+// Written when an application to run as administrator is saved in CyanManager.
 polkit.addRule(function(action, subject) {{
-    if (action.id == "org.freedesktop.policykit.exec" && subject.user == {json.dumps(getpass.getuser())} &&
-        subject.local && subject.active &&
-        {json.dumps(programs)}.indexOf(action.lookup("program")) >= 0 &&
-        action.lookup("command_line").indexOf({json.dumps(args)}) > 0) {{
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        action.lookup("program") == {json.dumps(str(LAUNCHER))} &&
+        subject.user == {json.dumps(user)} && subject.local && subject.active) {{
         return polkit.Result.YES;
     }}
 }});
 """
 
 
-def set_prompt(on: bool) -> str:
-    """Whether starting the helper asks for the password: the rule removed or written
-    (as root: pkexec asks this once)."""
-    if on:
-        r = subprocess.run(["pkexec", "rm", "-f", str(RULES)], capture_output=True, text=True)
-        if r.returncode:
-            raise RuntimeError(f"the rule was not removed: {r.stderr.strip() or r.returncode}")
-        return f"the admin helper asks for the password again ({RULES} removed)"
-    with tempfile.NamedTemporaryFile("w", suffix=".rules", delete=False) as f:
-        f.write(_rule())
+def up_to_date() -> bool:
+    """The launcher installed, root's, and this version's."""
     try:
-        r = subprocess.run(["pkexec", "install", "-m", "644", f.name, str(RULES)], capture_output=True, text=True)
-    finally:
-        os.unlink(f.name)
-    if r.returncode:
-        raise RuntimeError(f"the rule was not written: {r.stderr.strip() or r.returncode}")
-    return f"the admin helper starts without a password ({RULES})"
+        st = os.stat(LAUNCHER)
+        return st.st_uid == 0 and not st.st_mode & 0o022 and LAUNCHER.read_text(encoding="utf-8") == _source()
+    except OSError:
+        return False
 
 
-def helper_main(address: str, key: str) -> None:
-    import signal
-    from ..common.admin import serve
-    from .launcher import DesktopLauncher
-    signal.signal(signal.SIGCHLD, signal.SIG_IGN)   # the programs it starts are reaped when they end
-    serve(address, key, {}, DesktopLauncher().launch)
+class EtcRegistry:
+    """The commands allowed to run as root (common/admin.AdminRegistry); writing it also
+    installs the launcher and its rule."""
+
+    def __init__(self, path: Path = admin_run.REGISTRY):
+        self.path = path
+
+    def read(self) -> list[dict]:
+        try:
+            return admin_run.read_registry(self.path)
+        except admin_run.Refused as e:
+            raise RuntimeError(str(e)) from None
+
+    def up_to_date(self) -> bool:
+        return up_to_date()
+
+    def write(self, commands: list[dict]) -> None:
+        files = [(str(self.path), json.dumps({"commands": commands}, indent=2, ensure_ascii=False) + "\n", 0o644),
+                 (str(LAUNCHER), _source(), 0o755),
+                 (str(RULE), _rule(), 0o644)]
+        payload = json.dumps({"files": files, "remove": [str(OLD_RULE)]})
+        r = subprocess.run(["pkexec", "/usr/bin/python3", "-I", "-c", _INSTALL], input=payload,
+                           capture_output=True, text=True)
+        if r.returncode:
+            why = _WHY.get(r.returncode, r.stderr.strip().splitlines()[-1] if r.stderr.strip() else f"exit {r.returncode}")
+            raise RuntimeError(f"not registered to run as administrator: {why}")
+
+
+class PkexecRunner:
+    """What common/admin.AdminLauncher sends "launch" to: the launcher, through pkexec (no
+    prompt: its rule)."""
+
+    def call(self, name: str, spec) -> None:
+        if name != "launch":
+            raise RuntimeError(f"the admin launcher does not do {name!r}")
+        if not up_to_date():
+            raise RuntimeError("the admin launcher is not installed, or out of date: save the application in "
+                               "CyanManager's page (the password installs it)")
+        r = subprocess.run(["pkexec", str(LAUNCHER)], input=json.dumps(spec.to_dict()), capture_output=True,
+                           text=True, timeout=180)
+        if r.returncode:
+            raise RuntimeError(_WHY.get(r.returncode) or r.stderr.strip() or f"the admin launcher failed (exit {r.returncode})")

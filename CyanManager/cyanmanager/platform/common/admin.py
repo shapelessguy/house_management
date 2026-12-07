@@ -11,18 +11,35 @@ The OS asks only when it starts: then it starts any program marked "as administr
 (and does the rest) without asking again, until CyanManager stops. If it did not start
 (the prompt refused), what needs it fails, saying so: it is not asked for again meanwhile.
 
-Each platform says what goes through it (`Forwarded`, `AdminLauncher`) and how the helper
-is started elevated (`spawn`).
+The OS always asks when the helper starts: there is no way to skip that prompt.
+
+A program runs as administrator only if what it runs is registered: the platform's
+registry (`AdminRegistry`), that only an administrator can write, lists the commands
+allowed. Saving an application whose run as administrator is new or changed registers
+it: the OS asks for the password then (`AdminLauncher.register`). The helper refuses
+anything else (`guarded`), whoever asks it: a program running as the user can reach
+CyanManager, but cannot add to what is registered without the password.
+
+On Linux no helper: a launcher that only root can change does the same checking, each
+time, without a prompt (linux_kde/admin.py); the password is asked only on registering.
+
+Each platform says what goes through it (`Forwarded`, `AdminLauncher`), how the helper
+is started elevated (`spawn`), what a launch runs (its launcher's `resolve`/`start`) and
+where the registry is.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
 import secrets
 import threading
 import time
 from multiprocessing.connection import Client, Connection, Listener
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Protocol
+
+from dataclasses import replace
 
 from cyanmanager.core.models import LaunchSpec
 
@@ -43,12 +60,10 @@ Spawn = Callable[[list[str]], Callable[[], "str | None"]]
 class AdminHelper:
     WAIT = 120.0        # seconds to answer the OS's prompt
 
-    def __init__(self, module: str, spawn: Spawn, set_prompt: Callable[[bool], str] | None = None):
-        """module: the platform's helper module (with helper_main); set_prompt: whether
-        starting it asks for the password (the platform's way to skip the prompt)."""
+    def __init__(self, module: str, spawn: Spawn):
+        """module: the platform's helper module (with helper_main)."""
         self.module = module
         self._spawn = spawn
-        self._set_prompt = set_prompt
         self._conn: Connection | None = None
         self._lock = threading.Lock()           # one call at a time on the pipe
         self.error = ""     # why it is not running, when it did not start
@@ -122,12 +137,6 @@ class AdminHelper:
             raise RuntimeError(value)
         return value
 
-    def set_prompt(self, on: bool) -> str:
-        """Whether its start asks for the password from now on (the OS asks once to change it)."""
-        if self._set_prompt is None:
-            raise RuntimeError("this platform cannot start the admin helper without its prompt")
-        return self._set_prompt(on)
-
     def stop(self) -> None:
         """It ends as soon as its pipe closes."""
         with self._lock:
@@ -148,11 +157,64 @@ class Forwarded:
         return getattr(self._local, name)
 
 
+class AdminRegistry(Protocol):
+    """What may run as administrator, where only an administrator can write it:
+    [{"app": the application's name, for whoever reads it, "run": what its launcher's
+    resolve() gave}]."""
+
+    def read(self) -> list[dict]:
+        """As registered; raises if it is not safe to trust (writable by the user)."""
+        ...
+
+    def write(self, commands: list[dict]) -> None:
+        """Replace it, as administrator: the OS asks for the password. Raises if refused."""
+        ...
+
+
+class ResolvingLauncher(Protocol):
+    """A platform's launcher, as the admin parts need it."""
+
+    def launch(self, spec: LaunchSpec) -> None: ...
+
+    def resolve(self, spec: LaunchSpec) -> dict:
+        """What running `spec` as administrator runs, fully: the same on the user's side
+        and the helper's (JSON). Raises if it cannot be run."""
+        ...
+
+    def start(self, run: dict) -> None:
+        """Run a resolve()d command as administrator (in the helper)."""
+        ...
+
+
+def registered(commands: list[dict], run: dict) -> bool:
+    return any(c.get("run") == run for c in commands)
+
+
+def fingerprints(paths: Iterable[str], protected: Callable[[str], bool]) -> dict[str, str]:
+    """The files among `paths` that the user could change (not `protected`), by their real
+    path, with the SHA-256 of what is in them: a program or script registered as it was,
+    not as it may become."""
+    out = {}
+    for p in paths:
+        if not (isinstance(p, str) and os.path.isabs(p) and os.path.isfile(p)):
+            continue
+        real = os.path.realpath(p)
+        if protected(real):
+            continue
+        h = hashlib.sha256()
+        with open(real, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+        out[real] = h.hexdigest()
+    return out
+
+
 class AdminLauncher:
     """Programs as administrator through the helper, the others as the user."""
 
-    def __init__(self, local: Any, helper: AdminHelper):
-        self.local, self.helper = local, helper
+    def __init__(self, local: Any, helper: Any, registry: AdminRegistry | None = None):
+        """helper: what runs them, by call("launch", spec) (an AdminHelper...)."""
+        self.local, self.helper, self.registry = local, helper, registry
 
     def launch(self, spec: LaunchSpec) -> None:
         if spec.elevated:
@@ -160,8 +222,54 @@ class AdminLauncher:
         else:
             self.local.launch(spec)
 
+    def register(self, name: str, spec: LaunchSpec | None, keep: Iterable[LaunchSpec] = ()) -> bool:
+        """Before `name` is saved with `spec` (None: removed), bring the registry in line, the
+        OS asking for the password if it changes (raises if refused): `spec`, if it runs as
+        administrator, is registered; whatever no application uses any more goes at once
+        (unticked, changed, removed). `keep`: every profile's other programs to run as
+        administrator. Returns whether it asked."""
+        if self.registry is None:
+            return False
+        run = self.local.resolve(spec) if spec is not None and spec.elevated and not spec.empty else None
+        current = self.registry.read()
+        still = [] if run is None else [run]
+        for other in keep:
+            try:
+                still.append(self.local.resolve(replace(other, elevated=True)))
+            except Exception:       # not installed any more...: its registration goes
+                pass
+        want, seen = [], []
+        for c in current:
+            if c.get("run") in still and c.get("run") not in seen:
+                seen.append(c["run"])
+                want.append(c)
+        if run is not None and run not in seen:
+            want.append({"app": name, "run": run})
+        needs_install = run is not None and not getattr(self.registry, "up_to_date", lambda: True)()
+        if want == current and not needs_install:
+            return False
+        self.registry.write(want)
+        log.info("admin registry: %s", "registered " + name if run is not None and run not in [c.get("run") for c in current]
+                 else f"{len(current) - len(want)} no longer used removed")
+        return True
+
 
 # ---------------------------------------------------------------- in the helper
+
+
+def guarded(launcher: ResolvingLauncher, registry: AdminRegistry) -> Callable[[LaunchSpec], None]:
+    """The helper's launch: anything asked of it runs as administrator, and only if it is
+    registered, as it is now (a program file changed since is not)."""
+    def launch(spec: LaunchSpec) -> None:
+        run = launcher.resolve(replace(spec, elevated=True))
+        commands = registry.read()
+        if not registered(commands, run):
+            what = (run.get("argv") or [run.get("file", "it")])[0]
+            same = [c for c in commands if {**c.get("run", {}), "files": None} == {**run, "files": None}]
+            why = "it changed since it was registered" if same else "not registered to run as administrator"
+            raise RuntimeError(f"{what}: {why} (save the application in CyanManager's page: the password registers it)")
+        launcher.start(run)
+    return launch
 
 
 def serve(address: str, key: str, handlers: dict[str, Callable], launch: Callable[[LaunchSpec], None]) -> None:

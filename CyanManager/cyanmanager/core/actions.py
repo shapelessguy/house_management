@@ -65,6 +65,7 @@ class Action:
     description: str
     run: Callable[["CyanManager", dict], Any] = field(repr=False)
     params: tuple[Param, ...] = ()
+    group: str = ""               # where it comes from, for lists: "CyanManager", "Devices", a service's name
 
     def check(self, args: dict) -> dict:
         """The arguments, converted to their types; ValueError if one is missing or wrong."""
@@ -82,7 +83,8 @@ class Action:
         return out
 
     def to_dict(self) -> dict:
-        return {"name": self.name, "description": self.description, "params": [p.to_dict() for p in self.params]}
+        return {"name": self.name, "description": self.description, "params": [p.to_dict() for p in self.params],
+                "group": self.group}
 
     def tool(self) -> dict:
         """As an OpenAI-style function tool, for a language model to call."""
@@ -107,6 +109,9 @@ def default_actions() -> dict[str, Action]:
         Action("PRIMARY_SCREEN", "Make a screen the primary one: the first of the list that is connected.",
                lambda cm, a: cm.set_primary(a["screens"]),
                (Param("screens", description="screens by priority, comma separated (name, id or port)"),)),
+        Action("RUN_FUNCTION", "Run one of the profile's functions (its command for this OS).",
+               lambda cm, a: cm.run_function(a["function"]),
+               (Param("function", description="the function's name in the profile"),)),
         Action("SWITCH_PROFILE", "Switch to another profile.",
                lambda cm, a: cm.store.switch(a["profile"]),
                (Param("profile", description="the profile's name"),)),

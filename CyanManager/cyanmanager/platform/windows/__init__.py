@@ -54,7 +54,7 @@ def create() -> Platform:
         return Path(programs.find(name) or bundled / name / f"{name}.exe")
 
     volume = WindowsVolume()
-    helper = AdminHelper(admin.MODULE, admin.spawn, admin.set_prompt)   # every window move and input goes through it
+    helper = AdminHelper(admin.MODULE, admin.spawn)   # every window move and input goes through it
     backends = {
         VOLUME: volume,
         INPUT: Forwarded(WindowsInput(), helper, admin.INPUT),
@@ -69,6 +69,6 @@ def create() -> Platform:
     return Platform(key="windows", name="windows", desktop=Forwarded(WinDesktop(), helper, admin.DESKTOP), processes=PsutilProcesses(),
                     catalog=catalog, config_dir=cfg, rules=WindowsRules(),
                     hotkeys=WindowsHotkeys(), backends=backends, icons=WindowsIcons(),
-                    launcher=AdminLauncher(WindowsLauncher(catalog), helper), admin=helper, autostart=RunKeyAutostart(), install_packages=install_packages, audio=volume,
+                    launcher=AdminLauncher(WindowsLauncher(catalog), helper, admin.HklmRegistry()), admin=helper, autostart=RunKeyAutostart(), install_packages=install_packages, audio=volume,
                     install_script=scripts_in(Path(__file__).parent / "install", ".ps1"),
                     run_script=run_script)

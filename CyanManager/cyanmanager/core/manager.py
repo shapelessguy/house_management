@@ -5,7 +5,7 @@ import logging
 import threading
 import time
 
-from .models import (AppDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
+from .models import (AppDefinition, FunctionDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
                      WindowState)
 from .devices import Devices
 from .hotkeys import Hotkeys
@@ -211,6 +211,62 @@ class CyanManager:
         if app is None:
             raise ProfileError(f"no application named {name!r}")
         return app
+
+    def _sync_admin(self, name: str, spec: LaunchSpec | None, old_name: str | None = None,
+                    kind: str = "app") -> None:
+        """The platform's registry of programs to run as administrator, in line with `name`
+        (an application, or a function: kind "function") about to be saved with `spec`
+        (None: removed): the OS asks for the password if it changes; raises if refused."""
+        key = self.platform.key
+        register = getattr(self.platform.launcher, "register", None)
+        if register is None:
+            return
+        this = lambda p, k, n: p == self.store.profile and k == kind and n in (name, old_name)
+        keep = [a.launcher(key) for p, a in self.store.apps_in_every_profile()
+                if a.launcher(key).elevated and not this(p, "app", a.name)]
+        keep += [f.launcher(key) for p, f in self.store.functions_in_every_profile()
+                 if f.launcher(key).elevated and not this(p, "function", f.name)]
+        register(name, spec, keep)
+
+    def save_app(self, app: AppDefinition, old_name: str | None = None) -> None:
+        """store.put_app, but a program to run as administrator that is new or changed is
+        registered first, and one no longer used unregistered (the OS asks for the
+        password): refused, nothing is saved."""
+        self._sync_admin(app.name, app.launcher(self.platform.key), old_name)
+        self.store.put_app(app, old_name=old_name)
+
+    def delete_app(self, name: str) -> bool:
+        """store.delete_app, its program to run as administrator unregistered first (the
+        password): refused, nothing is removed."""
+        if self.store.get_app(name) is None:
+            return False
+        self._sync_admin(name, None)
+        return self.store.delete_app(name)
+
+    def save_function(self, fn: FunctionDefinition, old_name: str | None = None) -> None:
+        """store.put_function, its command registered first if it runs as administrator (the
+        OS asks for the password): refused, nothing is saved."""
+        self._sync_admin(fn.name, fn.launcher(self.platform.key), old_name, kind="function")
+        self.store.put_function(fn, old_name=old_name)
+
+    def delete_function(self, name: str) -> bool:
+        if self.store.get_function(name) is None:
+            return False
+        self._sync_admin(name, None, kind="function")
+        return self.store.delete_function(name)
+
+    def run_function(self, name: str) -> LaunchSpec:
+        """Run a function's command for this OS. Returns what was run."""
+        fn = self.store.get_function(name)
+        if fn is None:
+            raise ProfileError(f"no function named {name!r}")
+        spec = fn.launcher(self.platform.key)
+        if spec.empty:
+            raise ProfileError(f"{name}: no command for {self.platform.key}")
+        if self.platform.launcher is None:
+            raise ProfileError("this platform cannot start programs yet")
+        self.platform.launcher.launch(spec)
+        return spec
 
     def start_app(self, name: str) -> LaunchSpec:
         """Start an application as its Start settings for this OS say; without them, by the

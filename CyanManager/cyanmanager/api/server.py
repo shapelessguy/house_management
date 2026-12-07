@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from cyanmanager.core.manager import CyanManager
-from cyanmanager.core.models import AppDefinition, AppPlacement, Rect, WindowState
+from cyanmanager.core.models import AppDefinition, FunctionDefinition, AppPlacement, Rect, WindowState
 from cyanmanager.core.layout import desktops_needed
 from cyanmanager.core.placement import MODES
 from cyanmanager.core.store import ProfileError
@@ -152,14 +152,18 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         """Create or replace `name`; with rename_to, it is saved under that name instead."""
         try:
             new = AppDefinition.from_dict(rename_to or name, body)
-            cm.store.put_app(new, old_name=name if rename_to else None)
-        except (ProfileError, KeyError, TypeError, ValueError) as e:
+            cm.save_app(new, old_name=name if rename_to else None)     # may wait for the password
+        except (ProfileError, KeyError, TypeError, ValueError, RuntimeError) as e:
             raise bad(e)
         return {new.name: new.to_dict()}
 
     @app.delete("/api/applications/{name}")
     def delete_application(name: str):
-        if not cm.store.delete_app(name):
+        try:
+            found = cm.delete_app(name)     # may wait for the password
+        except (ProfileError, RuntimeError) as e:
+            raise bad(e)
+        if not found:
             raise HTTPException(status_code=404, detail=f"no application named {name!r}")
         return {"deleted": name}
 
@@ -177,6 +181,38 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
             return await run_in_threadpool(cm.stop_app, name)
         except Exception as e:
             raise bad(e)
+
+    @app.get("/api/functions")
+    def functions():
+        return {f.name: f.to_dict() for f in cm.store.list_functions()}
+
+    @app.put("/api/functions/{name}")
+    def put_function(name: str, body: dict, rename_to: str | None = None):
+        """Create or replace `name`; with rename_to, it is saved under that name instead."""
+        try:
+            new = FunctionDefinition.from_dict(rename_to or name, body)
+            cm.save_function(new, old_name=name if rename_to else None)     # may wait for the password
+        except (ProfileError, KeyError, TypeError, ValueError, RuntimeError) as e:
+            raise bad(e)
+        return {new.name: new.to_dict()}
+
+    @app.delete("/api/functions/{name}")
+    def delete_function(name: str):
+        try:
+            found = cm.delete_function(name)     # may wait for the password
+        except (ProfileError, RuntimeError) as e:
+            raise bad(e)
+        if not found:
+            raise HTTPException(status_code=404, detail=f"no function named {name!r}")
+        return {"deleted": name}
+
+    @app.post("/api/functions/{name}/run")
+    async def run_function(name: str):
+        try:
+            spec = await run_in_threadpool(cm.run_function, name)
+        except Exception as e:
+            raise bad(e)
+        return {"ran": spec.to_dict()}
 
     @app.post("/api/applications/from_window")
     async def from_window(body: FromWindow):

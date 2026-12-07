@@ -172,8 +172,7 @@
       "startup": true,
       "placement": {
         "desktops": [
-          2,
-          3
+          2
         ],
         "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
         "rect": {
@@ -354,7 +353,12 @@
       }
     },
     "Steam": {
-      "match": {},
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": ""
+        }
+      },
       "launch": {
         "linux": {
           "entry": "steam",
@@ -365,7 +369,7 @@
           "args": []
         }
       },
-      "startup": false,
+      "startup": true,
       "placement": {
         "desktops": [
           3
@@ -375,6 +379,44 @@
           "x": 758,
           "y": 0,
           "width": 1162,
+          "height": 1080
+        },
+        "state": "normal",
+        "enabled": true,
+        "on_top": false
+      }
+    },
+    "Plex": {
+      "match": {
+        "linux": {
+          "app_id": "chrome-dpjgkjccaekddppdhcjcahhloipkffle-Default",
+          "title": "^Plex"
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/opt/google/chrome/chrome",
+            "--profile-directory=Default",
+            "--app-id=hnpfjngllnobngcgfapefoaidbinmjnm"
+          ],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": true,
+      "placement": {
+        "desktops": [
+          3
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+        "rect": {
+          "x": 960,
+          "y": 0,
+          "width": 960,
           "height": 1080
         },
         "state": "normal",
@@ -644,7 +686,7 @@
             "color": "#22d3ee"
           }
         ],
-        "style": "line",
+        "style": "area",
         "min": 0,
         "max": 5500,
         "warn": null
@@ -864,5 +906,36 @@
       "disk:write": "Write"
     },
     "autoHeight": true
+  },
+  "functions": {
+    "Switch OS": {
+      "description": "Make the other OS the default boot and restart into it",
+      "run": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/usr/bin/sh",
+            "-c",
+            "/usr/bin/efibootmgr -o 0000,0002 && /usr/bin/systemctl reboot"
+          ],
+          "cwd": "",
+          "elevated": true,
+          "process": "",
+          "args": []
+        },
+        "windows": {
+          "entry": "",
+          "command": [
+            "cmd",
+            "/c",
+            "bcdedit /set {fwbootmgr} displayorder {684d338e-b5cf-11f1-9f46-806e6f6e6963} /addfirst && shutdown /r /t 0"
+          ],
+          "cwd": "",
+          "elevated": true,
+          "process": "",
+          "args": []
+        }
+      }
+    }
   }
 }
