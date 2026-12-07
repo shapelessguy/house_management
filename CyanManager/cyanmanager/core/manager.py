@@ -162,9 +162,10 @@ class CyanManager:
             self.store.put_apps(saved)
         return [a.name for a in saved]
 
-    def apply_layout(self, names: list[str] | None = None) -> dict:
+    def apply_layout(self, names: list[str] | None = None, windows: set[str] | None = None) -> dict:
         """Put the placed applications' windows where the layout says, creating the
-        virtual desktops it needs first."""
+        virtual desktops it needs first. `windows`: only these (by id), the others left
+        where they are."""
         apps = [a for a in self.store.list_apps() if names is None or a.name in names]
         created = []
         need = desktops_needed(apps)
@@ -174,6 +175,8 @@ class CyanManager:
             snap = take_snapshot(self.platform)
         statuses = scan_apps(self.platform, self.store.list_apps(), snap, installed=self.installed_apps()).apps
         moves, skipped = plan(apps, list(statuses), list(snap.displays))
+        if windows is not None:
+            moves = [m for m in moves if m.window_id in windows]
         by_number = {d.number: d.id for d in snap.desktops}
         moved, closed, failed = [], [], []
         for m in moves:
@@ -299,25 +302,34 @@ class CyanManager:
 
     place_timeout = 90.0    # how long a started application's window is waited for
     place_settle = 0.8      # after it shows: programs often size their window once more
+    place_follow = 30.0     # after the first: a window shown later is placed too (Steam's updater, then Steam)
+    place_poll = 0.5
 
     def _place_when_shown(self, name: str) -> None:
-        """Once the application just started shows a window, put it where the layout says."""
+        """Once the application just started shows a window, put it where the layout says;
+        a window that shows within place_follow after that (the real one, after a splash or
+        an updater that closes) is placed too. Only new windows: one already placed and
+        moved by hand meanwhile stays where it was put."""
         end = time.monotonic() + self.place_timeout
+        placed: set[str] = set()
         while time.monotonic() < end:
-            time.sleep(0.5)
+            time.sleep(self.place_poll)
             try:
                 st = next((a for a in self.scan().apps if a.name == name), None)
             except Exception:
                 continue
             if st is None:
                 return                     # removed meanwhile
-            if st.windows:
+            ids = {w.id for w in st.windows}
+            if ids - placed:
                 time.sleep(self.place_settle)
                 try:
-                    self.apply_layout([name])
+                    self.apply_layout([name], windows=ids - placed)
                 except Exception:
                     log.exception("placing %s after its start failed", name)
-                return
+                if not placed:
+                    end = time.monotonic() + self.place_follow
+                placed |= ids
 
     def stop_app(self, name: str, grace: float = 3.0) -> dict:
         """Close its windows (as their close button does); whatever of it still runs after

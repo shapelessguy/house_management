@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -64,3 +66,37 @@ def test_a_started_application_goes_where_the_layout_says_once_its_window_shows(
             break
         time.sleep(0.1)
     assert w.rect == Rect(d2.rect.x + 10, 20, 400, 300) and w.desktop_ids == ("vd-b",) and w.state == WindowState.NORMAL
+
+
+def test_a_window_shown_after_a_splash_that_closes_is_placed_too(cm):
+    """Steam: a small updater window first, gone a moment later, then the real one."""
+    import time
+    from cyanmanager.core.models import AppPlacement, Rect, WindowInfo
+    cm.place_timeout, cm.place_settle, cm.place_follow, cm.place_poll = 5.0, 0.0, 3.0, 0.05
+    d = cm.platform.desktop.display_list[0]
+    want = Rect(d.rect.x + 10, 20, 400, 300)
+    cm.store.put_app(AppDefinition("Calc", match={"linux": Matcher(app_id="org.kde.kcalc")},
+                                   placement=AppPlacement(d.id, Rect(10, 20, 400, 300), desktops=(2,))))
+    wl = cm.platform.desktop.window_list
+    cm.start_app("Calc")
+    wl.append(WindowInfo("splash", "Updating", "org.kde.kcalc", 900, Rect(0, 0, 100, 50), "DP-1"))
+
+    def wait_for(wid):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            w = next(x for x in wl if x.id == wid)
+            if w.rect == want:
+                return w
+            time.sleep(0.05)
+        return w
+    assert wait_for("splash").rect == want
+    wl[:] = [x for x in wl if x.id != "splash"]
+    wl.append(WindowInfo("main", "KCalc", "org.kde.kcalc", 900, Rect(0, 0, 300, 200), "DP-1"))
+    w = wait_for("main")
+    assert w.rect == want and w.desktop_ids == ("vd-b",)
+    # moved by hand, then another window of it shows (a dialog): the moved one stays where it was put
+    moved = Rect(d.rect.x + 50, 60, 400, 300)
+    wl[:] = [x if x.id != "main" else replace(x, rect=moved) for x in wl]
+    wl.append(WindowInfo("dialog", "Friends", "org.kde.kcalc", 900, Rect(0, 0, 200, 100), "DP-1"))
+    time.sleep(0.6)
+    assert next(x for x in wl if x.id == "main").rect == moved

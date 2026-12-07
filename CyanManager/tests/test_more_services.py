@@ -725,6 +725,7 @@ def test_uvicorn_can_serve_websockets():
     assert importlib.util.find_spec("websockets") or importlib.util.find_spec("wsproto")
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="KDE Plasma")
 def test_kde_reloads_plasmas_audio_module_when_it_turns_its_symbol_off_and_on(tmp_path, monkeypatch):
     """kded's audioshortcutsservice shows Plasma's symbol on every volume change and reads
     VolumeOsd/MuteOsd only as it loads: written, it is loaded again (else both symbols show)."""
