@@ -244,9 +244,9 @@
           "width": 1920,
           "height": 1080
         },
-        "state": "maximized",
+        "state": "normal",
         "enabled": true,
-        "on_top": true
+        "on_top": false
       }
     },
     "Cyan House": {
@@ -399,7 +399,7 @@
           "command": [
             "/opt/google/chrome/chrome",
             "--profile-directory=Default",
-            "--app-id=hnpfjngllnobngcgfapefoaidbinmjnm"
+            "--app-id=dpjgkjccaekddppdhcjcahhloipkffle"
           ],
           "cwd": "",
           "elevated": false,
@@ -572,6 +572,14 @@
         "action": "TV_OK",
         "args": {},
         "enabled": true
+      },
+      {
+        "keys": "Ctrl+Meta+F4",
+        "action": "RUN_FUNCTION",
+        "args": {
+          "function": "Switch OS"
+        },
+        "enabled": true
       }
     ]
   },
@@ -596,7 +604,7 @@
       "enabled": true,
       "settings": {
         "Mouse Jiggle": false,
-        "Shutdown": false,
+        "Shutdown": true,
         "Inactivity to Shutdown": 120,
         "Shutdown from": "02:00",
         "Shutdown to": "08:00",
@@ -926,9 +934,12 @@
         "windows": {
           "entry": "",
           "command": [
-            "cmd",
-            "/c",
-            "bcdedit /set {fwbootmgr} displayorder {684d338e-b5cf-11f1-9f46-806e6f6e6963} /addfirst && shutdown /r /t 0"
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            "$ids = @(((bcdedit /enum firmware) -join \"`n\") -split '\\n\\s*\\n' | Where-Object { $_ -match '(?m)^\\S+\\s+Fedora\\s*$' } | ForEach-Object { [regex]::Match($_, '\\{[0-9a-fA-F-]{36}\\}').Value }); if ($ids.Count -ne 1) { Write-Error \"Fedora boot entries found: $($ids.Count), expected exactly 1\"; exit 1 }; bcdedit /set '{fwbootmgr}' displayorder $ids[0] /addfirst; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; shutdown /r /t 0"
           ],
           "cwd": "",
           "elevated": true,
