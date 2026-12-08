@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Renders docker/nginx.conf and docker/nginx-bootstrap.conf from their
 .template counterparts, filling in ${PUBLIC_HOST}/${LAN_HOST}/${WEBUI_HOST}/${SITE_HOSTS}/${API_PORT}/
-${CONTROLS_FN_HOST}/${CONTROLS_FN_PORT} from the top-level config.json --
+${CONTROLS_FN_HOST}/${CONTROLS_FN_PORT}/${LAN_ONLY} from the top-level config.json --
 the same file api/config.py reads, so the domain/ports live in exactly one
 place instead of also being baked into the nginx config committed to git.
 
@@ -48,6 +48,17 @@ def load_settings() -> dict:
     settings["SITE_HOSTS"] = " ".join(
         dict.fromkeys([settings["PUBLIC_HOST"], settings["LAN_HOST"], settings["WEBUI_HOST"]])
     )
+    # The names for home only (LAN_HOST and WEBUI_HOST) resolve to a LAN
+    # address, but a request can still name them at the public IP that the
+    # router forwards 443 from; nginx picks the block by that name alone. So
+    # their blocks refuse any client outside LAN_NETWORKS. Without a LAN_HOST
+    # of its own, everything goes by PUBLIC_HOST and nothing is restricted.
+    networks = data.get("LAN_NETWORKS") or ["127.0.0.1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+    settings["LAN_ONLY"] = "" if settings["LAN_HOST"] == settings["PUBLIC_HOST"] else (
+        "\n        # LAN only: see LAN_NETWORKS in scripts/render_nginx_conf.py.\n"
+        + "".join(f"        allow {n};\n" for n in networks)
+        + "        deny all;\n"
+    )
     return settings
 
 
@@ -63,7 +74,10 @@ def render(template_path: Path, settings: dict) -> Path:
         head, rest = text.split("# >>> site\n", 1)
         block, tail = rest.split("# <<< site\n", 1)
         hosts = dict.fromkeys([settings["PUBLIC_HOST"], settings["LAN_HOST"]])
-        text = head + "\n".join(Template(block).safe_substitute(SITE_HOST=h) for h in hosts) + tail
+        text = head + "\n".join(
+            Template(block).safe_substitute(
+                SITE_HOST=h, SITE_ACCESS="" if h == settings["PUBLIC_HOST"] else settings["LAN_ONLY"])
+            for h in hosts) + tail
     rendered = Template(text).safe_substitute(settings)
     out_path.write_text(rendered, encoding="utf-8")
     return out_path
