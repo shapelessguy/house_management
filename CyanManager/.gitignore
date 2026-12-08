@@ -8,11 +8,12 @@ dist/
 node_modules/
 .env
 .claude/
-# personal: like the old CyanManager, only default.json is shared
+# personal: like the old CyanManager, only default.json (the fallback) and the PCs' own profiles are shared
 profile.txt
 configurations/*.json
 !configurations/default.json
 !configurations/cyan.json
+!configurations/windows.json
 # what CyanManager borrowed from KDE, to give back after a crash
 .kde-borrowed.json
 # what the services write and use on this PC

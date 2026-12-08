@@ -1,0 +1,502 @@
+{
+  "applications": {},
+  "hotkeys": {
+    "enabled": true,
+    "keyboard": "96%",
+    "bindings": [
+      {
+        "keys": "VolumeUp",
+        "action": "VOLUME_UP",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "VolumeDown",
+        "action": "VOLUME_DOWN",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num0",
+        "action": "ORDER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "F1",
+        "action": "ORDER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num1",
+        "action": "HEADPHONES",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num3",
+        "action": "SPEAKERS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num9",
+        "action": "SNAPSHOT",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num8",
+        "action": "TURN_ON_MONITORS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num2",
+        "action": "SHUTDOWN_MONITORS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "NumSubtract",
+        "action": "SHOW_ALARM",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num7",
+        "action": "TYPE_PASSWORD",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+NumSubtract",
+        "action": "SPECIAL",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num1",
+        "action": "LIGHTS_ON",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num2",
+        "action": "LIGHTS_OFF",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num3",
+        "action": "LIGHTS_AUTO",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num4",
+        "action": "TOP_RGB",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num5",
+        "action": "TOP_COL_CHANGE",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num6",
+        "action": "TOP_HEART",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num7",
+        "action": "TOP_POWER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num8",
+        "action": "TOP_BRIGHT_MINUS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Num9",
+        "action": "TOP_BRIGHT_PLUS",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Num6",
+        "action": "AUDIO_POWER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Ctrl+Alt+Num6",
+        "action": "TV_POWER",
+        "args": {},
+        "enabled": true
+      },
+      {
+        "keys": "Alt+Num6",
+        "action": "TV_OK",
+        "args": {},
+        "enabled": true
+      }
+    ]
+  },
+  "services": {
+    "Docling": {
+      "enabled": false
+    },
+    "STT": {
+      "settings": {
+        "Whisper Model": "large",
+        "Model": ""
+      },
+      "enabled": false
+    },
+    "Clef-flash": {
+      "enabled": false
+    },
+    "Volume": {
+      "enabled": true
+    },
+    "Start&Shutdown": {
+      "enabled": true,
+      "settings": {
+        "Mouse Jiggle": false,
+        "Shutdown": false,
+        "Inactivity to Shutdown": 120,
+        "Shutdown from": "02:00",
+        "Shutdown to": "08:00",
+        "Screens off": "1, 2",
+        "Startup apps": true
+      }
+    },
+    "Desk": {
+      "enabled": true
+    },
+    "Timer": {
+      "enabled": true
+    },
+    "API Server": {
+      "settings": {
+        "Port": 10000
+      },
+      "enabled": true
+    },
+    "Hardware Monitor": {
+      "enabled": true,
+      "settings": {
+        "Port": 8766,
+        "Interval": 1.0,
+        "History": 60,
+        "Plugins": "plugins/cyanserver.py"
+      }
+    }
+  },
+  "devices": {
+    "screens": {},
+    "audio": {
+      "windows": {
+        "{0.0.0.00000000}.{985656b7-f9f7-4263-879b-0fd268fc5de9}": {
+          "name": "SPDIF-Out (3- Sound Blaster Z SE)",
+          "role": "speakers"
+        }
+      }
+    },
+    "roles": [
+      "speakers",
+      "headphones"
+    ]
+  },
+  "hwmonitor": {
+    "window": 60,
+    "columns": 3,
+    "height": 100,
+    "graphs": [
+      {
+        "uid": "svyt3ul",
+        "title": "CPU",
+        "sensors": [
+          {
+            "id": "cpu:load",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 100,
+        "warn": null
+      },
+      {
+        "uid": "d6d0mau",
+        "title": "CPU clock",
+        "sensors": [
+          {
+            "id": "cpu:clock",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 5500,
+        "warn": null
+      },
+      {
+        "uid": "9hpwify",
+        "title": "RAM",
+        "sensors": [
+          {
+            "id": "mem:used",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "mem:swap",
+            "color": "#f59e0b"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 68719476736,
+        "warn": null
+      },
+      {
+        "uid": "7xa9ugl",
+        "title": "GPU",
+        "sensors": [
+          {
+            "id": "nvml:0:load",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "intel:0000:00:02.0:load",
+            "color": "#f59e0b"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": 100,
+        "warn": null
+      },
+      {
+        "uid": "3o5gtqs",
+        "title": "GPU memory",
+        "sensors": [
+          {
+            "id": "nvml:0:vram",
+            "color": "#22d3ee"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 12884901888,
+        "warn": null
+      },
+      {
+        "uid": "e9a9os3",
+        "title": "Temperature",
+        "sensors": [
+          {
+            "id": "temp:coretemp:0",
+            "color": "#f2777a"
+          },
+          {
+            "id": "nvml:0:temp",
+            "color": "#eead20"
+          },
+          {
+            "id": "temp:nvme:0",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": 100,
+        "warn": 90
+      },
+      {
+        "uid": "ftwu3jl",
+        "title": "Game",
+        "sensors": [
+          {
+            "id": "fps",
+            "color": "#34d399"
+          }
+        ],
+        "style": "area",
+        "min": 0,
+        "max": 200,
+        "warn": null
+      },
+      {
+        "uid": "8d86c7n",
+        "title": "Network",
+        "sensors": [
+          {
+            "id": "net:down",
+            "color": "#31e619"
+          },
+          {
+            "id": "net:up",
+            "color": "#f59e0b"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "zlshwer",
+        "title": "Disk",
+        "sensors": [
+          {
+            "id": "disk:read",
+            "color": "#20ee95"
+          },
+          {
+            "id": "disk:write",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "line",
+        "min": null,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "xd1pvqo",
+        "title": "CyanServer",
+        "sensors": [
+          {
+            "id": "@cyanserver:cpu:load",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "@cyanserver:mem:load",
+            "color": "#f59e0b"
+          },
+          {
+            "id": "@cyanserver:fs:/mnt/earth:usage",
+            "color": "#a78bfa"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": 100,
+        "warn": null
+      },
+      {
+        "uid": "csnet01",
+        "title": "CyanServer network",
+        "sensors": [
+          {
+            "id": "@cyanserver:net:down",
+            "color": "#16da19"
+          },
+          {
+            "id": "@cyanserver:net:up",
+            "color": "#f59e0b"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": null,
+        "warn": null
+      },
+      {
+        "uid": "csdisk1",
+        "title": "CyanServer disk",
+        "sensors": [
+          {
+            "id": "@cyanserver:disk:read",
+            "color": "#1de28d"
+          },
+          {
+            "id": "@cyanserver:disk:write",
+            "color": "#aa74fb"
+          }
+        ],
+        "style": "line",
+        "min": 0,
+        "max": null,
+        "warn": null
+      }
+    ],
+    "names": {
+      "@cyanserver:mem:load": "Memory",
+      "@cyanserver:mem:used": "Memory used",
+      "@cyanserver:mem:swap": "Swap used",
+      "@cyanserver:cpu:load": "CPU",
+      "@cyanserver:net:enp0s31f6:down": "Enp0s31f6-down",
+      "@cyanserver:net:enp0s31f6:up": "Enp0s31f6-up",
+      "@cyanserver:net:nordlynx:down": "Nordlynx-down",
+      "@cyanserver:net:nordlynx:up": "Nordlynx-up",
+      "@cyanserver:disk:read": "Read",
+      "@cyanserver:disk:write": "Write",
+      "nvml:0:load": "RTX 4070 S",
+      "nvml:0:temp": "RTX",
+      "temp:coretemp:0": "CPU",
+      "cpu:load": "CPU",
+      "intel:0000:00:02.0:load": "Intel iGPU",
+      "temp:nvme:0": "NVMe",
+      "nvml:0:clock": "RTX",
+      "intel:0000:00:02.0:clock": "Intel iGPU",
+      "net:down": "Download",
+      "net:up": "Upload",
+      "nvml:0:vram": "RTX memory",
+      "mem:used": "Used",
+      "mem:swap": "Swap",
+      "nvml:0:power": "RTX power",
+      "@cyanserver:fs:/mnt/earth:usage": "/mnt/earth",
+      "@cyanserver:net:down": "Download",
+      "@cyanserver:net:up": "Upload",
+      "cpu:clock": "CPU clock",
+      "fps": "FPS",
+      "disk:read": "Read",
+      "disk:write": "Write"
+    },
+    "autoHeight": true
+  },
+  "functions": {
+    "Switch OS": {
+      "description": "Make the other OS the default boot and restart into it",
+      "run": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/usr/bin/sh",
+            "-c",
+            "/usr/bin/efibootmgr -o 0000,0002 && /usr/bin/systemctl reboot"
+          ],
+          "cwd": "",
+          "elevated": true,
+          "process": "",
+          "args": []
+        },
+        "windows": {
+          "entry": "",
+          "command": [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            "$ids = @(((bcdedit /enum firmware) -join \"`n\") -split '\\n\\s*\\n' | Where-Object { $_ -match '(?m)^\\S+\\s+Fedora\\s*$' } | ForEach-Object { [regex]::Match($_, '\\{[0-9a-fA-F-]{36}\\}').Value }); if ($ids.Count -ne 1) { Write-Error \"Fedora boot entries found: $($ids.Count), expected exactly 1\"; exit 1 }; bcdedit /set '{fwbootmgr}' displayorder $ids[0] /addfirst; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; shutdown /r /t 0"
+          ],
+          "cwd": "",
+          "elevated": true,
+          "process": "",
+          "args": []
+        }
+      }
+    }
+  }
+}
