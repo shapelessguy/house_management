@@ -29,6 +29,21 @@ def _pactl(*args: str) -> str:
     return subprocess.run(["pactl", *args], capture_output=True, text=True, timeout=5, check=True).stdout
 
 
+def _x11_layout() -> str | None:
+    """The screens as X11 programs see them (the symbol is one): their places and sizes, and
+    the scale (Xft.dpi). Under XWayland, turning on a screen with a larger scale changes
+    both, for every screen."""
+    try:
+        mons = subprocess.run(["xrandr", "--listmonitors"], capture_output=True, text=True, timeout=5)
+        dpi = subprocess.run(["xrdb", "-query"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if mons.returncode != 0:
+        return None
+    dpi_line = next((l for l in dpi.stdout.splitlines() if l.startswith("Xft.dpi")), "")
+    return mons.stdout.strip() + "\n" + dpi_line.strip()
+
+
 def short_name(props: dict, description: str) -> str:
     """A name a person would give it: the card as it is sold, and the output's kind
     ("SB Audigy Fx Digital"), not ALSA's chip list ("CA0132 Sound Core3D [Sound Blaster
@@ -78,7 +93,7 @@ def _reload_plasma_audio() -> None:
 class KdeVolume:
     def __init__(self, borrowed: Borrowed | None = None):
         # the symbol's window is an X11 one: Wayland lets no window put itself at a place
-        self.osd = OsdProcess(env={"QT_QPA_PLATFORM": "xcb"})
+        self.osd = OsdProcess(env={"QT_QPA_PLATFORM": "xcb"}, layout=_x11_layout)
         self.borrowed = borrowed or Borrowed()
         self._watch: subprocess.Popen | None = None
         self._last: tuple | None = None

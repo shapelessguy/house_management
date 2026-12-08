@@ -1,6 +1,6 @@
 """The volume symbol's program: reads {"level": 0..1, "muted": bool} lines on its input and
 shows the symbol at the bottom of every screen, then fades it out; it quits when its input
-ends. Never takes focus nor clicks.
+ends, or when the screens change (OsdProcess starts it again). Never takes focus nor clicks.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ FADE_MS = 465       # it fades out in this long
 UNITS = 16          # squares of the meter
 METER_X, METER_Y = 33, 165
 NUMBER_X, NUMBER_Y = 84, 15      # the volume in %, right-aligned in a box of 3 digits
+SETTLE_MS = 1000    # the screens changed this long ago, and no more since: start anew
 
 
 class Symbol(QWidget):
@@ -114,11 +115,34 @@ class Osd(QObject):
             w.hide()
 
 
+def quit_on_new_layout(app: QApplication) -> None:
+    """Quits once the screens settle after a change (one added or gone, a new size or scale):
+    a program keeps the scale it started with, and on XWayland a screen turned on can change
+    the scale of all of them (KWin's Xwayland scale follows the largest), which leaves every
+    symbol too high and the wrong size. OsdProcess starts it again, and the new one reads
+    the new layout."""
+    settle = QTimer(singleShot=True, interval=SETTLE_MS)
+    settle.timeout.connect(app.quit)
+    app._settle = settle                      # kept alive with the app
+
+    def follow(screen):
+        for sig in (screen.geometryChanged, screen.logicalDotsPerInchChanged,
+                    screen.physicalDotsPerInchChanged):
+            sig.connect(settle.start)
+
+    for s in app.screens():
+        follow(s)
+    app.screenAdded.connect(follow)
+    app.screenAdded.connect(settle.start)
+    app.screenRemoved.connect(settle.start)
+
+
 def main() -> None:
     app = QApplication(sys.argv[:1])
     app.setQuitOnLastWindowClosed(False)
     osd = Osd()
     osd.done.connect(app.quit)
+    quit_on_new_layout(app)
 
     def read():
         for line in sys.stdin:
