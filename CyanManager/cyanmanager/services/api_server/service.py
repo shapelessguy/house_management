@@ -41,7 +41,8 @@ class ApiServerService(BaseService):
         self.users.load()
         app = create_app(self, self.users)
         self._server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=int(self.setting("Port")),
-                                                     log_level="warning", timeout_graceful_shutdown=5))
+                                                     log_level="warning", log_config=None,  # under pythonw there is no sys.stdout
+                                                     timeout_graceful_shutdown=5))
         self._server_thread = threading.Thread(target=self._server.run, name="api server", daemon=True)
         self._server_thread.start()
         for _ in range(100):                  # up, or failed (the port taken: the old CyanManager?)

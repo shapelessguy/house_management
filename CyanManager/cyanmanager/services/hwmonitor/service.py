@@ -76,7 +76,8 @@ class HardwareMonitorService(BaseService):
         self._load_plugins()
         port = int(self.setting("Port"))
         self._server = uvicorn.Server(uvicorn.Config(create_app(self), host="127.0.0.1", port=port,
-                                                     log_level="warning", timeout_graceful_shutdown=2))
+                                                     log_level="warning", log_config=None,  # under pythonw there is no sys.stdout
+                                                     timeout_graceful_shutdown=2))
         self._server_thread = threading.Thread(target=self._serve, name="hardware monitor page", daemon=True)
         self._server_thread.start()
         for _ in range(100):                  # up, or failed (the port taken)
