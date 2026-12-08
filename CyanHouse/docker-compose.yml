@@ -226,6 +226,8 @@ services:
     environment:
       - TZ=Europe/Berlin
       - CHATMOCK_USERS=cyanpc
+      # OpenAI's web search on every request (see docker/chatmock/serve.py)
+      - CHATMOCK_WEB_SEARCH=1
     ports:
       - "127.0.0.1:8010:8000"
     volumes:

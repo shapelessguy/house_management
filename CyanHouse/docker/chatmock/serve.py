@@ -2,7 +2,11 @@
 any Authorization header, so every request here must carry the token that
 users.json (mounted at /users.json) gives one of the users in
 CHATMOCK_USERS (comma-separated). The file is read on each request, so a
-token changed there applies at once."""
+token changed there applies at once.
+
+CHATMOCK_WEB_SEARCH=1 gives every request OpenAI's own web search (run on
+OpenAI's side, as in the ChatGPT app) beside its own tools; a request can
+leave it out with "responses_tool_choice": "none"."""
 import hmac
 import json
 import os
@@ -27,7 +31,8 @@ def allowed_tokens():
     return [t for t in (users.get(u, {}).get("token") for u in USERS) if isinstance(t, str) and t]
 
 
-app = create_app()
+app = create_app(
+    default_web_search=os.environ.get("CHATMOCK_WEB_SEARCH", "").strip().lower() in ("1", "true", "yes", "on"))
 
 
 @app.before_request
