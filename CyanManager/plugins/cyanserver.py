@@ -6,11 +6,13 @@ running on the server: each fetch() sends it one command, and reads the answer, 
 If the connection drops (the server rebooting, the network), fetch() raises, and the next
 ones connect again, at most every RETRY seconds.
 
-Needs: logging in to the server without a password (a key, `ssh-copy-id claudio@cyanserver`),
-the server's host key known (`ssh claudio@cyanserver` once, answering yes).
+Needs: logging in to the server without a password (a key, `ssh-copy-id claudio@cyanserver`;
+with a FIDO key, a touch when it connects, within LOGIN seconds), the server's host key known
+(`ssh claudio@cyanserver` once, answering yes).
 
 Add it to the Hardware Monitor's "Plugins": plugins/cyanserver.py.
 """
+import os
 import queue
 import re
 import subprocess
@@ -29,7 +31,16 @@ SSH = ["ssh", "-T",
        "-o", "ConnectTimeout=10",
        "-o", "ServerAliveInterval=5",      # a dead link noticed in ~15 s even when idle
        "-o", "ServerAliveCountMax=3",
+       # a connection of its own: ~/.ssh/config shares one (ControlMaster), and this one,
+       # kept open for good, would leave the server open to every other ssh without a login
+       "-o", "ControlMaster=no",
+       "-o", "ControlPath=none",
        HOST, "sh"]
+
+# no askpass window: with a FIDO key ssh opens one ("Confirm user presence") at each attempt,
+# and the attempts, every RETRY seconds while nobody touches the key, would pile them up;
+# the key blinking is the only sign that it waits for a touch
+ENV = dict(os.environ, SSH_ASKPASS="", SSH_ASKPASS_REQUIRE="never")
 
 # what the server's shell runs at each fetch(), each part after its @name: the CPUs' time
 # counters, memory, load, the network's byte counters (and which interfaces are hardware),
@@ -54,7 +65,7 @@ class Link:
     def __init__(self):
         self.proc = subprocess.Popen(
             SSH, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))     # no console window on Windows
+            env=ENV, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))     # no console window on Windows
         self.lines: queue.Queue = queue.Queue()
         self.errors: list[str] = []
         threading.Thread(target=self._pump, args=(self.proc.stdout, self.lines.put), daemon=True).start()
