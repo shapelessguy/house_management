@@ -574,7 +574,7 @@
         "enabled": true
       },
       {
-        "keys": "Ctrl+Meta+F3",
+        "keys": "Ctrl+Meta+F5",
         "action": "RUN_FUNCTION",
         "args": {
           "function": "Switch OS"
