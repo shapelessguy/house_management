@@ -147,6 +147,14 @@
         "action": "TV_OK",
         "args": {},
         "enabled": true
+      },
+      {
+        "keys": "Ctrl+Meta+F3",
+        "action": "RUN_FUNCTION",
+        "args": {
+          "function": "Switch OS"
+        },
+        "enabled": true
       }
     ]
   },
