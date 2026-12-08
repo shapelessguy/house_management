@@ -49,13 +49,49 @@ DispatchMessageW = win32._proto(u, "DispatchMessageW", LRESULT, ctypes.POINTER(w
 GetModuleHandleW = win32._proto(win32.kernel32, "GetModuleHandleW", W.HMODULE, W.LPCWSTR)
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
 
+# The window class is registered once per process and keeps the procedure it was given, so that
+# procedure lives as long as the process: a new one at each watch would leave the class calling a
+# freed one (the crash on a profile switch, which restarts Start&Shutdown). It finds the
+# callbacks of its thread here, a window's messages coming on the thread that made it.
+_handlers: dict[int, tuple[Callable[[], None], Callable[[], None]]] = {}   # thread id: (ending, cancelled)
+
+
+def _session_proc(hwnd, msg, wparam, lparam):
+    h = _handlers.get(win32.GetCurrentThreadId())
+    if h is not None and msg == WM_QUERYENDSESSION:
+        try:
+            h[0]()
+        except Exception:
+            log.exception("session end")
+        return 1
+    if h is not None and msg == WM_ENDSESSION and not wparam:
+        try:
+            h[1]()
+        except Exception:
+            log.exception("session end called off")
+        return 0
+    return DefWindowProcW(hwnd, msg, wparam, lparam)
+
+
+_SESSION_PROC = WNDPROC(_session_proc)
+_class_lock = threading.Lock()
+_class_registered = False
+
+
+def _register_class(hinst) -> None:
+    global _class_registered
+    with _class_lock:
+        if not _class_registered:
+            cls = WNDCLASSW(lpfnWndProc=_SESSION_PROC, hInstance=hinst, lpszClassName="CyanManagerSession")
+            RegisterClassW(ctypes.byref(cls))
+            _class_registered = True
+
 
 class WindowsPower:
     def __init__(self, multimonitor: Path):
         self.multimonitor = multimonitor          # MultiMonitorTool.exe
         self._thread: threading.Thread | None = None
         self._thread_id = 0
-        self._proc = None           # the window procedure, kept alive
 
     def cursor(self) -> tuple[int, int] | None:
         pt = win32.POINT()
@@ -115,34 +151,21 @@ class WindowsPower:
             t.join(5)
 
     def _pump(self, ending, cancelled, ready: threading.Event) -> None:
-        self._thread_id = win32.GetCurrentThreadId()
-
-        def proc(hwnd, msg, wparam, lparam):
-            if msg == WM_QUERYENDSESSION:
-                try:
-                    ending()
-                except Exception:
-                    log.exception("session end")
-                return 1
-            if msg == WM_ENDSESSION and not wparam:
-                try:
-                    cancelled()
-                except Exception:
-                    log.exception("session end called off")
-                return 0
-            return DefWindowProcW(hwnd, msg, wparam, lparam)
-
-        self._proc = WNDPROC(proc)
-        hinst = GetModuleHandleW(None)
-        cls = WNDCLASSW(lpfnWndProc=self._proc, hInstance=hinst, lpszClassName="CyanManagerSession")
-        RegisterClassW(ctypes.byref(cls))       # 0 when already registered: fine
-        # a top-level window (hidden): a message-only one is not told of the session's end
-        hwnd = CreateWindowExW(0, "CyanManagerSession", "CyanManager session", 0, 0, 0, 0, 0,
-                               None, None, hinst, None)
-        ready.set()
-        msg = win32.MSG()
-        while win32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            TranslateMessage(ctypes.byref(msg))
-            DispatchMessageW(ctypes.byref(msg))
-        if hwnd:
-            DestroyWindow(hwnd)
+        tid = self._thread_id = win32.GetCurrentThreadId()
+        _handlers[tid] = (ending, cancelled)
+        hwnd = None
+        try:
+            hinst = GetModuleHandleW(None)
+            _register_class(hinst)
+            # a top-level window (hidden): a message-only one is not told of the session's end
+            hwnd = CreateWindowExW(0, "CyanManagerSession", "CyanManager session", 0, 0, 0, 0, 0,
+                                   None, None, hinst, None)
+            ready.set()
+            msg = win32.MSG()
+            while win32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                TranslateMessage(ctypes.byref(msg))
+                DispatchMessageW(ctypes.byref(msg))
+        finally:
+            if hwnd:
+                DestroyWindow(hwnd)
+            _handlers.pop(tid, None)
