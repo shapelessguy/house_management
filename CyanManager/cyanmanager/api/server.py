@@ -386,6 +386,17 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         except KeyError as e:
             raise HTTPException(status_code=404, detail=str(e))
 
+    @app.get("/api/services/{name}/thumbnail")
+    def service_thumbnail(name: str):
+        """Its picture (thumbnail.png in its folder)."""
+        try:
+            path = cm.services.thumbnail(name)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        if path is None:
+            raise HTTPException(status_code=404, detail=f"{name} has no thumbnail.png")
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
     @app.post("/api/services/{name}/restart")
     async def service_restart(name: str):
         try:

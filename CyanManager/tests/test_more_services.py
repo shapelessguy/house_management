@@ -769,3 +769,15 @@ def test_audio_roles_are_the_profiles(cm):
     assert c.put("/api/devices/roles", json={"roles": ["a!"]}).status_code == 400
     assert c.put("/api/devices/roles", json={"roles": ["tv-1", "tv 1"]}).status_code == 400   # one action
     assert cm.store.section("devices")["roles"] == ["speakers", "living room"]
+
+
+def test_every_service_has_its_thumbnail():
+    """The square left of each card on the services page: services/<its folder>/thumbnail.png."""
+    from pathlib import Path
+    import cyanmanager.services as services
+    root = Path(services.__file__).parent
+    folders = [d for d in root.iterdir() if (d / "service.py").is_file()]
+    assert folders
+    for d in folders:
+        png = d / "thumbnail.png"
+        assert png.is_file() and png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", d.name

@@ -243,6 +243,9 @@
   button.fold.open svg { transform: rotate(180deg); }
   .svcard > .row { background: none; border: none; border-radius: 0; }
   .svcard > .row .title { display: flex; align-items: center; margin-bottom: 6px; }
+  /* its thumbnail.png: a square as tall as its two lines (title, description), left of them */
+  .svcard > .row .name > .rico { grid-row: 1 / span 2; width: var(--sv-th); height: var(--sv-th); border-radius: 8px; }
+  .svcard { --sv-th: 44px; }
   /* a service's settings: a grid of fields, each its name above its box, the boxes as tall and as
      wide as their column; the checkboxes on the boxes' line */
   .svset { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; align-items: end;
@@ -1565,7 +1568,7 @@ function renderServices() {
     const row = document.createElement("div");
     row.className = "row";
     row.innerHTML = `
-      <div class="name"><div class="title"><span class="pill ${status}"><i></i>${SV_TEXT[status] || status}</span>${esc(s.name)}</div>
+      <div class="name"><img class="rico" alt="" ${s.thumbnail ? `src="/api/services/${encodeURIComponent(s.name)}/thumbnail"` : ""}><div class="title"><span class="pill ${status}"><i></i>${SV_TEXT[status] || status}</span>${esc(s.name)}</div>
         <div class="meta">${esc(s.error || s.why || s.description)}</div></div>
       ${hasSettings ? `<button class="ico fold${unfolded ? " open" : ""}" data-fold title="${unfolded ? "Hide its settings" : "Show its settings"}">${CHEVRON}</button>` : ""}
       ${s.page ? `<a class="btn" href="${esc(s.page)}" target="_blank" rel="noopener" title="Its page, in a new tab">Open</a>` : ""}

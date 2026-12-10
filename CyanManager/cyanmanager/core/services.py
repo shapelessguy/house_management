@@ -20,6 +20,7 @@ A service may also have
 """
 from __future__ import annotations
 
+import inspect
 import logging
 import threading
 import time
@@ -107,6 +108,13 @@ class ServiceManager:
         if absent:
             return "not installed: " + ", ".join(absent)
         return s.available
+
+    def thumbnail(self, name: str) -> Path | None:
+        """Its picture on the page: thumbnail.png in its folder, if it has one."""
+        s = self.get(name)
+        folder = getattr(s, "folder", None) or Path(inspect.getfile(type(s))).parent   # not every one is a BaseService
+        path = folder / "thumbnail.png"
+        return path if path.is_file() else None
 
     def _script(self, s: Service) -> Path | None:
         """The platform's install script for it, if there is one."""
@@ -364,6 +372,7 @@ class ServiceManager:
                         "installable": self.installable(s), "installing": s.name in self._installing,
                         "log": s.name in self._logs,
                         "page": getattr(s, "page", None),      # a page of its own, while it runs
+                        "thumbnail": self.thumbnail(s.name) is not None,
                         "error": error,
                         "settings": [{**p.to_dict(), "value": v, "options": self._options(s, p.name)}
                                      for p, v in zip(self._params(s), self.settings(s.name).values())]})
