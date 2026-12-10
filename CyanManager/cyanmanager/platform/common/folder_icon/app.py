@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QSizePolicy, QSlider, QVBoxLayout, QWidget,
 )
 
-from . import FolderOps
+from . import APP_ICON_SVG, FolderOps
 from . import files as F
 from .image_dialog import choose_image
 
@@ -26,7 +26,7 @@ class FolderIconDialog(QDialog):
         super().__init__()
         self.folder, self.ops = folder, ops
         self.setWindowTitle(f"Folder icon — {folder.name}")
-        self.setWindowIcon(QIcon.fromTheme("preferences-desktop-icons"))
+        self.setWindowIcon(QIcon(str(APP_ICON_SVG)))
 
         # header: the icon, the folder, what it has
         self.preview = QLabel(alignment=Qt.AlignCenter)
@@ -284,6 +284,7 @@ class FolderIconDialog(QDialog):
 def main(ops: FolderOps, argv: list[str]) -> int:
     app = QApplication(argv)
     app.setApplicationName("Folder icon")
+    app.setWindowIcon(QIcon(str(APP_ICON_SVG)))      # its dialogs and message boxes too
     if len(argv) != 2 or not Path(argv[1]).is_dir():
         QMessageBox.warning(None, "Folder icon", "Open it on a folder: right-click a folder → Folder icon…")
         return 1

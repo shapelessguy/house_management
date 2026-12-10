@@ -19,6 +19,11 @@ from typing import Protocol
 # Windows file attributes (FILE_ATTRIBUTE_*), also what ntfs-3g shows on Linux
 READONLY, HIDDEN, SYSTEM = 0x1, 0x2, 0x4
 
+# Folder Icon's own icon: the menu entries' and the window's. icon.ico is made from icon.svg
+# (every size, by files.ico_bytes) for Explorer, which reads no SVG; remake it when the SVG changes.
+APP_ICON_SVG = Path(__file__).resolve().parent / "icon.svg"
+APP_ICON_ICO = APP_ICON_SVG.with_suffix(".ico")
+
 
 class FolderOps(Protocol):
     def set_attributes(self, path: Path, add: int = 0, remove: int = 0) -> None:

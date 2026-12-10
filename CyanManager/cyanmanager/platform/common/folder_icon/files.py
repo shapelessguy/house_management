@@ -234,7 +234,7 @@ def win_set(folder: Path, ops: FolderOps) -> None:
     write_ini(path, text, enc)
     ops.set_attributes(path, add=HIDDEN | SYSTEM)
     ops.set_attributes(folder, add=READONLY)      # Windows reads desktop.ini only then
-    hidden_add(folder, path.name)
+    hidden_add(folder, path.name, ops)
 
 
 def win_remove(folder: Path, ops: FolderOps) -> None:
@@ -254,12 +254,13 @@ def win_remove(folder: Path, ops: FolderOps) -> None:
 
 # ---------------------------------------------------------------- .hidden (Dolphin)
 
-def hidden_add(folder: Path, name: str) -> None:
+def hidden_add(folder: Path, name: str, ops: FolderOps) -> None:
     f = folder / ".hidden"
     names = _lines(f)
     if name not in names:
         names.append(name)
         write_in_place(f, ("\n".join(n for n in names if n) + "\n").encode("utf-8"))
+    ops.set_attributes(f, add=HIDDEN)         # a dot does not hide it on Windows
 
 
 def hidden_remove(folder: Path, name: str) -> None:

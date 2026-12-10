@@ -15,6 +15,7 @@ from pathlib import Path
 
 from cyanmanager.paths import PROJECT_ROOT
 
+from ..common.folder_icon import APP_ICON_SVG
 from .autostart import _quoted
 
 NTFS_ATTR = "system.ntfs_attrib_be"
@@ -40,7 +41,7 @@ class KdeFolderIconMenu:
             "",
             "[Desktop Action folderIcon]",
             "Name=Folder icon…",
-            "Icon=preferences-desktop-icons",
+            f"Icon={APP_ICON_SVG}",
             "Exec=" + " ".join(_quoted(a) for a in command) + " %f",
             f"Path={PROJECT_ROOT}",
             "",

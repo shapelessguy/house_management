@@ -142,6 +142,7 @@ def test_set_icon_for_each_target(F, image, tmp_path, target, expect):
         assert (folder / "desktop.ini").read_bytes().startswith(b"[.ShellClassInfo]\r\nIconResource=.dir_info.ico,0")
         assert ops.attrs[str(folder / "desktop.ini")] == F.HIDDEN | F.SYSTEM
         assert ops.attrs[str(folder)] == F.READONLY
+        assert ops.attrs[str(folder / ".hidden")] == F.HIDDEN       # a dot does not hide it on Windows
     if target != "windows":
         assert (folder / ".directory").read_text() == "[Desktop Entry]\nIcon=./.dir_info.ico\n"
     assert ops.attrs[str(folder / ".dir_info.ico")] == F.HIDDEN and ops.notified
@@ -233,3 +234,17 @@ def test_windows_menu_command_is_windowless_when_it_can(tmp_path):
     (tmp_path / "pythonw.exe").write_text("")
     assert command(str(tmp_path / "python.exe")) == \
         f'{tmp_path / "pythonw.exe"} -m cyanmanager.platform.windows.folder_icon_window "%1"'
+
+
+def test_the_menu_entries_show_folder_icons_own_icon():
+    from cyanmanager.platform.common.folder_icon import APP_ICON_ICO, APP_ICON_SVG
+    from cyanmanager.platform.windows import folder_icon as win
+    assert APP_ICON_SVG.is_file() and APP_ICON_ICO.read_bytes()[:4] == b"\x00\x00\x01\x00"
+    assert win.ICON == str(APP_ICON_ICO)                     # Explorer reads no SVG
+
+
+def test_windows_menu_is_on_a_folder_and_inside_one():
+    from cyanmanager.platform.windows.folder_icon import BACKGROUND_KEY, KEY, KEYS, command, folder_arg
+    assert KEYS == {KEY: "%1", BACKGROUND_KEY: "%V"}        # inside an open folder Explorer gives %V
+    assert command("python.exe", "%V").endswith(' "%V"')
+    assert folder_arg('F:"') == "F:\\" and folder_arg(r"F:\Ubisoft") == r"F:\Ubisoft"
