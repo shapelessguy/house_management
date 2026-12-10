@@ -70,6 +70,8 @@ class WindowsVolume:
         self._watcher: threading.Thread | None = None
         self._stop = threading.Event()
         self._last: tuple | None = None
+        # a change made elsewhere (OS level, muted): the Volume service shows it on its own scale
+        self.on_change = None
 
     # ------------------------------------------------------------ the volume
 
@@ -124,15 +126,15 @@ class WindowsVolume:
             w.join(5)
         self.osd.stop()
 
-    def show(self, level: float, muted: bool) -> None:
-        self.osd.show(level, muted)
+    def show(self, level: float, muted: bool, text: str | None = None) -> None:
+        self.osd.show(level, muted, text)
 
     def _changed(self, level: float, muted: bool) -> None:
         now = (round(level, 3), muted)
         if now == self._last:          # a channel's own volume: nothing to see
             return
         self._last = now
-        self.osd.show(level, muted)
+        (self.on_change or self.osd.show)(level, muted)
 
     def _watch(self) -> None:
         """Listens to the default output's events; to the new one's when it changes, and shows

@@ -1,3 +1,3 @@
-from .service import NAME, VolumeService, step
+from .service import NAME, VolumeService
 
-__all__ = ["NAME", "VolumeService", "step"]
+__all__ = ["NAME", "VolumeService"]

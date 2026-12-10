@@ -170,6 +170,7 @@ class FakeHotkeys:
 class FakeVolume:
     def __init__(self):
         self._level, self._muted, self.shown, self.displaying = 0.2, False, [], False
+        self.on_change = None
         self._outputs = {"spdif": "SPDIF-Out", "bt": "Soundcore Life Q30"}
         self._default = "spdif"
 
@@ -203,8 +204,8 @@ class FakeVolume:
     def stop_display(self) -> None:
         self.displaying = False
 
-    def show(self, level: float, muted: bool) -> None:
-        self.shown.append((level, muted))
+    def show(self, level: float, muted: bool, text: str | None = None) -> None:
+        self.shown.append((level, muted) if text is None else (level, muted, text))
 
 
 class FakeIcons:

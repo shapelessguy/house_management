@@ -1,11 +1,15 @@
 """What the volume needs from the OS: each platform provides it as its "Volume" backend."""
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Callable, Protocol
 
 
 class VolumeBackend(Protocol):
     """The default output's volume, and the symbol shown when it changes."""
+
+    # a change of the volume made elsewhere (the OS's slider, an application): the backend calls
+    # on_change(OS level, muted) when it is set (the Volume service sets it), else shows it as is
+    on_change: "Callable[[float, bool], None] | None"
 
     def level(self) -> float:
         """0..1, on the OS's own scale."""
@@ -42,6 +46,7 @@ class VolumeBackend(Protocol):
         """Give the OS its own symbol back."""
         ...
 
-    def show(self, level: float, muted: bool) -> None:
-        """Show the symbol now (a key pressed at the top or the bottom changes nothing)."""
+    def show(self, level: float, muted: bool, text: str | None = None) -> None:
+        """Show the symbol now (a key pressed at the top or the bottom changes nothing): the meter
+        filled to `level` (0..1), `text` the number (by default the level in %)."""
         ...

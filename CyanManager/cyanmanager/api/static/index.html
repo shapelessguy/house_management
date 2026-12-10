@@ -291,6 +291,45 @@
   .role.add input::placeholder { color: var(--muted); }
   .dvcols .group { flex: none; }
   .dvcols .row > .tag, .dvcols .row > button { flex: none; margin: 0; }
+  /* the volume levels' calibration: a chart (dB across, level up) beside its table */
+  #dv-vol { margin-top: 28px; }
+  #dv-vol .vl-bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 10px; }
+  #dv-vol .vl-bar label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+  /* number boxes: no spinners; quiet until hovered, cyan when typed in */
+  #dv-vol input[type=number] { font: inherit; font-size: 12px; color: var(--text); background: #1d2530; border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 8px; text-align: right; font-variant-numeric: tabular-nums;
+    appearance: textfield; -moz-appearance: textfield; transition: border-color .12s, background .12s; }
+  #dv-vol input[type=number]::-webkit-inner-spin-button, #dv-vol input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  #dv-vol input[type=number]:hover { border-color: #3a4658; }
+  #dv-vol input[type=number]:focus { outline: none; border-color: var(--cyan); background: #0f1a22; }
+  #dv-vol .vl-bar input[type=number] { width: 52px; }
+  #dv-vol .vl-bar .grow { flex: 1; }
+  #vl-mapst.stale { color: var(--amber); }
+  .vl-table td.os.diff { color: var(--amber); }
+  .vl-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .vl-cols { grid-template-columns: minmax(0, 1fr); } }
+  #vl-chart, .vl-table { height: 400px; }
+  #vl-chart { background: #0a0e13; border: 1px solid var(--line); border-radius: 10px; user-select: none; touch-action: none; overflow: hidden; }
+  #vl-chart svg { display: block; width: 100%; height: 100%; }
+  #vl-chart .grid { stroke: var(--line); stroke-width: 1; }
+  #vl-chart .ax { fill: var(--muted); font-size: 11px; }
+  #vl-chart .curve { fill: none; stroke: var(--violet); stroke-width: 2; }
+  #vl-chart .now { stroke: var(--cyan); stroke-width: 1; stroke-dasharray: 4 4; }
+  #vl-chart .pt { fill: #0a0e13; stroke: var(--text); stroke-width: 2; cursor: ew-resize; }
+  #vl-chart .pt:hover, #vl-chart .pt.on { stroke: var(--cyan); fill: var(--cyan-dim); }
+  #vl-chart .pt.cur { stroke: var(--cyan); }
+  .vl-table { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .vl-table table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .vl-table th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; text-align: right;
+    padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .vl-table td { text-align: right; padding: 3px 8px; border-bottom: 1px solid #1b222c; font-variant-numeric: tabular-nums; }
+  .vl-table tr.cur td:first-child { color: var(--cyan); font-weight: 600; }
+  .vl-table tr.on td { background: #1a2633; }
+  #dv-vol .vl-table td input[type=number] { width: 64px; padding: 2px 7px; background: transparent; border-color: transparent; }
+  #dv-vol .vl-table tr:hover td input[type=number] { background: #1d2530; border-color: var(--line); }
+  #dv-vol .vl-table td input[type=number]:focus { background: #0f1a22; border-color: var(--cyan); }
+  .vl-table td .os { color: var(--muted); }
+  .vl-table td button { padding: 1px 7px; }
   /* the hotkeys' keyboard (as the old CyanManager's): sizes in key units, scaled to the width */
   .kbd-toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 4px 0 10px; }
   .kbd-toolbar .grow { flex: 1; }
@@ -394,6 +433,20 @@
       <div><h3>Audio outputs</h3><div class="list" id="dv-audio"></div>
         <div class="dv-roles-head"><h3>Roles</h3><span class="meta">each one a hotkey action that switches the sound to its output</span></div>
         <div class="dv-roles" id="dv-roles"></div></div>
+    </div>
+    <div id="dv-vol" hidden>
+      <div class="dv-roles-head"><h3>Volume levels</h3><span class="meta">CyanManager's volume steps, each one a dB: the same on
+        every OS, each turning it into its own %. Drag a point sideways, or click it, to hear its level.</span></div>
+      <div class="vl-bar">
+        <label>Output <select id="vl-out" title="The output the levels are tried on (it becomes the one playing)"></select></label>
+        <label>Levels <input type="number" id="vl-count" title="How many levels (Enter): the curve is kept, spread over them"></label>
+        <button id="vl-even" title="Levels the same number of dB apart, from the lowest one to 0 dB">Space evenly</button>
+        <span class="meta" id="vl-now"></span>
+        <span class="grow"></span>
+        <span class="meta" id="vl-mapst"></span>
+        <button id="vl-map"></button>
+      </div>
+      <div class="vl-cols"><div id="vl-chart"></div><div class="vl-table" id="vl-table"></div></div>
     </div>
   </section>
 </main>
@@ -1560,6 +1613,174 @@ function renderDevices() {
   };
 }
 
+// ------------------------------------------------------------------ the volume levels' calibration
+// the profile's levels, each a dB (vcal.levels[n - 1] is level n's); a point dragged sideways moves its
+// level's dB, between its neighbours', and is saved and tried (the volume set there, a tone played) on release
+let vcal = null, vlSeen = null, vlDrag = null, vlSel = null;
+const VL = { w: 680, h: 400, l: 46, r: 18, t: 30, b: 38 };   // w, h: the chart's box, as drawn
+const vlRange = () => vlDrag ? vlDrag.range : [Math.min(-70, Math.floor(Math.min(...vcal.levels) / 10) * 10), 0];
+const vlX = (db) => { const [lo, hi] = vlRange(); return VL.l + (db - lo) / (hi - lo) * (VL.w - VL.l - VL.r); };
+const vlDbAt = (x) => { const [lo, hi] = vlRange(); return lo + (x - VL.l) / (VL.w - VL.l - VL.r) * (hi - lo); };
+const vlY = (n) => VL.h - VL.b - n / vcal.levels.length * (VL.h - VL.t - VL.b);
+const vlOs = () => vcal.os_name[0].toUpperCase() + vcal.os_name.slice(1);
+
+let vlLoading = false;
+async function vlLoad(force = false) {
+  if (vlDrag || (vlLoading && !force)) return;
+  vlLoading = true;
+  try {
+    const c = await api("GET", "/api/volume/levels"), seen = JSON.stringify(c);
+    if (seen === vlSeen && !force) return;
+    vlSeen = seen; vcal = c;
+  } catch { vcal = null; vlSeen = null; }
+  finally { vlLoading = false; }
+  renderVolume();
+}
+// the volume, changed by the keys or elsewhere: looked at twice a second while the Devices page shows
+setInterval(() => { if (view === "devices" && !busy && !document.hidden) vlLoad(); }, 500);
+async function vlSave(levels, ok) {
+  try { vcal = await api("PUT", "/api/volume/levels", { levels }); vlSeen = JSON.stringify(vcal); if (ok) toast(ok); }
+  catch (e) { toast(e.message, true); await vlLoad(true); return false; }
+  renderVolume(); return true;
+}
+async function vlTry(n) {
+  vlSel = n;
+  try { await api("POST", "/api/volume/levels/try", { db: vcal.levels[n - 1], level: n }); }
+  catch (e) { toast(e.message, true); }
+  await vlLoad(true);
+}
+function vlResample(dbs, count) {      // as levels.resample(): the same curve over `count` levels
+  return [...Array(count)].map((_, i) => {
+    const x = i * (dbs.length - 1) / (count - 1), lo = Math.floor(x), hi = Math.min(lo + 1, dbs.length - 1);
+    return Math.round((dbs[lo] + (x - lo) * (dbs[hi] - dbs[lo])) * 100) / 100;
+  });
+}
+
+function renderVolume() {
+  const box = $("#dv-vol");
+  if (!vcal) { box.hidden = true; return; }
+  box.hidden = false;
+  const sel = $("#vl-out");
+  if (document.activeElement !== sel)
+    sel.innerHTML = vcal.outputs.map((o) => `<option value="${esc(o.id)}"${o.default ? " selected" : ""}>${esc(o.name)}</option>`).join("");
+  const cnt = $("#vl-count");
+  if (document.activeElement !== cnt) { cnt.value = vcal.levels.length; cnt.min = vcal.min_count; cnt.max = vcal.max_count; }
+  $("#vl-now").textContent = `Now: level ${vcal.current}` + (vcal.db != null ? ` · ${vcal.db.toFixed(1)} dB` : "") + (vcal.muted ? " · muted" : "");
+  // the map the volume runs on: made from the levels by the button, out of date once they change
+  const st = $("#vl-mapst"), mb = $("#vl-map"), mp = vcal.map;
+  st.className = "meta" + (!mp || mp.stale ? " stale" : "");
+  st.textContent = !mp ? `No ${vlOs()} map yet: the volume follows the levels as they are`
+    : mp.stale ? `The ${vlOs()} map is out of date: the levels changed since it was made` : `${vlOs()} map up to date`;
+  mb.textContent = (mp ? "Update" : "Create") + ` ${vlOs()} map`;
+  mb.className = !mp || mp.stale ? "primary" : "";
+  mb.title = `Level → ${vlOs()} %, from the levels' dB: what the volume keys, the symbol and the phone use`;
+  vlChart();
+  if (!$("#vl-table").contains(document.activeElement)) vlTable();
+}
+
+function vlChart() {
+  const box = $("#vl-chart");
+  VL.w = Math.max(320, box.clientWidth); VL.h = Math.max(200, box.clientHeight);
+  const N = vcal.levels.length, [lo, hi] = vlRange();
+  let g = "";
+  for (let d = lo; d <= hi; d += 10)
+    g += `<line class="grid" x1="${vlX(d)}" x2="${vlX(d)}" y1="${VL.t}" y2="${VL.h - VL.b}"/>
+          <text class="ax" x="${vlX(d)}" y="${VL.h - VL.b + 16}" text-anchor="middle">${d}</text>`;
+  const every = N <= 25 ? 1 : 5;
+  for (let n = 0; n <= N; n++) {
+    if (n % every && n !== N) continue;
+    g += `<line class="grid" x1="${VL.l}" x2="${VL.w - VL.r}" y1="${vlY(n)}" y2="${vlY(n)}" opacity=".45"/>
+          <text class="ax" x="${VL.l - 8}" y="${vlY(n) + 4}" text-anchor="end">${n}</text>`;
+  }
+  g += `<text class="ax" x="${VL.w - VL.r}" y="${VL.h - 6}" text-anchor="end">dB</text>
+        <text class="ax" x="${VL.l - 8}" y="14" text-anchor="end">level</text>`;
+  if (vcal.db != null && vcal.db >= lo) g += `<line class="now" x1="${vlX(vcal.db)}" x2="${vlX(vcal.db)}" y1="${VL.t}" y2="${VL.h - VL.b}"><title>The volume now</title></line>`;
+  g += `<polyline class="curve" points="${vcal.levels.map((d, i) => `${vlX(d)},${vlY(i + 1)}`).join(" ")}"/>`;
+  g += vcal.levels.map((d, i) => `<circle class="pt${i + 1 === vcal.current ? " cur" : ""}${i + 1 === vlSel ? " on" : ""}" data-n="${i + 1}"
+        cx="${vlX(d)}" cy="${vlY(i + 1)}" r="${N > 40 ? 4 : 6}"><title>Level ${i + 1}: ${d.toFixed(1)} dB</title></circle>`).join("");
+  box.innerHTML = `<svg viewBox="0 0 ${VL.w} ${VL.h}">${g}</svg>`;
+  const svg = box.firstChild;
+  const toX = (e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()).x; };
+  svg.querySelectorAll(".pt").forEach((c) => c.onpointerdown = (e) => {
+    e.preventDefault();
+    c.setPointerCapture(e.pointerId);
+    const n = +c.dataset.n;
+    vlDrag = { n, range: vlRange(), moved: false, x0: toX(e) };
+    vlSel = n; svg.querySelectorAll(".pt.on").forEach((o) => o.classList.remove("on")); c.classList.add("on");
+    c.onpointermove = (ev) => {
+      const x = toX(ev);
+      if (!vlDrag.moved && Math.abs(x - vlDrag.x0) < 3) return;
+      vlDrag.moved = true;
+      const L = vcal.levels;
+      const min = n > 1 ? L[n - 2] + 0.1 : vcal.floor, max = n < L.length ? L[n] - 0.1 : 0;
+      L[n - 1] = Math.round(Math.min(max, Math.max(min, vlDbAt(x))) * 10) / 10;
+      c.setAttribute("cx", vlX(L[n - 1]));
+      c.querySelector("title").textContent = `Level ${n}: ${L[n - 1].toFixed(1)} dB`;
+      svg.querySelector(".curve").setAttribute("points", L.map((d, i) => `${vlX(d)},${vlY(i + 1)}`).join(" "));
+      const inp = $(`#vl-table input[data-n="${n}"]`); if (inp) inp.value = L[n - 1].toFixed(1);
+      const os = $(`#vl-table [data-os="${n}"]`); if (os) os.textContent = "…";
+    };
+    c.onpointerup = c.onpointercancel = async () => {
+      c.onpointermove = c.onpointerup = c.onpointercancel = null;
+      const moved = vlDrag.moved; vlDrag = null;
+      if (moved && !(await vlSave([...vcal.levels], `Level ${n}: ${vcal.levels[n - 1].toFixed(1)} dB`))) return;
+      await vlTry(n);
+    };
+  });
+}
+
+function vlOsCell(i) {      // what the level's dB is here; amber where the map has another
+  const mp = vcal.map, now = vcal.os[i], had = mp && mp.os.length === vcal.levels.length ? mp.os[i] : null;
+  const diff = mp && (had === null || Math.abs(had - now) > 0.05);
+  const title = !mp ? "Not in a map yet" : had === null ? "The map has another number of levels" : diff ? `In the map: ${had.toFixed(1)}%` : "As in the map";
+  return `<td class="os${diff ? " diff" : ""}" data-os="${i + 1}" title="${title}">${now.toFixed(1)}</td>`;
+}
+function vlTable() {
+  const L = vcal.levels;
+  const rows = L.map((d, i) => `<tr class="${i + 1 === vcal.current ? "cur" : ""}${i + 1 === vlSel ? " on" : ""}">
+      <td>${i + 1}</td><td><input type="number" step="0.1" data-n="${i + 1}" value="${d.toFixed(1)}"></td>
+      ${vlOsCell(i)}
+      <td><button data-try="${i + 1}" title="Hear level ${i + 1}">▶</button></td></tr>`).reverse().join("");
+  $("#vl-table").innerHTML = `<table><thead><tr><th>Level</th><th>dB</th><th>${esc(vlOs())} %</th><th></th></tr></thead>
+    <tbody>${rows}<tr class="${vcal.current === 0 ? "cur" : ""}"><td>0</td><td class="os">mute</td><td class="os">0.0</td><td></td></tr></tbody></table>`;
+  $("#vl-table").querySelectorAll("[data-try]").forEach((b) => b.onclick = () => vlTry(+b.dataset.try));
+  $("#vl-table").querySelectorAll("input[data-n]").forEach((inp) => {
+    inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); if (e.key === "Escape") { inp.value = L[+inp.dataset.n - 1].toFixed(1); inp.blur(); } };
+    inp.onchange = async () => {
+      inp.blur();                     // the table is drawn anew once saved, not while one of it has the focus
+      const n = +inp.dataset.n, v = parseFloat(inp.value);
+      if (!Number.isFinite(v)) { inp.value = L[n - 1].toFixed(1); return; }
+      const next = [...L]; next[n - 1] = Math.round(v * 100) / 100;
+      if (await vlSave(next, `Level ${n}: ${next[n - 1].toFixed(1)} dB`)) await vlTry(n);
+    };
+  });
+}
+
+let vlWidth = 0;     // drawn anew when the chart's width changes (the window resized)
+new ResizeObserver(() => { const w = $("#vl-chart").clientWidth;
+  if (w && w !== vlWidth) { vlWidth = w; if (vcal && !vlDrag && !$("#dv-vol").hidden) vlChart(); } }).observe($("#vl-chart"));
+$("#vl-out").onchange = async (e) => {
+  try { await api("PUT", "/api/volume", { output: e.target.value }); toast(`Playing through ${e.target.selectedOptions[0].textContent}`); }
+  catch (err) { toast(err.message, true); }
+  e.target.blur(); await refresh(true);
+};
+$("#vl-count").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
+$("#vl-count").onchange = async (e) => {
+  const n = Math.round(+e.target.value);
+  if (!vcal || !(n >= vcal.min_count && n <= vcal.max_count) || n === vcal.levels.length) { if (vcal) e.target.value = vcal.levels.length; return; }
+  await vlSave(vlResample(vcal.levels, n), `${n} levels`);
+};
+$("#vl-map").onclick = async () => {
+  try { vcal = await api("POST", "/api/volume/levels/map"); vlSeen = JSON.stringify(vcal); toast(`${vlOs()} map made: ${vcal.levels.length} levels`); }
+  catch (e) { toast(e.message, true); }
+  renderVolume();
+};
+$("#vl-even").onclick = () => {
+  if (!vcal) return;
+  const N = vcal.levels.length, low = vcal.levels[0];
+  vlSave([...Array(N)].map((_, i) => Math.round((low - low * i / (N - 1)) * 100) / 100), `Levels spaced evenly from ${low.toFixed(1)} dB`);
+};
+
 const openLogs = new Set(), logText = {};
 const openSettings = new Set((() => { try { return JSON.parse(localStorage.getItem("cm.svopen") || "[]"); } catch { return []; } })());
 const CHEVRON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
@@ -1761,6 +1982,7 @@ async function refresh(force = false) {
   if (drag || pendingCommit || committing) return;
   const gen = editGen;
   if (view === "devices") {
+    vlLoad(force);
     try { const dv = await api("GET", "/api/devices"), seen = JSON.stringify(["devices", dv]);
           if (seen === lastSeen && !force) return;
           devices = dv; lastSeen = seen; renderDevices();

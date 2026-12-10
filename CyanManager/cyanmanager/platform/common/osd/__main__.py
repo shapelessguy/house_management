@@ -1,4 +1,5 @@
-"""The volume symbol's program: reads {"level": 0..1, "muted": bool} lines on its input and
+"""The volume symbol's program: reads {"level": 0..1, "muted": bool, "text": "7"} lines on its
+input (text: the number shown, by default the level in %) and
 shows the symbol at the bottom of every screen, then fades it out; it quits when its input
 ends, or when the screens change (OsdProcess starts it again). Never takes focus nor clicks.
 """
@@ -33,7 +34,7 @@ class Symbol(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.art = art
         self.setFixedSize(art["volume"].size())
-        self.level, self.muted, self.alpha = 0.0, False, 1.0
+        self.level, self.muted, self.alpha, self.text = 0.0, False, 1.0, None
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -49,13 +50,13 @@ class Symbol(QWidget):
                 p.setClipRect(METER_X, METER_Y, meter.width() * n // UNITS, meter.height())
                 p.drawPixmap(METER_X, METER_Y, meter)
                 p.restore()
-            self._number(p, round(self.level * 100))
+            self._number(p, self.text if self.text is not None else str(round(self.level * 100)))
         p.end()
 
-    def _number(self, p: QPainter, value: int) -> None:
+    def _number(self, p: QPainter, text: str) -> None:
         digits = self.art["numbers"]
         w, h = digits.width(), digits.height() // 10
-        text = str(max(0, value))
+        text = "".join(c for c in text if c.isdigit())[-3:] or "0"
         x = NUMBER_X + w * (3 - len(text))
         for c in text:
             p.save()
@@ -66,7 +67,7 @@ class Symbol(QWidget):
 
 
 class Osd(QObject):
-    got = Signal(float, bool)
+    got = Signal(float, bool, object)
     done = Signal()
 
     def __init__(self):
@@ -93,10 +94,10 @@ class Osd(QObject):
             out.append(w)
         return out
 
-    def show(self, level: float, muted: bool) -> None:
+    def show(self, level: float, muted: bool, text=None) -> None:
         self.fade.stop()
         for w in self._windows():
-            w.level, w.muted, w.alpha = level, muted, 1.0
+            w.level, w.muted, w.alpha, w.text = level, muted, 1.0, text
             w.show()
             w.raise_()
             w.update()
@@ -148,7 +149,9 @@ def main() -> None:
         for line in sys.stdin:
             try:
                 d = json.loads(line)
-                osd.got.emit(float(d.get("level", 0)), bool(d.get("muted", False)))
+                text = d.get("text")
+                osd.got.emit(float(d.get("level", 0)), bool(d.get("muted", False)),
+                             str(text) if text is not None else None)
             except (ValueError, TypeError):
                 continue
         osd.done.emit()                         # input ended: CyanManager is gone

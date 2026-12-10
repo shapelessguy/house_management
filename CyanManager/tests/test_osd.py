@@ -74,3 +74,16 @@ def test_the_program_quits_once_the_screens_settle(monkeypatch):
         app.processEvents()
         time.sleep(0.01)
     assert quit
+
+
+def test_it_shows_a_number_of_its_own():
+    """The Volume service's level (7 of 20), not the meter's %."""
+    osd = OsdProcess(env=OFFSCREEN)
+    osd.start()
+    try:
+        osd.show(0.35, False, "7")
+        osd.show(0.0, True, "0")
+        time.sleep(0.5)
+        assert osd._proc.poll() is None
+    finally:
+        osd.stop()

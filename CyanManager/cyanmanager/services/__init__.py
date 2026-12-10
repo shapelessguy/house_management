@@ -39,7 +39,7 @@ def install(cm: "CyanManager") -> None:
     from .volume import NAME as VOLUME, VolumeService
     b = cm.platform.backends
     for s in (
-        VolumeService(cm, b.get(VOLUME)),
+        VolumeService(cm, b.get(VOLUME), b.get(SOUND)),
         CyanHouseService(cm),
         LightsService(cm, b.get(PROGRAMS)),
         DeskService(cm, b.get(INPUT), b.get(SOUND), b.get(VOLUME)),

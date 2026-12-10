@@ -1,50 +1,68 @@
-"""Volume: the steps of the volume keys, and the symbol shown on screen when the volume
-changes, in place of the OS's own. The steps are here, as the old CyanManager took them
-(fine at the bottom, 5% at the top); reading and setting the volume, and the symbol,
-are the platform's "Volume" backend (port.py).
+"""Volume: CyanManager's own volume levels, 0 (mute) to N, each one a dB the profile keeps
+(levels.py), so a level is as loud on every OS; and the symbol shown when the volume changes,
+in place of the OS's own. Reading and setting the OS's volume, its curve (OS level <-> dB) and
+the symbol are the platform's "Volume" backend (port.py).
+
+The keys go one level up or down. A change made elsewhere (the OS's slider, an application)
+may land between two levels: it is shown as the nearest one, and the keys go on from where it
+is. 0..1 (SET_VOLUME, the phone's slider) is the nearest level.
+
+The levels are calibrated on the Devices page: each one tried (try_db: the volume set there, a
+tone played), moved, saved (put_levels); then this OS's map is made from them (make_map): level
+-> the OS's level, which is all the volume runs on (levels.OsMap). Until it is made, the map is
+made from the levels as they are, each time.
 
 The actions (VOLUME_UP, VOLUME_DOWN, SET_VOLUME, VOLUME_MUTE) work whenever there is a
 backend; the service running is the symbol.
 """
 from __future__ import annotations
 
+import io
 import logging
+import math
+import struct
 import threading
+import wave
 from typing import TYPE_CHECKING
 
 from cyanmanager.core.actions import Action, Param
 
+from . import levels as lv
+
 if TYPE_CHECKING:
     from cyanmanager.core.manager import CyanManager
+    from cyanmanager.services.ports import SoundBackend
     from .port import VolumeBackend
 
 NAME = "Volume"
 log = logging.getLogger(__name__)
 
-# the levels a step goes through, in %
-TICKS = (list(range(0, 13)) + list(range(14, 21, 2)) + list(range(22, 35, 3))
-         + list(range(38, 51, 4)) + list(range(55, 101, 5)))
-SILENT = 0.004        # at or below: muted
 
-
-def step(level: float, direction: int) -> float:
-    """The next level up (direction > 0) or down from `level` (0..1)."""
-    cur = min(round(level * 100), 100)
-    if direction > 0:
-        nxt = next((t for t in TICKS if t > cur), 100)
-    else:
-        nxt = next((t for t in reversed(TICKS) if t < cur), 0)
-    return nxt / 100
+def tone_wav(seconds: float = 0.6, freq: float = 440.0, amplitude: float = 0.25, rate: int = 44100) -> bytes:
+    """A soft sine, faded in and out: what a level sounds like."""
+    n, fade = int(rate * seconds), int(rate * 0.03)
+    frames = bytearray()
+    for i in range(n):
+        env = min(1.0, i / fade, (n - 1 - i) / fade)
+        frames += struct.pack("<h", int(32767 * amplitude * env * math.sin(2 * math.pi * freq * i / rate)))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(bytes(frames))
+    return buf.getvalue()
 
 
 class VolumeService:
     name = NAME
-    description = "On-screen volume and key steps."
+    description = "On-screen volume and its levels."
     default_enabled = True
 
-    def __init__(self, cm: "CyanManager", backend: "VolumeBackend | None"):
+    def __init__(self, cm: "CyanManager", backend: "VolumeBackend | None", sound: "SoundBackend | None" = None):
         self.cm = cm
         self.backend = backend
+        self.sound = sound
         self._running = False
         self._lock = threading.Lock()
 
@@ -61,6 +79,7 @@ class VolumeService:
     def start(self) -> None:
         if self._running or self.backend is None:
             return
+        self.backend.on_change = self._changed_elsewhere
         self.backend.start_display()
         self._running = True
 
@@ -69,52 +88,147 @@ class VolumeService:
             return
         self._running = False
         self.backend.stop_display()
+        self.backend.on_change = None
 
-    # ------------------------------------------------------------ the volume
+    # ------------------------------------------------------------ the levels
 
     def _need(self) -> "VolumeBackend":
         if self.backend is None:
             raise RuntimeError(self.available)
         return self.backend
 
-    def set(self, level: float) -> float:
+    def _saved(self) -> dict:
+        saved = self.cm.store.section(lv.SECTION, None)
+        return saved if isinstance(saved, dict) else {}
+
+    def levels(self) -> lv.Levels:
+        """The profile's levels (their dB); evenly spaced ones when it has none (or none that can be)."""
+        try:
+            return lv.Levels(lv.check(self._saved().get("levels")))
+        except ValueError:
+            return lv.Levels(lv.evenly())
+
+    def put_levels(self, dbs) -> dict:
+        """The levels' dB, saved: the volume goes on with the map it has until it is made anew."""
+        dbs = lv.check(dbs)
+        self.cm.store.put_section(lv.SECTION, {**self._saved(), "levels": dbs})
+        return self.calibration()
+
+    def _saved_map(self) -> tuple[list[float], list[float]] | None:
+        """This OS's map, as made: (the dB it was made from, the OS's levels)."""
+        try:
+            return lv.check_map((self._saved().get("map") or {}).get(self.cm.platform.key))
+        except (ValueError, AttributeError):
+            return None
+
+    def os_map(self) -> lv.OsMap:
+        """The map the volume runs on: this OS's, as made; until there is one, made from the levels as they are."""
+        made = self._saved_map()
+        if made is not None:
+            return lv.OsMap(made[1])
+        return lv.OsMap([max(self._os_level(d), 1e-6) for d in self.levels().dbs])
+
+    def make_map(self) -> dict:
+        """This OS's map made from the levels' dB, and kept: the volume runs on it from now on."""
+        dbs = self.levels().dbs
+        os = [round(max(self._os_level(d), 1e-6), 6) for d in dbs]
+        for i in range(1, len(os)):                  # rising, however close two levels' dB are
+            os[i] = max(os[i], round(os[i - 1] + 1e-6, 6))
+        saved = self._saved()
+        maps = saved.get("map") if isinstance(saved.get("map"), dict) else {}
+        self.cm.store.put_section(lv.SECTION, {**saved, "map": {**maps, self.cm.platform.key: {"levels": dbs, "os": os}}})
+        return self.calibration()
+
+    def _os_level(self, db: float) -> float:
+        return lv.os_level(db, self._need().decibels_at)
+
+    def _db_now(self) -> float:
         b = self._need()
-        level = round(min(max(float(level), 0.0), 1.0), 2)
+        return b.decibels_at(b.level())
+
+    def current(self) -> int:
+        return self.os_map().nearest(self._need().level())
+
+    # ------------------------------------------------------------ the volume
+
+    def go(self, n: int) -> int:
+        """To level n (0: mute)."""
+        b, m = self._need(), self.os_map()
+        n = max(0, min(int(n), m.count))
         with self._lock:
-            b.set_level(level)
+            b.set_level(m.at(n))
             muted = b.muted()
-            if level <= SILENT and not muted:
+            if n == 0 and not muted:
                 b.set_muted(True)
                 muted = True
-            elif level > SILENT and muted:
+            elif n > 0 and muted:
                 b.set_muted(False)
                 muted = False
-        self._show(level, muted)
-        return level
+        self._show(n, m.count, muted)
+        return n
 
-    def up(self) -> float:
-        return self.set(step(self._need().level(), +1))
+    def set(self, level: float) -> float:
+        """0..1 -> the nearest level; returns it as 0..1."""
+        m = self.os_map()
+        return self.go(m.of_fraction(level)) / m.count
 
-    def down(self) -> float:
-        return self.set(step(self._need().level(), -1))
+    def up(self) -> int:
+        return self.go(self.os_map().above(self._need().level()))
+
+    def down(self) -> int:
+        return self.go(self.os_map().below(self._need().level()))
 
     def set_muted(self, muted: bool) -> bool:
         b = self._need()
         with self._lock:
             b.set_muted(muted)
-            level = b.level()
-        self._show(level, muted)
+        m = self.os_map()
+        self._show(m.nearest(b.level()), m.count, muted)
         return muted
 
     def toggle_mute(self) -> bool:
         return self.set_muted(not self._need().muted())
 
-    def _show(self, level: float, muted: bool) -> None:
+    def _show(self, n: int, count: int, muted: bool) -> None:
         if self._running:
             try:
-                self.backend.show(level, muted)
+                self.backend.show(n / count, muted, str(n))
             except Exception:
                 log.exception("volume: the symbol failed")
+
+    def _changed_elsewhere(self, os_level: float, muted: bool) -> None:
+        m = self.os_map()
+        self._show(m.nearest(os_level), m.count, muted)
+
+    # ------------------------------------------------------------ calibration
+
+    def calibration(self) -> dict:
+        """The levels' dB and the OS level each one is here (in %); this OS's map, if made, and
+        whether it was made from these levels."""
+        b, levels, made = self._need(), self.levels(), self._saved_map()
+        m = self.os_map()
+        return {"levels": levels.dbs, "os": [round(100 * self._os_level(d), 2) for d in levels.dbs],
+                "map": None if made is None else {"os": [round(100 * x, 2) for x in made[1]], "levels": made[0],
+                                                   "stale": made[0] != levels.dbs},
+                "current": m.nearest(b.level()), "steps": m.count, "db": _finite(self._db_now()), "muted": b.muted(),
+                "floor": lv.FLOOR, "min_count": lv.MIN_COUNT, "max_count": lv.MAX_COUNT,
+                "has_sound": self.sound is not None, "outputs": b.outputs(), "os_name": self.cm.platform.key}
+
+    def try_db(self, db: float, n: int | None = None) -> dict:
+        """The volume set where `db` is (a level being calibrated, saved or not), and a tone played."""
+        b = self._need()
+        db = float(db)
+        if math.isnan(db) or not lv.FLOOR <= db <= 0:
+            raise ValueError(f"a level's dB is from {lv.FLOOR:g} to 0")
+        with self._lock:
+            b.set_level(self._os_level(db))
+            if b.muted():
+                b.set_muted(False)
+        m = self.os_map()
+        self._show(m.nearest(self._os_level(db)) if n is None else max(0, min(int(n), m.count)), m.count, False)
+        if self.sound is not None:
+            self.sound.play_wav(tone_wav())
+        return {"db": db, "os": round(100 * self._os_level(db), 2)}
 
     # ------------------------------------------------------------ the output
 
@@ -127,7 +241,8 @@ class VolumeService:
         b = self._need()
         key = name.strip().casefold()
         outs = b.outputs()
-        hit = (next((o for o in outs if o["name"].casefold() == key), None)
+        hit = (next((o for o in outs if o["id"] == name), None)
+               or next((o for o in outs if o["name"].casefold() == key), None)
                or next((o for o in outs if key and key in o["name"].casefold()), None)
                or next((o for o in outs if key and key in o["id"].casefold()), None))
         if hit is None:
@@ -135,14 +250,16 @@ class VolumeService:
         with self._lock:
             if not hit["default"]:
                 b.set_output(hit["id"])
-            level, muted = b.level(), b.muted()
-        self._show(level, muted)
+            muted = b.muted()
+        m = self.os_map()
+        self._show(m.nearest(b.level()), m.count, muted)
         return hit
 
     def state(self) -> dict:
-        b = self._need()
-        return {"level": b.level(), "muted": b.muted(), "device": b.device(), "running": self._running,
-                "outputs": b.outputs()}
+        b, m = self._need(), self.os_map()
+        n = m.nearest(b.level())
+        return {"level": n / m.count, "step": n, "steps": m.count, "muted": b.muted(),
+                "device": b.device(), "running": self._running, "outputs": b.outputs()}
 
     # ------------------------------------------------------------ actions, API
 
@@ -150,10 +267,10 @@ class VolumeService:
         if self.backend is None:
             return []
         return [
-            Action("VOLUME_UP", "Raise the volume one step.", lambda cm, a: self.up()),
-            Action("VOLUME_DOWN", "Lower the volume one step.", lambda cm, a: self.down()),
+            Action("VOLUME_UP", "Raise the volume one level.", lambda cm, a: self.up()),
+            Action("VOLUME_DOWN", "Lower the volume one level.", lambda cm, a: self.down()),
             Action("VOLUME_MUTE", "Mute or unmute.", lambda cm, a: self.toggle_mute()),
-            Action("SET_VOLUME", "Set the volume.", lambda cm, a: self.set(a["volume_level"]),
+            Action("SET_VOLUME", "Set the volume to the nearest level.", lambda cm, a: self.set(a["volume_level"]),
                    (Param("volume_level", "number", "between 0 and 1"),)),
             Action("AUDIO_OUTPUT", "Switch the sound to another output.", lambda cm, a: self.set_output(a["device"]),
                    (Param("device", description="part of the output's name"),)),
@@ -162,3 +279,7 @@ class VolumeService:
     def add_routes(self, app) -> None:
         from .api import add_routes
         add_routes(app, self)
+
+
+def _finite(x: float) -> float | None:
+    return round(x, 2) if math.isfinite(x) else None

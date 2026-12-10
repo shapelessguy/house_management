@@ -21,6 +21,7 @@ from .borrowed import Borrowed
 
 log = logging.getLogger(__name__)
 SINK = "@DEFAULT_SINK@"
+NORM = 65536          # pactl's raw volume at 100%
 PLASMA_OSD = ("VolumeOsd", "MuteOsd")
 PLASMA_AUDIO = "audioshortcutsservice"      # kded's module that shows Plasma's symbol
 
@@ -97,16 +98,19 @@ class KdeVolume:
         self.borrowed = borrowed or Borrowed()
         self._watch: subprocess.Popen | None = None
         self._last: tuple | None = None
+        # a change made elsewhere (OS level, muted): the Volume service shows it on its own scale
+        self.on_change = None
         self.give_back()          # left by a run that crashed
 
     # ------------------------------------------------------------ the volume
 
     def level(self) -> float:
-        m = re.search(r"(\d+)%", _pactl("get-sink-volume", SINK))
-        return int(m.group(1)) / 100 if m else 0.0
+        m = re.search(r"(\d+) /", _pactl("get-sink-volume", SINK))
+        return int(m.group(1)) / NORM if m else 0.0
 
     def set_level(self, level: float) -> None:
-        _pactl("set-sink-volume", SINK, f"{round(level * 100)}%")
+        # pactl's raw volume: a whole % is too coarse for a level's dB, low down (2% to 1%: 18 dB)
+        _pactl("set-sink-volume", SINK, str(round(level * NORM)))
 
     def decibels_at(self, level: float) -> float:
         # PipeWire's own volume is cubic: what it takes off is 60 log10(level) dB, as measured
@@ -166,8 +170,8 @@ class KdeVolume:
         if keys:
             _reload_plasma_audio()
 
-    def show(self, level: float, muted: bool) -> None:
-        self.osd.show(level, muted)
+    def show(self, level: float, muted: bool, text: str | None = None) -> None:
+        self.osd.show(level, muted, text)
 
     def _read(self) -> tuple | None:
         try:
@@ -187,4 +191,4 @@ class KdeVolume:
             if now is None or now == self._last:
                 continue
             self._last = now
-            self.osd.show(now[1], now[2])
+            (self.on_change or self.osd.show)(now[1], now[2])

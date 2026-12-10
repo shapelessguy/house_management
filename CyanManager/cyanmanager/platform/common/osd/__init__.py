@@ -89,11 +89,13 @@ class OsdProcess:
             if old is not None:
                 old.terminate()
 
-    def show(self, level: float, muted: bool) -> None:
+    def show(self, level: float, muted: bool, text: str | None = None) -> None:
+        """`level` fills the meter (0..1); `text` is the number (by default, the level in %)."""
         self.start()        # again, if it died
+        msg = {"level": level, "muted": muted, **({"text": text} if text is not None else {})}
         with self._lock:
             try:
-                self._proc.stdin.write(json.dumps({"level": level, "muted": muted}) + "\n")
+                self._proc.stdin.write(json.dumps(msg) + "\n")
                 self._proc.stdin.flush()
             except (BrokenPipeError, OSError, ValueError):
                 log.warning("the volume symbol is not running")

@@ -105,3 +105,13 @@ def test_failures_do_not_stop_the_watcher(win, monkeypatch):
     monkeypatch.setattr(winvol, "_speakers", broken)
     v.start_display()
     assert _wait(lambda: len(calls) >= 3)               # it keeps looking
+
+
+def test_a_change_goes_to_the_volume_service_when_it_listens(win):
+    v, osd, state = win
+    got = []
+    v.on_change = lambda level, muted: got.append((level, muted))
+    v.start_display()
+    assert _wait(lambda: "speakers" in state["listening"])
+    state["listening"]["speakers"](0.42, False)
+    assert got == [(0.42, False)] and osd.shown == []           # the service shows it, on its scale
