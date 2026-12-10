@@ -2992,6 +2992,9 @@ html.phone .cf-row { grid-template-columns: 1fr; }
 .mp-controls { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .mp-buttons { display: flex; align-items: center; gap: 8px; }
 .mp-buttons .ghost { padding: 4px 8px; display: inline-flex; align-items: center; justify-content: center; }
+/* Shuffle, lit while it is on. */
+.mp-shuffle { color: var(--muted); }
+.mp-shuffle.on { color: var(--accent); }
 .mp-play {
   width: 34px; height: 34px; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center;
   background: var(--text); color: var(--bg); border: none;
@@ -3915,6 +3918,7 @@ html.phone .mp-side { display: none; }
 html.phone .mp-buttons { display: grid; grid-template-columns: 1fr auto auto auto 1fr; width: 100%; }
 html.phone .mp-buttons > :first-child { grid-column: 2; }   /* ⏮ ▶ ⏭ in the middle three, with or without the volume */
 html.phone .mp-buttons .mv-volpop { justify-self: end; }
+html.phone .mp-buttons .mp-shuffle { grid-column: 1; grid-row: 1; justify-self: start; }   /* in the free cell on the left */
 /* Sideways there is no height to spare: two rows, not three -- the song
  * (a smaller cover) with the buttons beside it, then the seek bar. */
 @media (orientation: landscape) and (max-height: 700px) {

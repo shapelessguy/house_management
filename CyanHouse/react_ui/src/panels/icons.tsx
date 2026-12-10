@@ -6,7 +6,7 @@ export type IconName = "today" | "month" | "week" | "day" | "calendars" | "reord
   | "mouse" | "pcSound" | "keyboard" | "left" | "right" | "winLeft" | "winRight" | "maximize" | "scroll"
   | "settings" | "prev" | "next" | "play" | "pause" | "moveTo" | "download" | "upload" | "music" | "trash" | "close"
   | "block" | "eye" | "eyeOff" | "plus" | "edit" | "pie" | "all" | "clock" | "carrot" | "cart" | "lock" | "more" | "check" | "folderPlus" | "tick" | "archive" | "unarchive"
-  | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart";
+  | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle";
 
 const PATHS: Record<IconName, JSX.Element> = {
   today: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" fill="currentColor" /></>,
@@ -31,6 +31,8 @@ const PATHS: Record<IconName, JSX.Element> = {
   // The player's: filled, and centred on the box's middle by their weight
   // (a font's ⏮ ▶ ⏭ sit off-centre in their own glyph boxes).
   prev: <><path d="M6.5 6v12" /><path d="M18 6.5 9.5 12l8.5 5.5Z" fill="currentColor" /></>,
+  shuffle: <><path d="M4 7h3c2.2 0 3.3 1.2 4.6 3.8S14.3 17 16.8 17H20" /><path d="M4 17h3c1.3 0 2.2-.5 3-1.6" />
+    <path d="M13.9 8.6C14.7 7.5 15.6 7 16.8 7H20" /><path d="M17.5 4.5 20 7l-2.5 2.5" /><path d="M17.5 14.5 20 17l-2.5 2.5" /></>,
   next: <><path d="M17.5 6v12" /><path d="M6 6.5l8.5 5.5L6 17.5Z" fill="currentColor" /></>,
   play: <path d="M8.5 5.5v13l10-6.5Z" fill="currentColor" />,
   pause: <path d="M9 6.5v11M15 6.5v11" strokeWidth="3.2" />,

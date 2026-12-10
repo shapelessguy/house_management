@@ -98,6 +98,16 @@ function treeFiles(area: string, files: StagedFile[]): StagedFile[] {
 
 /** A tab's face: its icon, if it has one, and its name — which goes when
  *  the row is narrow, leaving the icon (and the name as a tooltip). */
+/** `list` in a random order, `first` at its head. */
+function shuffledFrom(list: MusicSong[], first: MusicSong): MusicSong[] {
+  const rest = list.filter((s) => s.path !== first.path);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return [first, ...rest];
+}
+
 /** What the Media panel shows before a tab is open: the tabs are still
  *  loading. Once they are there it opens on the last one picked, or
  *  Documents (the effect on `groups` below). */
@@ -435,6 +445,12 @@ export function MoviesPanel() {
   const [nowSong, setNowSong] = useState<MusicSong | null>(null);
   const [nowPlay, setNowPlay] = useState<object | null>(null);
   const [nowList, setNowList] = useState<{ list: MusicSong[]; index: number }>({ list: [], index: 0 });
+  // The list as it was handed over, before any shuffling: what turning
+  // shuffle off goes back to.
+  const [nowOrder, setNowOrder] = useState<MusicSong[]>([]);
+  const [shuffle, setShuffleState] = useState(() => {
+    try { return localStorage.getItem("music.shuffle") === "1"; } catch { return false; }
+  });
   const [selected, setSelected] = useState<MovieItem | null>(null);
   const [info, setInfo] = useState<MovieInfo | null>(null);
   const [infoError, setInfoError] = useState("");
@@ -1039,8 +1055,36 @@ export function MoviesPanel() {
    *  the `index`th of `list`, the album or list previous / next walk. */
   const openSong = (song: MusicSong, play: boolean, list: MusicSong[], index: number) => {
     setNowSong(song);
-    setNowList({ list, index });
+    // A list of its own (not a step within the queue playing): kept as it
+    // came, and with shuffle on played from this song in a random order.
+    if (list !== nowList.list) {
+      setNowOrder(list);
+      setNowList(shuffle && list.length > 1 ? { list: shuffledFrom(list, song), index: 0 } : { list, index });
+    } else {
+      setNowList({ list, index });
+    }
     if (play) setNowPlay({});
+  };
+  const toggleShuffle = () => {
+    const on = !shuffle;
+    setShuffleState(on);
+    try { localStorage.setItem("music.shuffle", on ? "1" : "0"); } catch { /* ignore */ }
+    // The queue changes under the song playing, which carries on.
+    if (!nowSong || nowOrder.length < 2) return;
+    setNowList(on ? { list: shuffledFrom(nowOrder, nowSong), index: 0 }
+      : { list: nowOrder, index: Math.max(0, nowOrder.findIndex((s) => s.path === nowSong.path)) });
+  };
+  /** Nothing loaded and play pressed: every song, artist by artist and
+   *  album by album -- or, shuffled, from a random one. */
+  const playAll = () => {
+    api.musicLibrary().then((lib) => {
+      const all = [...lib.songs].sort((a, b) =>
+        a.album_artist.localeCompare(b.album_artist) || (a.year || "9999").localeCompare(b.year || "9999")
+        || a.album.localeCompare(b.album) || a.disc - b.disc || a.track - b.track || a.title.localeCompare(b.title));
+      if (!all.length) return;
+      const i = shuffle ? Math.floor(Math.random() * all.length) : 0;
+      openSong(all[i], true, all, i);
+    }).catch((e) => failed(e));
   };
 
   /** A song picked in the Music tab's folder tree, which has no tags to
@@ -2374,6 +2418,9 @@ export function MoviesPanel() {
               if (i < nowList.list.length) openSong(nowList.list[i], true, nowList.list, i);
             }}
             onPick={(i) => openSong(nowList.list[i], false, nowList.list, i)}
+            shuffle={shuffle}
+            onShuffle={toggleShuffle}
+            onPlayAll={playAll}
           />
         )}
       </section>

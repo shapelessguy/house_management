@@ -615,7 +615,9 @@ export const en = {
 
   // Media: music player
   mp_nothing: "Nothing playing",
-  mp_hint: "Double-click a song to play it",
+  mp_hint: "Double-click a song to play it, or ▶ for everything",
+  mp_shuffle: "Shuffle",
+  mp_play_all: "Play the whole library",
   mp_prev: "Previous (or back to the start)",
   mp_play_pause: "Play / pause (space)",
   mp_next: "Next",

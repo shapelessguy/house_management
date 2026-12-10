@@ -18,7 +18,7 @@ import { Icon } from "./icons";
  *  hands it the whole list, so it goes on to the next song with the screen
  *  off, and its notification's buttons work. The bar shows what the phone
  *  says, and follows it (`onPick`) when it moves on to another song. */
-export function MusicPlayerBar({ song, play, list, hasPrev, hasNext, onPrev, onNext, onPick }: {
+export function MusicPlayerBar({ song, play, list, hasPrev, hasNext, onPrev, onNext, onPick, shuffle, onShuffle, onPlayAll }: {
   song: MusicSong | null;
   play: object | null;
   list: MusicSong[];
@@ -27,6 +27,11 @@ export function MusicPlayerBar({ song, play, list, hasPrev, hasNext, onPrev, onN
   onPrev: () => void;
   onNext: () => void;
   onPick: (index: number) => void;
+  /** Shuffle on: the panel plays the list in a random order. */
+  shuffle: boolean;
+  onShuffle: () => void;
+  /** With nothing loaded, the play button plays the whole library. */
+  onPlayAll: () => void;
 }) {
   const { t: tr } = useT();
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -106,6 +111,7 @@ export function MusicPlayerBar({ song, play, list, hasPrev, hasNext, onPrev, onN
   }, [play]);
 
   const toggle = () => {
+    if (!song && !mine) { onPlayAll(); return; }
     if (inShell) {
       if (mine) send("music.toggle"); else playHere();
       return;
@@ -179,10 +185,12 @@ export function MusicPlayerBar({ song, play, list, hasPrev, hasNext, onPrev, onN
         <div className="mp-buttons">
           <button className="ghost" disabled={!loaded} title={tr("mp_prev")}
                   onClick={() => (time > 3 || !hasPrev ? seek(0) : onPrev())}><Icon name="prev" size={16} className="" /></button>
-          <button className="mp-play" disabled={!loaded} title={tr("mp_play_pause")} onClick={toggle}>
+          <button className="mp-play" title={loaded ? tr("mp_play_pause") : tr("mp_play_all")} onClick={toggle}>
             <Icon name={playing ? "pause" : "play"} size={20} className="" />
           </button>
           <button className="ghost" disabled={!hasNext} title={tr("mp_next")} onClick={onNext}><Icon name="next" size={16} className="" /></button>
+          <button className={"ghost mp-shuffle" + (shuffle ? " on" : "")} title={tr("mp_shuffle")}
+                  aria-pressed={shuffle} onClick={onShuffle}><Icon name="shuffle" size={16} className="" /></button>
           {/* On a phone the volume is a button at the end of this row, and
               the row with the details goes (styles.css). */}
           {narrow && !inShell && <VolumePop value={volume} onChange={changeVolume} title={tr("mp_volume")} />}

@@ -606,7 +606,9 @@ export const de: Dict = {
 
   // Media: music player
   mp_nothing: "Nichts läuft",
-  mp_hint: "Doppelklick auf einen Song, um ihn abzuspielen",
+  mp_hint: "Doppelklick auf einen Song, oder ▶ für alles",
+  mp_shuffle: "Zufallswiedergabe",
+  mp_play_all: "Die ganze Bibliothek abspielen",
   mp_prev: "Zurück (oder an den Anfang)",
   mp_play_pause: "Abspielen / Pause (Leertaste)",
   mp_next: "Weiter",
