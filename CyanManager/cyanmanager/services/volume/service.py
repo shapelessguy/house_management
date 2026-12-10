@@ -8,9 +8,8 @@ may land between two levels: it is shown as the nearest one, and the keys go on 
 is. 0..1 (SET_VOLUME, the phone's slider) is the nearest level.
 
 The levels are calibrated on the Devices page: each one tried (try_db: the volume set there, a
-tone played), moved, saved (put_levels); then this OS's map is made from them (make_map): level
--> the OS's level, which is all the volume runs on (levels.OsMap). Until it is made, the map is
-made from the levels as they are, each time.
+tone played), moved, saved (put_levels). The profile keeps only their dB: each OS turns them
+into its own levels as it runs (levels.OsMap), on its curve for the output playing.
 
 The actions (VOLUME_UP, VOLUME_DOWN, SET_VOLUME, VOLUME_MUTE) work whenever there is a
 backend; the service running is the symbol.
@@ -22,6 +21,7 @@ import logging
 import math
 import struct
 import threading
+import time
 import wave
 from typing import TYPE_CHECKING
 
@@ -65,6 +65,7 @@ class VolumeService:
         self.sound = sound
         self._running = False
         self._lock = threading.Lock()
+        self._map: tuple[float, tuple, lv.OsMap] | None = None     # (when, the dB, the map): asked often
 
     # ------------------------------------------------------------ lifecycle
 
@@ -109,35 +110,23 @@ class VolumeService:
             return lv.Levels(lv.evenly())
 
     def put_levels(self, dbs) -> dict:
-        """The levels' dB, saved: the volume goes on with the map it has until it is made anew."""
+        """The levels' dB, saved: all the profile keeps of the volume."""
         dbs = lv.check(dbs)
-        self.cm.store.put_section(lv.SECTION, {**self._saved(), "levels": dbs})
+        self.cm.store.put_section(lv.SECTION, {"levels": dbs})
+        self._map = None
         return self.calibration()
-
-    def _saved_map(self) -> tuple[list[float], list[float]] | None:
-        """This OS's map, as made: (the dB it was made from, the OS's levels)."""
-        try:
-            return lv.check_map((self._saved().get("map") or {}).get(self.cm.platform.key))
-        except (ValueError, AttributeError):
-            return None
 
     def os_map(self) -> lv.OsMap:
-        """The map the volume runs on: this OS's, as made; until there is one, made from the levels as they are."""
-        made = self._saved_map()
-        if made is not None:
-            return lv.OsMap(made[1])
-        return lv.OsMap([max(self._os_level(d), 1e-6) for d in self.levels().dbs])
-
-    def make_map(self) -> dict:
-        """This OS's map made from the levels' dB, and kept: the volume runs on it from now on."""
-        dbs = self.levels().dbs
-        os = [round(max(self._os_level(d), 1e-6), 6) for d in dbs]
+        """The levels on this OS's curve, for the output playing now (looked at again after a second)."""
+        dbs, now = tuple(self.levels().dbs), time.monotonic()
+        if self._map is not None and self._map[1] == dbs and now - self._map[0] < 1.0:
+            return self._map[2]
+        os = [max(self._os_level(d), 1e-6) for d in dbs]
         for i in range(1, len(os)):                  # rising, however close two levels' dB are
-            os[i] = max(os[i], round(os[i - 1] + 1e-6, 6))
-        saved = self._saved()
-        maps = saved.get("map") if isinstance(saved.get("map"), dict) else {}
-        self.cm.store.put_section(lv.SECTION, {**saved, "map": {**maps, self.cm.platform.key: {"levels": dbs, "os": os}}})
-        return self.calibration()
+            os[i] = max(os[i], os[i - 1] + 1e-6)
+        m = lv.OsMap(os)
+        self._map = (now, dbs, m)
+        return m
 
     def _os_level(self, db: float) -> float:
         return lv.os_level(db, self._need().decibels_at)
@@ -203,13 +192,9 @@ class VolumeService:
     # ------------------------------------------------------------ calibration
 
     def calibration(self) -> dict:
-        """The levels' dB and the OS level each one is here (in %); this OS's map, if made, and
-        whether it was made from these levels."""
-        b, levels, made = self._need(), self.levels(), self._saved_map()
-        m = self.os_map()
-        return {"levels": levels.dbs, "os": [round(100 * self._os_level(d), 2) for d in levels.dbs],
-                "map": None if made is None else {"os": [round(100 * x, 2) for x in made[1]], "levels": made[0],
-                                                   "stale": made[0] != levels.dbs},
+        """The levels' dB and the OS level each one is here, on the output playing (in %)."""
+        b, levels, m = self._need(), self.levels(), self.os_map()
+        return {"levels": levels.dbs, "os": [round(100 * x, 2) for x in m.os],
                 "current": m.nearest(b.level()), "steps": m.count, "db": _finite(self._db_now()), "muted": b.muted(),
                 "floor": lv.FLOOR, "min_count": lv.MIN_COUNT, "max_count": lv.MAX_COUNT,
                 "has_sound": self.sound is not None, "outputs": b.outputs(), "os_name": self.cm.platform.key}

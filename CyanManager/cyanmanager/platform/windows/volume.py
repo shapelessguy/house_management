@@ -8,19 +8,52 @@ every POLL_S seconds and listens to the new one when it changed.
 
 Windows' own flyout shows only for the volume keys, and the profiles bind those to
 VOLUME_UP / VOLUME_DOWN through RegisterHotKey: Windows never sees the presses.
+
+The curve (level -> dB) is Windows' own, each output's: read off it (Windows says the dB of
+any level) the first time it is asked for, muted for the ~10 ms it takes, then kept.
 """
 from __future__ import annotations
 
+import bisect
 import logging
 import threading
+import time
 import warnings
 from typing import Callable
 
 from ..common.osd import OsdProcess
-from . import curve
 
 log = logging.getLogger(__name__)
 POLL_S = 1.0        # how often the watcher looks at which output is the default
+CURVE_POINTS = 100  # the levels the curve is read at: (i / 100)^2, close together low down
+QUIET_S = 0.3       # the volume's events, while and just after the curve is read: not shown
+
+
+def read_curve(endpoint) -> list[tuple[float, float]]:
+    """[(level, dB)] rising: what Windows says each level takes off, on this output. Muted
+    while it is read; the level and the mute as they were after."""
+    level, muted = endpoint.GetMasterVolumeLevelScalar(), endpoint.GetMute()
+    endpoint.SetMute(1, None)
+    try:
+        out = []
+        for i in range(CURVE_POINTS + 1):
+            x = (i / CURVE_POINTS) ** 2
+            endpoint.SetMasterVolumeLevelScalar(x, None)
+            out.append((x, float(endpoint.GetMasterVolumeLevel())))
+        return out
+    finally:
+        endpoint.SetMasterVolumeLevelScalar(level, None)
+        endpoint.SetMute(muted, None)
+
+
+def decibels_on(points: list[tuple[float, float]], level: float) -> float:
+    """The dB at `level` on a read curve (straight between two points): -inf at 0, nothing."""
+    if level <= 0:
+        return float("-inf")
+    xs = [x for x, _ in points]
+    j = min(max(bisect.bisect_left(xs, level), 1), len(xs) - 1)
+    (a, da), (b, db) = points[j - 1], points[j]
+    return min(0.0, da + (level - a) / (b - a) * (db - da))
 
 
 def _speakers():
@@ -70,6 +103,10 @@ class WindowsVolume:
         self._watcher: threading.Thread | None = None
         self._stop = threading.Event()
         self._last: tuple | None = None
+        self._curves: dict[str, list[tuple[float, float]]] = {}    # output id -> its curve, read
+        self._curve_now: tuple[float, list] | None = None          # (when, the default's): asked often
+        self._curve_lock = threading.Lock()
+        self._quiet_until = 0.0
         # a change made elsewhere (OS level, muted): the Volume service shows it on its own scale
         self.on_change = None
 
@@ -82,7 +119,26 @@ class WindowsVolume:
         _speakers().EndpointVolume.SetMasterVolumeLevelScalar(float(level), None)
 
     def decibels_at(self, level: float) -> float:
-        return curve.decibels_at(level)
+        """Windows' own dB at `level`, on the default output."""
+        return decibels_on(self._curve(), level)
+
+    def _curve(self) -> list[tuple[float, float]]:
+        with self._curve_lock:
+            now = time.monotonic()
+            if self._curve_now is not None and now - self._curve_now[0] < 1.0:
+                return self._curve_now[1]
+            sp = _speakers()
+            points = self._curves.get(sp.id)
+            if points is None:
+                self._quiet_until = float("inf")
+                try:
+                    points = self._curves[sp.id] = read_curve(sp.EndpointVolume)
+                finally:
+                    self._quiet_until = time.monotonic() + QUIET_S
+                log.info("volume: %s's curve, read: %.1f dB at 1%%, %.1f dB at 10%%, %.1f dB at 50%%",
+                         sp.FriendlyName, decibels_on(points, 0.01), decibels_on(points, 0.1), decibels_on(points, 0.5))
+            self._curve_now = (now, points)
+            return points
 
     def muted(self) -> bool:
         return bool(_speakers().EndpointVolume.GetMute())
@@ -131,6 +187,8 @@ class WindowsVolume:
 
     def _changed(self, level: float, muted: bool) -> None:
         now = (round(level, 3), muted)
+        if time.monotonic() < self._quiet_until:     # the curve being read: the volume is as it was
+            return
         if now == self._last:          # a channel's own volume: nothing to see
             return
         self._last = now

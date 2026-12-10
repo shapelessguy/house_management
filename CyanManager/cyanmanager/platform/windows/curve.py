@@ -1,6 +1,7 @@
-"""Windows' volume curve, from the old CyanManager's table (get_relative_volume), tried on the
-speakers: at each level, what made a sound as loud as at full volume -- so what Windows takes off
-there. Pure: imports anywhere."""
+"""The old CyanManager's table (get_relative_volume), tried by ear on the speakers: at each level,
+what made a sound as loud as at full volume. Not the volume's curve (that is Windows' own dB,
+read off each output: volume.py), and nothing below 10%: kept as the record of where the old
+alarm turned (the Desk service's default). Pure: imports anywhere."""
 from __future__ import annotations
 
 import math

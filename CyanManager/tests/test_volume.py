@@ -150,49 +150,35 @@ def test_audio_output_by_part_of_its_name(cm):
     assert c.put("/api/volume", json={"output": "nope"}).status_code == 400
 
 
-# ------------------------------------------------------------------ the map the volume runs on
+# ------------------------------------------------------------------ the OS's levels: worked out, not kept
 
-def test_the_volume_runs_on_the_map_once_made(cm):
+def test_only_the_levels_are_kept_each_os_works_out_its_own(cm):
     vol = cm.services.get("Volume")
     b = vol.backend
-    vol.put_levels([-36.12, -18.06, 0])
-    assert vol.calibration()["map"] is None
-    assert vol.go(2) == 2 and b.level() == pytest.approx(0.5, abs=0.001)      # no map: from the levels
-    cal = vol.make_map()
-    assert cal["map"]["os"] == [pytest.approx(25, abs=0.01), pytest.approx(50, abs=0.01), 100.0] and not cal["map"]["stale"]
-    assert cm.store.section("volume")["map"]["linux"]["levels"] == [-36.12, -18.06, 0.0]
-    vol.put_levels([-60, -40, -20, 0])                   # the levels change: the volume keeps the map
-    cal = vol.calibration()
-    assert cal["map"]["stale"] and cal["steps"] == 3 and len(cal["levels"]) == 4
+    cal = vol.put_levels([-36.12, -18.06, 0])
+    assert cm.store.section("volume") == {"levels": [-36.12, -18.06, 0.0]}
+    assert cal["os"] == [pytest.approx(25, abs=0.01), pytest.approx(50, abs=0.01), 100.0]
     assert vol.go(2) == 2 and b.level() == pytest.approx(0.5, abs=0.001)
-    assert vol.state()["steps"] == 3
-    cal = vol.make_map()                                 # made anew: the new levels
-    assert not cal["map"]["stale"] and cal["steps"] == 4
+    vol.put_levels([-60, -40, -20, 0])                    # changed: the volume follows at once
+    assert vol.state()["steps"] == 4
     assert vol.go(2) == 2 and PIPEWIRE(b.level()) == pytest.approx(-40, abs=0.01)
 
 
-def test_the_map_reads_the_level_off_the_os(cm):
+def test_an_old_map_in_the_profile_is_dropped(cm):
+    vol = cm.services.get("Volume")
+    cm.store.put_section("volume", {"levels": [-36.12, -18.06, 0], "map": {"linux": {"levels": [-1, 0], "os": [0.9, 1]}}})
+    assert vol.os_map().count == 3 and vol.go(2) == 2 and vol.backend.level() == pytest.approx(0.5, abs=0.001)
+    vol.put_levels([-36.12, -18.06, 0])
+    assert cm.store.section("volume") == {"levels": [-36.12, -18.06, 0.0]}
+
+
+def test_the_os_s_level_now_is_read_as_the_nearest_level(cm):
     vol = cm.services.get("Volume")
     b = vol.backend
     vol.put_levels([-36.12, -18.06, 0])
-    vol.make_map()
     b.set_level(0.4)                                      # set elsewhere: between 25% and 50%
     assert vol.current() == 2 and vol.up() == 2
     b.set_level(0.4)
     assert vol.down() == 1
     b.set_level(0.1)                                      # below half of level 1's
     assert vol.current() == 0
-
-
-def test_a_broken_map_is_not_run_on(cm):
-    vol = cm.services.get("Volume")
-    vol.put_levels([-36.12, -18.06, 0])
-    for bad in ({"levels": [-36.12, -18.06, 0], "os": [0.5, 0.25, 1]}, {"levels": [-36.12, 0], "os": [0.5]}, "x"):
-        cm.store.put_section("volume", {"levels": [-36.12, -18.06, 0], "map": {"linux": bad}})
-        assert vol.calibration()["map"] is None and vol.os_map().count == 3
-
-
-def test_make_map_api(cm):
-    c = TestClient(create_app(cm))
-    r = c.post("/api/volume/levels/map")
-    assert r.status_code == 200 and len(r.json()["map"]["os"]) == 20 and r.json()["map"]["stale"] is False

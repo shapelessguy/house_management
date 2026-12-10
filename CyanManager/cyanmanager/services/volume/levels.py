@@ -102,10 +102,9 @@ class Levels:
 
 
 class OsMap:
-    """The map the volume runs on: level n (from 1) -> the OS's level (0..1), made from the levels'
-    dB on this OS (the Devices page's button) and kept in the profile, by OS:
-        "volume": {"levels": [...], "map": {"linux": {"levels": [the dB it was made from], "os": [...]}}}
-    The OS's level now -> the level is read off it too: no dB while it runs."""
+    """What the volume runs on: level n (from 1) -> the OS's level (0..1), the levels' dB on this
+    OS's curve for the output playing. Worked out as it runs, never kept: the profile keeps only
+    the dB. The OS's level now -> the level is read off it too."""
 
     def __init__(self, os: list[float]):
         self.os = list(os)
@@ -132,19 +131,3 @@ class OsMap:
     def of_fraction(self, x: float) -> int:
         """0..1 (the phone's slider, SET_VOLUME) -> the nearest level."""
         return round(min(max(float(x), 0.0), 1.0) * self.count)
-
-
-def check_map(saved) -> tuple[list[float], list[float]]:
-    """A map as the profile keeps it -> (the dB it was made from, the OS's levels); ValueError if it cannot be."""
-    if not isinstance(saved, dict):
-        raise ValueError("no map")
-    dbs, os = check(saved.get("levels")), saved.get("os")
-    if not isinstance(os, list) or len(os) != len(dbs):
-        raise ValueError("a map has an OS level for each level")
-    try:
-        os = [float(x) for x in os]
-    except (TypeError, ValueError):
-        raise ValueError("an OS level is a number") from None
-    if any(not 0 < x <= 1 for x in os) or any(b <= a for a, b in zip(os, os[1:])):
-        raise ValueError("the OS's levels rise, from above 0 to 1")
-    return dbs, os

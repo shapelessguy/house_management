@@ -19,7 +19,8 @@ class VolumeBackend(Protocol):
 
     def decibels_at(self, level: float) -> float:
         """What the volume takes off a sound at this level (0..1), in dB: 0 at full, -inf at
-        nothing. Each OS has its own curve (cubic on PipeWire, gentler on Windows)."""
+        nothing. Each OS has its own curve (cubic on PipeWire; on Windows, each output's,
+        as Windows says it)."""
         ...
 
     def muted(self) -> bool: ...

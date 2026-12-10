@@ -304,8 +304,6 @@
   #dv-vol input[type=number]:focus { outline: none; border-color: var(--cyan); background: #0f1a22; }
   #dv-vol .vl-bar input[type=number] { width: 52px; }
   #dv-vol .vl-bar .grow { flex: 1; }
-  #vl-mapst.stale { color: var(--amber); }
-  .vl-table td.os.diff { color: var(--amber); }
   .vl-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
   @media (max-width: 900px) { .vl-cols { grid-template-columns: minmax(0, 1fr); } }
   #vl-chart, .vl-table { height: 400px; }
@@ -442,9 +440,6 @@
         <label>Levels <input type="number" id="vl-count" title="How many levels (Enter): the curve is kept, spread over them"></label>
         <button id="vl-even" title="Levels the same number of dB apart, from the lowest one to 0 dB">Space evenly</button>
         <span class="meta" id="vl-now"></span>
-        <span class="grow"></span>
-        <span class="meta" id="vl-mapst"></span>
-        <button id="vl-map"></button>
       </div>
       <div class="vl-cols"><div id="vl-chart"></div><div class="vl-table" id="vl-table"></div></div>
     </div>
@@ -1666,14 +1661,6 @@ function renderVolume() {
   const cnt = $("#vl-count");
   if (document.activeElement !== cnt) { cnt.value = vcal.levels.length; cnt.min = vcal.min_count; cnt.max = vcal.max_count; }
   $("#vl-now").textContent = `Now: level ${vcal.current}` + (vcal.db != null ? ` · ${vcal.db.toFixed(1)} dB` : "") + (vcal.muted ? " · muted" : "");
-  // the map the volume runs on: made from the levels by the button, out of date once they change
-  const st = $("#vl-mapst"), mb = $("#vl-map"), mp = vcal.map;
-  st.className = "meta" + (!mp || mp.stale ? " stale" : "");
-  st.textContent = !mp ? `No ${vlOs()} map yet: the volume follows the levels as they are`
-    : mp.stale ? `The ${vlOs()} map is out of date: the levels changed since it was made` : `${vlOs()} map up to date`;
-  mb.textContent = (mp ? "Update" : "Create") + ` ${vlOs()} map`;
-  mb.className = !mp || mp.stale ? "primary" : "";
-  mb.title = `Level → ${vlOs()} %, from the levels' dB: what the volume keys, the symbol and the phone use`;
   vlChart();
   if (!$("#vl-table").contains(document.activeElement)) vlTable();
 }
@@ -1729,11 +1716,8 @@ function vlChart() {
   });
 }
 
-function vlOsCell(i) {      // what the level's dB is here; amber where the map has another
-  const mp = vcal.map, now = vcal.os[i], had = mp && mp.os.length === vcal.levels.length ? mp.os[i] : null;
-  const diff = mp && (had === null || Math.abs(had - now) > 0.05);
-  const title = !mp ? "Not in a map yet" : had === null ? "The map has another number of levels" : diff ? `In the map: ${had.toFixed(1)}%` : "As in the map";
-  return `<td class="os${diff ? " diff" : ""}" data-os="${i + 1}" title="${title}">${now.toFixed(1)}</td>`;
+function vlOsCell(i) {      // what the level's dB is on this OS, for the output playing
+  return `<td class="os" data-os="${i + 1}" title="What ${esc(vlOs())} is set to for level ${i + 1}, on this output">${vcal.os[i].toFixed(1)}</td>`;
 }
 function vlTable() {
   const L = vcal.levels;
@@ -1769,11 +1753,6 @@ $("#vl-count").onchange = async (e) => {
   const n = Math.round(+e.target.value);
   if (!vcal || !(n >= vcal.min_count && n <= vcal.max_count) || n === vcal.levels.length) { if (vcal) e.target.value = vcal.levels.length; return; }
   await vlSave(vlResample(vcal.levels, n), `${n} levels`);
-};
-$("#vl-map").onclick = async () => {
-  try { vcal = await api("POST", "/api/volume/levels/map"); vlSeen = JSON.stringify(vcal); toast(`${vlOs()} map made: ${vcal.levels.length} levels`); }
-  catch (e) { toast(e.message, true); }
-  renderVolume();
 };
 $("#vl-even").onclick = () => {
   if (!vcal) return;

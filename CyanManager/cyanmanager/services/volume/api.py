@@ -58,10 +58,6 @@ def add_routes(app: FastAPI, service: "VolumeService") -> None:
     async def put_levels(body: PutLevels):
         return await run(service.put_levels, body.levels)
 
-    @app.post("/api/volume/levels/map")
-    async def make_map():
-        return await run(service.make_map)
-
     @app.post("/api/volume/levels/try")
     async def try_level(body: TryLevel):
         return await run(service.try_db, body.db, body.level)
