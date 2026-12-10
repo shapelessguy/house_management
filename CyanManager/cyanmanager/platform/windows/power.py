@@ -1,6 +1,5 @@
 """Start&Shutdown's part on Windows: the pointer (GetCursorPos), the screens' power (every one:
-SC_MONITORPOWER, standby that any input wakes; some: the old CyanManager's MultiMonitorTool
-/TurnOff and /TurnOn, by their device names), shutdown.exe's countdown, and the session's end (a hidden window of ours
+SC_MONITORPOWER, standby that any input wakes; some: DDC/CI's power mode, ddc.py), shutdown.exe's countdown, and the session's end (a hidden window of ours
 answering WM_QUERYENDSESSION: Windows waits for it, a few seconds at most).
 """
 from __future__ import annotations
@@ -10,10 +9,9 @@ import logging
 import subprocess
 import threading
 from ctypes import wintypes as W
-from pathlib import Path
 from typing import Callable
 
-from . import win32
+from . import ddc, win32
 from .input import MOUSEEVENTF_MOVE, _mouse, _send
 
 log = logging.getLogger(__name__)
@@ -88,8 +86,7 @@ def _register_class(hinst) -> None:
 
 
 class WindowsPower:
-    def __init__(self, multimonitor: Path):
-        self.multimonitor = multimonitor          # MultiMonitorTool.exe
+    def __init__(self):
         self._thread: threading.Thread | None = None
         self._thread_id = 0
 
@@ -114,13 +111,10 @@ class WindowsPower:
         return None                     # Windows does not say
 
     def monitors(self, on: bool, screens: list[dict] | None = None) -> None:
-        # every screen: Windows' standby (SC_MONITORPOWER); some: those only, by MultiMonitorTool
+        # every screen: Windows' standby (SC_MONITORPOWER); some: those only, by DDC/CI
         if screens is not None:
-            if not self.multimonitor.is_file():
-                raise FileNotFoundError(f"no MultiMonitorTool at {self.multimonitor}: it turns single screens on and off")
             if screens:
-                subprocess.run([str(self.multimonitor), "/TurnOn" if on else "/TurnOff",
-                                *(s["connector"] for s in screens)], creationflags=_NO_WINDOW, check=False)
+                ddc.set_power(screens, on)
             return
         if on:
             _send([_mouse(MOUSEEVENTF_MOVE, 1, 0), _mouse(MOUSEEVENTF_MOVE, -1, 0)])   # input wakes them

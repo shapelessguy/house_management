@@ -1,5 +1,5 @@
 """Single screens on and off through the monitor itself: DDC/CI's power mode (VCP D6), with
-ddcutil -- what the old CyanManager's MultiMonitorTool /TurnOff did on Windows. KWin can only
+ddcutil -- as windows/ddc.py does through dxva2. KWin can only
 put every screen in standby at once (its DPMS ignores which output is asked for).
 
 A monitor is found by its connector (DP-2...) when ddcutil names a different one for each,

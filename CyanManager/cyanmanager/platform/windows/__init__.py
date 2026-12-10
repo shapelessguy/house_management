@@ -47,7 +47,7 @@ def create() -> Platform:
 
     cfg = config_dir()
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-    # the programs, found by name: MultiMonitorTool and Timer.exe shipped with
+    # the programs, found by name: Timer.exe shipped with
     # the code (platform/windows/tools/); llama-server... installed into <project>/tools/
     bundled = Path(__file__).parent / "tools"
     programs = Programs([cfg / "tools", bundled], {"openrgb": [rf"{pf}\OpenRGB\OpenRGB.exe"]})
@@ -62,7 +62,7 @@ def create() -> Platform:
         INPUT: Forwarded(WindowsInput(), helper, admin.INPUT),
         SOUND: Sound(play, stop),
         PROGRAMS: programs,
-        POWER: WindowsPower(tool("MultiMonitorTool")),
+        POWER: WindowsPower(),
         AUDIO_STREAM: WindowsCapture(),
         HWMONITOR: Combined(PsutilSensors(), NvmlSensors(), SensorsHelper(helper)),
         TIMER: WindowsTimer(tool("Timer")),
