@@ -110,6 +110,9 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     onDropOnVault?: (vault: StagedFile, dt: DataTransfer) => void;
     /** The menu's New encrypted folder, inside `folder`. */
     onNewVault?: (folder: string) => void;
+    /** The folder that is the top here (this user's own), "" none: the path
+     *  bar starts below it, and nothing goes above it. */
+    home?: string;
   };
 }) {
   const { t } = useT();
@@ -488,6 +491,12 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     });
 
   const crumbs = at ? at.split("/") : [];
+  // The path bar's part: below Documents' home folder, which is its top.
+  const home = docs?.home ?? "";
+  const inHome = !!home && (at === home || at.startsWith(home + "/"));
+  const shownCrumbs = inHome ? crumbs.slice(home.split("/").length) : crumbs;
+  const top = inHome ? home : "";
+  const under = (parts: string[]) => [top, ...parts].filter(Boolean).join("/");
   // A new folder, here: offered where this user may add (image_access.py).
   // Not while the library is still being read: the card alone would look
   // like an empty library, until the albums appear around it.
@@ -630,7 +639,8 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     </>
   );
   // The path bar's menu: what can be done here, each only where it may be.
-  const deletable = !!at && !!onRemove && pickable.has(at);
+  // Not the top: in Documents that is the user's own folder, which stays.
+  const deletable = !!at && at !== top && !!onRemove && pickable.has(at);
   // Earth sync: this folder kept on the phone or not (inside the user's
   // own folder; the folder itself is the whole sync).
   const hereOnPhone = !!docs && onPhone(at);
@@ -658,30 +668,30 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
         <nav className="ig-crumbs">
           {phone && selBar ? selBar : <>
           {/* Up one folder, as the other back bars in Media. */}
-          {at && (
+          {at !== top && (
             <button className="ghost ig-up" title={t("back")} aria-label={t("back")}
-                    onClick={() => go(crumbs.slice(0, -1).join("/"))}>
+                    onClick={() => go(under(shownCrumbs.slice(0, -1)))}>
               <Icon name="left" size={16} className="back-bar-arrow" />
             </button>
           )}
-          {at
-            ? <button className="ghost ig-crumb" onClick={() => go("")}>{rootLabel}</button>
+          {at !== top
+            ? <button className="ghost ig-crumb" onClick={() => go(top)}>{rootLabel}</button>
             : <span className="ig-here">{rootLabel}</span>}
           {/* A phone: the folders between the top and the open one are a
               "…" (up one level, their path in its tooltip), so the bar
               stays one line of whole words. */}
-          {phone && crumbs.length > 1 && (
+          {phone && shownCrumbs.length > 1 && (
             <span className="ig-crumbpart">
               <span className="ig-sep" aria-hidden>›</span>
-              <button className="ghost ig-crumb" title={crumbs.slice(0, -1).join(" › ")}
-                      onClick={() => go(crumbs.slice(0, -1).join("/"))}>…</button>
+              <button className="ghost ig-crumb" title={shownCrumbs.slice(0, -1).join(" › ")}
+                      onClick={() => go(under(shownCrumbs.slice(0, -1)))}>…</button>
             </span>
           )}
-          {crumbs.map((c, i) => (phone && i < crumbs.length - 1) ? null : (
+          {shownCrumbs.map((c, i) => (phone && i < shownCrumbs.length - 1) ? null : (
             <span key={i} className="ig-crumbpart">
               <span className="ig-sep" aria-hidden>›</span>
-              {i < crumbs.length - 1
-                ? <button className="ghost ig-crumb" onClick={() => go(crumbs.slice(0, i + 1).join("/"))}>{c}</button>
+              {i < shownCrumbs.length - 1
+                ? <button className="ghost ig-crumb" onClick={() => go(under(shownCrumbs.slice(0, i + 1)))}>{c}</button>
                 : <span className="ig-here">{c}</span>}
             </span>
           ))}

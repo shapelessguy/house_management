@@ -410,6 +410,19 @@ export function MoviesPanel() {
   const [docsFolder, setDocsFolder] = useState("");
   // Its files as the gallery takes them: an encrypted folder one entry.
   const docsFiles = useMemo(() => treeFiles(":documents", listings[":documents"] ?? []), [listings]);
+  // This user's own folder of Documents (the server makes one per user, and
+  // shows each only theirs): the top of the tab, for the gallery and the
+  // tree alike, so the one folder above it is skipped. "" until it is seen.
+  const docsHome = useMemo(() => {
+    const me = currentUsername();
+    return me && (listings[":documents"] ?? []).some((f) => f.path === me && f.kind === "folder") ? me : "";
+  }, [listings]);
+  // The gallery opens there, and anything outside it goes back there.
+  useEffect(() => {
+    if (docsHome && docsFolder !== docsHome && !docsFolder.startsWith(docsHome + "/")) setDocsFolder(docsHome);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docsHome]);
+  const newVaultInHome = (parent: string) => setNewVaultIn(parent || docsHome);
   // The folder whose sharing is being edited (ShareDialog), if any.
   const [sharing, setSharing] = useState<{ area: string; path: string } | null>(null);
   // Where a new encrypted folder is being made (CreateVaultDialog), if one is.
@@ -868,7 +881,10 @@ export function MoviesPanel() {
    *  two folders and dragging between them is the whole point of showing
    *  them together. */
   const actionsFor = (area: string) => {
-  const send = (found: PickedFile[], to: string) => {
+  // In Documents "the top" is this user's own folder (docsHome).
+  const at = (to: string) => (area === ":documents" && !to && docsHome ? docsHome : to);
+  const send = (found: PickedFile[], dest: string) => {
+    const to = at(dest);
     if (!found.length) { say(tr("mv_nothing_usable"), true); return; }
     uploads.add(found, area, to);
     const bytes = found.reduce((n, p) => n + p.file.size, 0);
@@ -876,7 +892,7 @@ export function MoviesPanel() {
   };
   return {
     move: (paths: string[], to: string, fromArea: string) =>
-      moveMany(fromArea, paths, area, to,
+      moveMany(fromArea, paths, area, at(to),
                fromArea === area ? (to || "the top level") : `${labelOf(area)}${to ? " / " + to : ""}`),
     rename: async (path: string, name: string) => {
       setTreeNote(null);
@@ -902,7 +918,7 @@ export function MoviesPanel() {
     mkdir: async (parent: string, name: string) => {
       setTreeNote(null);
       try {
-        const r = await api.prepMkdir(area, parent, name);
+        const r = await api.prepMkdir(area, at(parent), name);
         say(tr("mv_created", { path: r.new_path }));
         await loadPanes(panes.map((x) => x.key));
       } catch (e) { failed(e); }
@@ -2051,7 +2067,8 @@ export function MoviesPanel() {
             docs={{
               rootLabel: sources.find((y) => y.key === ":documents")?.label ?? "Documents",
               onOpenFile: (f) => pickFile(f, ":documents"),
-              onNewVault: canEditArea(":documents") ? setNewVaultIn : undefined,
+              onNewVault: canEditArea(":documents") ? newVaultInHome : undefined,
+              home: docsHome,
               onDropOnVault: (vf, dt) => {
                 // Read now: the drop's contents go when this returns.
                 const entries = entriesFrom(dt);
@@ -2122,7 +2139,8 @@ export function MoviesPanel() {
                     files={reviewOnly && pane.kind === "inbox" && pane.type === "music"
                       ? reviewFiles(pane.key, listings[pane.key] ?? [])
                       : treeFiles(pane.key, listings[pane.key] ?? [])}
-                    onNewVault={pane.key === ":documents" ? setNewVaultIn : undefined}
+                    onNewVault={pane.key === ":documents" ? newVaultInHome : undefined}
+                    rootFolder={pane.key === ":documents" ? docsHome : undefined}
                     onDropOnVault={pane.key === ":documents" ? (vf, dt) => {
                       // Read now: the drop's contents go when this returns.
                       const entries = entriesFrom(dt);
@@ -2577,7 +2595,9 @@ export function MoviesPanel() {
       {tab === ":images" && galleryFolder.split("/").filter(Boolean).map((_, i, parts) => (
         <BackStep key={parts.slice(0, i + 1).join("/")} onBack={() => setGalleryFolder(parts.slice(0, i).join("/"))} />
       ))}
-      {tab === ":documents" && docsView === "gallery" && docsFolder.split("/").filter(Boolean).map((_, i, parts) => (
+      {/* ...in Documents, only as far as this user's own folder, its top. */}
+      {tab === ":documents" && docsView === "gallery" && docsFolder.split("/").filter(Boolean).map((_, i, parts) =>
+        docsHome && i === 0 ? null : (
         <BackStep key={parts.slice(0, i + 1).join("/")} onBack={() => setDocsFolder(parts.slice(0, i).join("/"))} />
       ))}
       {conflicts && (

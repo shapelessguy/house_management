@@ -520,8 +520,12 @@ const OPEN_MAX = 20;
 export function FileTree({
   area, files, query, activePath, activeMovieId, canEdit, onPick, marks, onPlay, actions,
   picked, onPicked, destinations, acceptsFrom, pickOnMove = true, loading = false, onShare, rootLevel, onNewVault,
-  onDropOnVault,
+  onDropOnVault, rootFolder,
 }: {
+  /** A folder to show as the top of the tree, its contents the first level
+   *  and nothing above it: Documents' folder of this user, the only one
+   *  they see there. */
+  rootFolder?: string;
   /** Start a new encrypted folder inside this one ("" the top) -- Documents
    *  only (panels/VaultView.tsx). */
   onNewVault?: (parent: string) => void;
@@ -567,7 +571,18 @@ export function FileTree({
   pickOnMove?: boolean;
 }) {
   const { t } = useT();
-  const roots = useMemo(() => buildTree(files), [files]);
+  const top = rootFolder ?? "";
+  const roots = useMemo(() => {
+    const all = buildTree(files);
+    if (!top) return all;
+    const find = (list: Node[]): Node | undefined => {
+      for (const n of list) {
+        if (n.file.path === top) return n;
+        if (top.startsWith(n.file.path + "/")) return find(n.children);
+      }
+    };
+    return find(all)?.children ?? all;
+  }, [files, top]);
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => filterTree(roots, q), [roots, q]);
 
@@ -581,7 +596,7 @@ export function FileTree({
     if (seeded.current || !files.length) return;
     seeded.current = true;
     if (files.length > OPEN_MAX) return;
-    setExpanded(new Set(files.filter((f) => f.kind === "folder" && !f.folder).map((f) => f.path)));
+    setExpanded(new Set(files.filter((f) => f.kind === "folder" && (f.folder ?? "") === top).map((f) => f.path)));
   }, [files]);
 
   // While searching, folders open on their own — the ones something inside
@@ -732,7 +747,7 @@ export function FileTree({
   }, [files]);
   const allows = (f: StagedFile | null, need: AccessLevel) => {
     if (!canEdit) return false;
-    const folder = f === null ? "" : f.kind === "folder" ? f.path : f.folder;
+    const folder = f === null ? top : f.kind === "folder" ? f.path : f.folder;
     // A loose file at the top carries its own access when it is this
     // user's (they put it there).
     if (f && f.kind !== "folder" && !f.folder && f.access) return ACCESS_RANK[f.access.level] >= ACCESS_RANK[need];
@@ -1102,12 +1117,12 @@ export function FileTree({
       onKeyDown={onKey}
       className={"mv-tree" + (dropOn === "" ? " dropping" : "") + (picked.size ? " selecting" : "")}
       onDragOver={(e) => {
-        if (!accept(e, "")) return;
+        if (!accept(e, top)) return;
         e.preventDefault();
         setDropOn("");
       }}
       onDragLeave={() => setDropOn((cur) => (cur === "" ? null : cur))}
-      onDrop={(e) => drop(e, "")}
+      onDrop={(e) => drop(e, top)}
       onContextMenu={(e) => {
         e.preventDefault();
         if (narrow) return;
@@ -1127,7 +1142,7 @@ export function FileTree({
           </span>
         </div>
       )}
-      {createRow("", 0)}
+      {createRow(top, 0)}
       {shown.map((n) => row(n, 0))}
       {!shown.length && !creating && (
         <p className="muted small">{loading ? t("ml_reading") : t("st_nothing_here")}</p>
@@ -1139,12 +1154,12 @@ export function FileTree({
           <button
             disabled={!allows(null, "add")}
             title={allows(null, "add") ? "" : t("st_needs_publish")}
-            onClick={() => startCreate("")}
+            onClick={() => startCreate(top)}
           >
             {t("vault_new_folder")}
           </button>
           {onNewVault && (
-            <button disabled={!allows(null, "add")} onClick={() => { onNewVault(""); setMenu(null); }}>
+            <button disabled={!allows(null, "add")} onClick={() => { onNewVault(top); setMenu(null); }}>
               {t("st_new_vault")}
             </button>
           )}
