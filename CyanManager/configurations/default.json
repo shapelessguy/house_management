@@ -18,6 +18,12 @@
         "enabled": true
       },
       {
+        "keys": "VolumeMute",
+        "action": "VOLUME_MUTE",
+        "args": {},
+        "enabled": true
+      },
+      {
         "keys": "Num0",
         "action": "ORDER",
         "args": {},

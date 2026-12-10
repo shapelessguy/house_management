@@ -1,37 +1,75 @@
 """The volume on Windows: the default output through the Core Audio API (pycaw, as the old
-CyanManager), and 3RVX for the symbol, as before: it hides Windows' own flyout and shows
-its ClassicCyan skin on every change of the volume, whoever makes it -- show() has
-nothing to do. It is bundled (3rvx/, its Settings.xml beside it: portable).
+CyanManager), and our symbol (common/osd), as on Linux: it used to be 3RVX's.
+
+Every change of the default output's volume, whoever makes it (the keys, Windows' own
+slider, an application), comes as an event (IAudioEndpointVolumeCallback) and shows the
+symbol. The events are the output's own: a watcher looks at which output is the default
+every POLL_S seconds and listens to the new one when it changed.
+
+Windows' own flyout shows only for the volume keys, and the profiles bind those to
+VOLUME_UP / VOLUME_DOWN through RegisterHotKey: Windows never sees the presses.
 """
 from __future__ import annotations
 
 import logging
-import os
-import subprocess
+import threading
 import warnings
-from pathlib import Path
+from typing import Callable
 
-import psutil
-
+from ..common.osd import OsdProcess
 from . import curve
 
-from . import win32
-
 log = logging.getLogger(__name__)
-RVX = Path(__file__).parent / "3rvx" / "3RVX.exe"
+POLL_S = 1.0        # how often the watcher looks at which output is the default
 
 
 def _speakers():
     from pycaw.pycaw import AudioUtilities
+    from . import win32
     win32.com_init()           # on the calling thread
     with warnings.catch_warnings():     # pycaw warns about properties some drivers lack
         warnings.simplefilter("ignore")
         return AudioUtilities.GetSpeakers()
 
 
+_Callback = None
+
+
+def _listen(speakers, on_change: Callable[[float, bool], None]) -> Callable[[], None]:
+    """Calls on_change(level, muted) on every change of `speakers`' volume; returns what
+    stops it. Windows calls it on a thread of its own."""
+    global _Callback
+    if _Callback is None:
+        from comtypes import COMObject
+        from pycaw.pycaw import IAudioEndpointVolumeCallback
+
+        class Callback(COMObject):
+            _com_interfaces_ = [IAudioEndpointVolumeCallback]
+
+            def __init__(self, fn):
+                super().__init__()
+                self.fn = fn
+
+            def OnNotify(self, pNotify):
+                d = pNotify.contents
+                try:
+                    self.fn(float(d.fMasterVolume), bool(d.bMuted))
+                except Exception:
+                    log.exception("volume: a change of the volume")
+
+        _Callback = Callback
+    endpoint = speakers.EndpointVolume
+    callback = _Callback(on_change)
+    endpoint.RegisterControlChangeNotify(callback)
+    return lambda: endpoint.UnregisterControlChangeNotify(callback)
+
+
 class WindowsVolume:
-    def __init__(self):
-        self._rvx: subprocess.Popen | None = None
+    def __init__(self, osd: OsdProcess | None = None):
+        self.osd = osd or OsdProcess()
+        self._watcher: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._last: tuple | None = None
 
     # ------------------------------------------------------------ the volume
 
@@ -65,42 +103,62 @@ class WindowsVolume:
     def set_output(self, output_id: str) -> None:
         from pycaw.constants import ERole
         from pycaw.pycaw import AudioUtilities
+        from . import win32
         win32.com_init()
         AudioUtilities.SetDefaultDevice(output_id, [ERole.eConsole, ERole.eMultimedia, ERole.eCommunications])
 
-    # ------------------------------------------------------------ the symbol: 3RVX
-
-    @staticmethod
-    def _running() -> list[psutil.Process]:
-        out = []
-        for p in psutil.process_iter(["name", "exe"]):
-            if (p.info["name"] or "").lower() == "3rvx.exe":
-                out.append(p)
-        return out
+    # ------------------------------------------------------------ the symbol
 
     def start_display(self) -> None:
-        if self._running():          # one already (the old CyanManager's): it does the job
+        if self._watcher is not None and self._watcher.is_alive():
             return
-        if not RVX.exists():
-            raise RuntimeError(f"3RVX is missing: {RVX}")
-        self._rvx = subprocess.Popen([str(RVX)], cwd=RVX.parent,
-                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.osd.start()
+        self._stop.clear()
+        self._watcher = threading.Thread(target=self._watch, name="volume-watch", daemon=True)
+        self._watcher.start()
 
     def stop_display(self) -> None:
-        p, self._rvx = self._rvx, None
-        if p is None:
-            return
-        # 3RVX starts a second process of itself: end every one from our folder
-        for q in self._running():
-            try:
-                if os.path.normcase(q.info["exe"] or "") == os.path.normcase(str(RVX)):
-                    q.terminate()
-            except psutil.Error:
-                pass
-        try:
-            p.wait(3)
-        except subprocess.TimeoutExpired:
-            p.kill()
+        self._stop.set()
+        w, self._watcher = self._watcher, None
+        if w is not None:
+            w.join(5)
+        self.osd.stop()
 
     def show(self, level: float, muted: bool) -> None:
-        pass
+        self.osd.show(level, muted)
+
+    def _changed(self, level: float, muted: bool) -> None:
+        now = (round(level, 3), muted)
+        if now == self._last:          # a channel's own volume: nothing to see
+            return
+        self._last = now
+        self.osd.show(level, muted)
+
+    def _watch(self) -> None:
+        """Listens to the default output's events; to the new one's when it changes, and shows
+        its volume then (as Linux, where the output is part of what is followed)."""
+        current, unlisten, failed = None, None, False
+        while True:
+            try:
+                sp = _speakers()
+                if sp.id != current:
+                    if unlisten is not None:
+                        unlisten()
+                    unlisten, first = _listen(sp, self._changed), current is None
+                    current = sp.id
+                    self._last = None
+                    if not first:
+                        ep = sp.EndpointVolume
+                        self._changed(float(ep.GetMasterVolumeLevelScalar()), bool(ep.GetMute()))
+                failed = False
+            except Exception:
+                if not failed:              # said once, until it works again
+                    log.exception("volume: cannot follow the default output")
+                failed = True
+            if self._stop.wait(POLL_S):
+                break
+        if unlisten is not None:
+            try:
+                unlisten()
+            except Exception:
+                pass

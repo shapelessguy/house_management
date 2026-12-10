@@ -1,5 +1,5 @@
-"""The volume symbol, drawn by us (the look of 3RVX's ClassicCyan skin, which the old
-CyanManager ran on Windows): a program of its own (__main__.py, Qt), so its window and
+"""The volume symbol, drawn by us on Linux and Windows alike (the look of 3RVX's ClassicCyan
+skin, which the old CyanManager ran on Windows): a program of its own (__main__.py, Qt), so its window and
 event loop stay out of CyanManager's process. OsdProcess runs it and tells it what to show.
 
 The program keeps the screens' scale it started with, so it quits when the screens change
@@ -51,7 +51,7 @@ class OsdProcess:
         proc = self._proc = subprocess.Popen(
             [sys.executable, "-m", "cyanmanager.platform.common.osd"],
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True,
-            env={**os.environ, **self.env})
+            env={**os.environ, **self.env}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         threading.Thread(target=self._supervise, args=(proc, time.monotonic()),
                          name="osd-supervise", daemon=True).start()
 
