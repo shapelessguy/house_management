@@ -3906,6 +3906,8 @@ html.phone .iv-original { display: none; }
 html.phone .mv-library > p.mv-note { display: none; }   /* failures (red) too */
 html.phone .mv-panepath, html.phone .mu-auto { display: none; }
 html.phone .mv-tree { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* Rows about twice the desktop height: a finger needs the room. */
+html.phone .mv-node { min-height: 52px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; font-size: 0.9rem; }
 /* The music bar: no details row (album, format, size) and no volume
  * slider -- the volume is a button at the right end of the buttons,
  * which stay centred (the empty first column balances it). */
