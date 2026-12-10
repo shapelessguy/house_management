@@ -70,8 +70,13 @@ const EXTERNAL = [
  *  things around inside them by drag and drop still works. */
 const NO_UPLOAD = new Set<string>([MOVIES_KEY, ":music"]);
 const TAB_ICONS: Record<string, string> = { [MOVIES_KEY]: "🎬", ":music": "🎵", ":images": "🖼️", ":documents": "📄" };
-/** The Media panel's `tab` before one is picked: its introduction. */
+/** The Media panel's `tab` while the tabs are still loading (or there are
+ *  none for this user). */
 const INTRO = "#intro";
+/** The last tab picked, which the panel opens on next time; without one,
+ *  Documents (DEFAULT_TAB), or else the first tab there is. */
+const TAB_COOKIE = "media_tab";
+const DEFAULT_TAB = ":documents";
 /** The libraries, which come before the staging areas. */
 const LIBRARIES = new Set([MOVIES_KEY, ":music", ":images", ":documents"]);
 /** The libraries whose folders each carry their own sharing — who may see,
@@ -93,53 +98,14 @@ function treeFiles(area: string, files: StagedFile[]): StagedFile[] {
 
 /** A tab's face: its icon, if it has one, and its name — which goes when
  *  the row is narrow, leaving the icon (and the name as a tooltip). */
-/** What each library is for, on the introduction. */
-const ABOUT: Record<string, Key> = {
-  [MOVIES_KEY]: "mv_about_movies", ":music": "mv_about_music", ":images": "mv_about_images", ":documents": "mv_about_documents",
-};
-
-/** Where the Media panel opens: what it holds for this user, one card per
- *  tab they may see (permissions.media), each opening it. */
-function MediaIntro({ groups, downloaders, loaded, onOpen, onExternal }: {
-  groups: { key: string; label: string; icon?: string; todo?: MovieSource; done?: MovieSource }[];
-  downloaders: boolean;
-  loaded: boolean;
-  onOpen: (key: string) => void;
-  onExternal: (key: External) => void;
-}) {
+/** What the Media panel shows before a tab is open: the tabs are still
+ *  loading. Once they are there it opens on the last one picked, or
+ *  Documents (the effect on `groups` below). */
+function MediaWaiting() {
   const { t: tr } = useT();
-  const cards = [
-    ...groups.map((g) => ({
-      key: g.key, icon: TAB_ICONS[g.key] ?? g.icon ?? "📁", label: g.label,
-      about: tr(ABOUT[g.key] ?? (g.todo && g.done ? "mv_about_workspace" : g.todo ? "mv_about_inbox" : "mv_about_library")),
-      open: () => onOpen(g.key),
-    })),
-    ...(downloaders ? EXTERNAL.map((x) => ({
-      key: x.key, icon: x.icon, label: tr(x.label), about: tr("mv_about_external", { name: x.title }),
-      open: () => onExternal(x.key),
-    })) : []),
-  ];
   return (
     <section className="mv-intro">
-      <h2>{tr("panel_media")}</h2>
-      {!loaded ? (
-        <p className="muted">{tr("loading")}</p>
-      ) : cards.length ? (
-        <>
-          <p className="muted">{tr("mv_pick_where")}</p>
-          <div className="mv-introcards">
-            {cards.map((c) => (
-              <button key={c.key} className="mv-introcard" onClick={c.open}>
-                <span className="mv-introicon" aria-hidden>{c.icon}</span>
-                <span className="mv-introname">{c.label}</span>
-                <span className="mv-introabout">{c.about}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <p className="muted">{tr("mv_nothing_shared")}</p>
-      )}
+      <p className="muted">{tr("loading")}</p>
     </section>
   );
 }
@@ -233,8 +199,8 @@ export function MoviesPanel() {
   // Which tab is open: MOVIES_KEY for the film library, or the name of a staging
   // area — which shows its inbox and its output together, or just the one
   // it has (the series library is an area with only an output).
-  // No tab until one is picked: the panel opens on an introduction (INTRO)
-  // rather than on the films, which not everyone may see.
+  // No tab until the tabs are known (INTRO); then the last one picked
+  // (TAB_COOKIE), or Documents.
   const [tab, setTab] = useState(INTRO);
   // Which other program's UI is shown in place of everything under the tab
   // row, if any. It sits on top of the library rather than replacing it:
@@ -331,13 +297,23 @@ export function MoviesPanel() {
       if (x.role === "todo") out[i].todo = x;
       else out[i].done = x;
     }
+    // Documents leads the row, before the films.
+    const d = out.findIndex((g) => g.key === ":documents");
+    if (d > 0) out.unshift(...out.splice(d, 1));
     return out;
   }, [sources]);
 
-  // A tab that is no longer there (the folders changed, or who may see
-  // them) goes back to the introduction.
+  // Once the tabs are known, and whenever the open one is gone (the folders
+  // changed, or who may see them): the last tab picked, else Documents,
+  // else the first one there is. Not through switchTab, which would also
+  // close a remembered qBittorrent or pyLoad tab.
   useEffect(() => {
-    if (tab !== INTRO && sources.length && !groups.some((g) => g.key === tab)) setTab(INTRO);
+    if (!groups.length || groups.some((g) => g.key === tab)) return;
+    const remembered = readCookie(TAB_COOKIE);
+    const next = groups.find((g) => g.key === remembered) ?? groups.find((g) => g.key === DEFAULT_TAB) ?? groups[0];
+    setTab(next.key);
+    setSource(next.todo?.key ?? next.done?.key ?? next.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groups]);
 
   // The film library as covers, or as its folder tree ("list", the
@@ -660,6 +636,7 @@ export function MoviesPanel() {
     if (next === tab) return;
     stop();
     setTab(next);
+    writeCookie(TAB_COOKIE, next);
     const g = groups.find((x) => x.key === next);
     setSource(g?.todo?.key ?? g?.done?.key ?? next);
     setSelected(null); setInfo(null); setViewFile(null);
@@ -2002,8 +1979,7 @@ export function MoviesPanel() {
       </div>
       <div className="mv-body" hidden={!!external}>
       {tab === INTRO ? (
-        <MediaIntro groups={groups} downloaders={downloaders} loaded={sources.length > 0}
-                    onOpen={switchTab} onExternal={setExternal} />
+        <MediaWaiting />
       ) : (<>
       <section className="mv-library">
         {searching && (
