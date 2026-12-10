@@ -265,6 +265,5 @@ class KdeInput:
 
     # ------------------------------------------------------------ screenshots
 
-    def screenshot(self, window: bool = False) -> None:
-        args = ["spectacle", "-b", "-a", "-c"] if window else ["spectacle", "-r"]
-        subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    def screenshot(self) -> None:
+        subprocess.Popen(["spectacle", "-r"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

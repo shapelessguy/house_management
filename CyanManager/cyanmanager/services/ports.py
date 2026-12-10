@@ -33,8 +33,8 @@ class InputBackend(Protocol):
         "next track", "previous track", "left"..."""
         ...
 
-    def screenshot(self, window: bool = False) -> None:
-        """The OS's screenshot of a region (or of the active window), as its tool takes it."""
+    def screenshot(self) -> None:
+        """The OS's screenshot of a region, as its tool takes it."""
         ...
 
 

@@ -33,7 +33,7 @@ def install(cm: "CyanManager") -> None:
     from .hwmonitor import NAME as HWMONITOR, HardwareMonitorService
     from .ports import INPUT, PROGRAMS, SOUND
     from .power import NAME as POWER, PowerService
-    from .rgb import RgbService
+    from .lights import LightsService
     from .stt import SttService
     from .timer import NAME as TIMER, TimerService
     from .volume import NAME as VOLUME, VolumeService
@@ -41,7 +41,7 @@ def install(cm: "CyanManager") -> None:
     for s in (
         VolumeService(cm, b.get(VOLUME)),
         CyanHouseService(cm),
-        RgbService(cm, b.get(PROGRAMS)),
+        LightsService(cm, b.get(PROGRAMS)),
         DeskService(cm, b.get(INPUT), b.get(SOUND), b.get(VOLUME)),
         TimerService(cm, b.get(TIMER)),
         PowerService(cm, b.get(POWER), b.get(INPUT)),

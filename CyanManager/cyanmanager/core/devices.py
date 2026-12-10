@@ -1,15 +1,18 @@
 """The PC's screens and audio outputs, and what the profile calls them: each screen may have a
-number (Screen 1, Screen 2...: PRIMARY_SCREEN_<n> makes it primary), each output a role,
-one of the profile's (speakers, headphones by default: SPEAKERS / HEADPHONES switch to it).
+number (Screen 1, Screen 2...: PRIMARY_SCREEN_<n> makes it primary) and a role, one of the
+profile's screen roles (desk, cinema by default: SHUTDOWN_MONITORS / TURN_ON_MONITORS, Power's,
+turn the desk's off and on); each output a role, one of the profile's (speakers, headphones by
+default: SPEAKERS / HEADPHONES switch to it).
 
 Kept in the profile as
-    "devices": {"screens": {<display id>: {"name": ..., "number": 1}},
+    "devices": {"screens": {<display id>: {"name": ..., "number": 1, "role": "desk"}},
                 "audio":   {"linux":   {<output id>: {"name": ..., "role": "speakers"}},
                             "windows": {<output id>: {...}}},
-                "roles":   ["speakers", "headphones", "tv"]}
+                "roles":   ["speakers", "headphones", "tv"],
+                "screen_roles": ["desk", "cinema"]}
 by id, so a screen or a pair of headphones not there now keeps its number or role (and is
-listed, not connected). A number or a role belongs to one device at a time: giving it to
-another swaps them.
+listed, not connected). A number, or an output's role, belongs to one device at a time: giving
+it to another swaps them. A screen role is shared: the desk is every screen on the desk.
 
 A screen's id is what the monitor says it is, the same on every OS, so the screens are
 shared; an output's id is the OS's own (PipeWire's node, Windows' endpoint), so each OS
@@ -28,6 +31,8 @@ if TYPE_CHECKING:
     from .manager import CyanManager
 
 DEFAULT_ROLES = ("speakers", "headphones")
+DEFAULT_SCREEN_ROLES = ("desk", "cinema")
+DESK = "desk"           # the screens the monitors' actions turn off and on
 _ROLE = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,31}$")
 
 
@@ -56,15 +61,19 @@ class Devices:
         saved = self.cm.store.section(SECTION, None)
         if not isinstance(saved, dict):
             saved = self._from_old_settings()
-        roles = saved.get("roles")
+        roles, screen_roles = saved.get("roles"), saved.get("screen_roles")
         audio = saved.get("audio")
         if one_list(audio):          # the OS that reads it first is the one that wrote it
             out = {**saved, "audio": {self.cm.platform.key: dict(audio)}}
             self.cm.store.put_section(SECTION, out)
             return self._saved()
         audio = {k: dict(v) for k, v in audio.items() if isinstance(v, dict)} if isinstance(audio, dict) else {}
-        return {"screens": dict(saved.get("screens") or {}), "audio": audio,
-                "roles": list(roles) if isinstance(roles, list) else list(DEFAULT_ROLES)}
+        out = {"screens": {k: dict(v) for k, v in (saved.get("screens") or {}).items() if isinstance(v, dict)},
+               "audio": audio, "roles": list(roles) if isinstance(roles, list) else list(DEFAULT_ROLES),
+               "screen_roles": list(screen_roles) if isinstance(screen_roles, list) else list(DEFAULT_SCREEN_ROLES)}
+        self._from_monitors_flag(out)
+        self._from_screens_off(out)
+        return out
 
     def _put(self, saved: dict) -> None:
         saved["audio"] = {k: v for k, v in sorted(saved["audio"].items()) if v}
@@ -76,6 +85,9 @@ class Devices:
 
     def roles(self) -> list[str]:
         return self._saved()["roles"]
+
+    def screen_roles(self) -> list[str]:
+        return self._saved()["screen_roles"]
 
     def _outputs(self) -> list[dict]:
         audio = self.cm.platform.audio
@@ -90,11 +102,12 @@ class Devices:
         """Every screen connected, then those the profile remembers that are not."""
         saved = self._saved()["screens"]
         out = [{"id": d.id, "name": d.name, "connector": d.connector, "primary": d.primary, "connected": True,
-                "width": d.rect.width, "height": d.rect.height, "number": (saved.get(d.id) or {}).get("number")}
+                "width": d.rect.width, "height": d.rect.height, "number": (saved.get(d.id) or {}).get("number"),
+                "role": (saved.get(d.id) or {}).get("role")}
                for d in self.cm.displays()]
         seen = {s["id"] for s in out}
         out += [{"id": i, "name": v.get("name", i), "connector": "", "primary": False, "connected": False,
-                 "width": None, "height": None, "number": v.get("number")}
+                 "width": None, "height": None, "number": v.get("number"), "role": v.get("role")}
                 for i, v in saved.items() if i not in seen]
         return out
 
@@ -110,22 +123,25 @@ class Devices:
 
     def describe(self) -> dict[str, Any]:
         return {"screens": self.screens(), "audio": self.audio(), "roles": self.roles(),
-                "has_audio": self.cm.platform.audio is not None}
+                "screen_roles": self.screen_roles(), "has_audio": self.cm.platform.audio is not None}
 
     # ------------------------------------------------------------ naming them
 
-    def _assign(self, kind: str, key: str, device_id: str, value: Any, name: str) -> None:
+    def _assign(self, kind: str, key: str, device_id: str, value: Any, name: str, unique: bool = True) -> None:
+        """value None: the device has none (the default). unique: one device has it at a time."""
         with self._lock:
             saved = self._saved()
             part = self._part(saved, kind)
             old = (part.get(device_id) or {}).get(key)
-            if value is not None:
+            if value is not None and unique:
                 for other_id, other in part.items():      # whoever had it takes this one's old value
                     if other_id != device_id and other.get(key) == value:
                         other[key] = old
             part[device_id] = {**part.get(device_id, {}), "name": name, key: value}
-            for i in [i for i, v in part.items() if v.get(key) is None]:
-                del part[i]
+            for i in list(part):                          # what is not set is not kept
+                part[i] = {k: v for k, v in part[i].items() if v is not None}
+                if part[i].keys() <= {"name"}:
+                    del part[i]
             self._put(saved)
 
     def set_screen_number(self, screen_id: str, number: int | None) -> dict:
@@ -137,6 +153,30 @@ class Devices:
         self._assign("screens", "number", screen_id, number, hit["name"])
         return self.describe()
 
+    def set_screen_role(self, screen_id: str, role: str | None) -> dict:
+        """Its role (several screens may share one: the desk), or none."""
+        hit = next((s for s in self.screens() if s["id"] == screen_id), None)
+        if hit is None:
+            raise KeyError(f"no screen {screen_id!r}")
+        roles = self.screen_roles()
+        if role is not None and role not in roles:
+            raise ValueError(f"a screen's role is one of {', '.join(roles)}")
+        self._assign("screens", "role", screen_id, role, hit["name"], unique=False)
+        return self.describe()
+
+    def monitors(self) -> list[dict] | None:
+        """The connected screens SHUTDOWN_MONITORS / TURN_ON_MONITORS turn off and on: the desk's
+        ({"connector", "name"}). None: every one (the OS's standby does them all), when every
+        screen connected is on the desk, or no screen is."""
+        screens = self.screens()
+        if not any(s["role"] == DESK for s in screens):
+            return None
+        connected = [s for s in screens if s["connected"]]
+        if all(s["role"] == DESK for s in connected):
+            return None
+        return [{"connector": s["connector"], "name": s["name"]} for s in connected
+                if s["role"] == DESK and s["connector"]]
+
     def set_audio_role(self, output_id: str, role: str | None) -> dict:
         hit = next((o for o in self.audio() if o["id"] == output_id), None)
         if hit is None:
@@ -147,9 +187,8 @@ class Devices:
         self._assign("audio", "role", output_id, role, hit["name"])
         return self.describe()
 
-    def set_roles(self, roles: list[str]) -> dict:
-        """The roles there are (lower case, letters, digits, spaces, - and _): an output whose
-        role is no longer one loses it."""
+    @staticmethod
+    def _clean_roles(roles: list[str]) -> list[str]:
         out: list[str] = []
         for r in roles:
             r = str(r).strip().casefold()
@@ -157,6 +196,25 @@ class Devices:
                 raise ValueError(f"a role is up to 32 letters, digits, spaces, - or _: {r!r}")
             if r not in out:
                 out.append(r)
+        return out
+
+    def set_screen_roles(self, roles: list[str]) -> dict:
+        """The screen roles there are (as set_roles'): a screen whose role is no longer one loses it."""
+        out = self._clean_roles(roles)
+        with self._lock:
+            saved = self._saved()
+            saved["screen_roles"] = out
+            for v in saved["screens"].values():
+                if v.get("role") not in out:
+                    v.pop("role", None)
+            saved["screens"] = {i: v for i, v in saved["screens"].items() if v.keys() - {"name"}}
+            self._put(saved)
+        return self.describe()
+
+    def set_roles(self, roles: list[str]) -> dict:
+        """The roles there are (lower case, letters, digits, spaces, - and _): an output whose
+        role is no longer one loses it."""
+        out = self._clean_roles(roles)
         if len({role_action(r) for r in out}) < len(out):
             raise ValueError("two roles would have the same action")
         with self._lock:
@@ -209,7 +267,48 @@ class Devices:
                        lambda cm, a, n=n: self.make_primary(n)) for n in numbers]
         return out
 
-    # ------------------------------------------------------------ the old Devices service
+    # ------------------------------------------------------------ the old Devices service, Power's setting
+
+    def _desk(self, saved: dict, on_desk) -> None:
+        """Each screen (saved, or connected) on_desk(its entry) says is on the desk gets that role."""
+        screens = saved["screens"]
+        try:
+            names = {d.id: d.name for d in self.cm.displays()}
+        except Exception:
+            names = {}
+        for i in set(screens) | set(names):
+            entry = screens.get(i) or {"name": names.get(i, i)}
+            if on_desk(entry) and not entry.get("role"):
+                screens[i] = {**entry, "role": DESK}
+        if DESK not in saved["screen_roles"]:
+            saved["screen_roles"].insert(0, DESK)
+
+    def _from_monitors_flag(self, saved: dict) -> None:
+        """The screens' "monitors": false (a screen the monitors' actions left be) as roles: the
+        others are on the desk."""
+        flagged = {i: v for i, v in saved["screens"].items() if "monitors" in v}
+        if not flagged:
+            return
+        if any(v["monitors"] is False for v in flagged.values()):
+            self._desk(saved, lambda e: e.get("monitors", True) is not False)
+        for v in saved["screens"].values():
+            v.pop("monitors", None)
+        saved["screens"] = {i: v for i, v in saved["screens"].items() if v.keys() - {"name"}}
+        self._put(saved)
+
+    def _from_screens_off(self, saved: dict) -> None:
+        """Power's old "Screens off" setting (the numbers of the screens SHUTDOWN_MONITORS turned
+        off; empty: all of them) as the desk's screens; the setting dropped."""
+        services = self.cm.store.section("services", {})
+        power = services.get("Power") if isinstance(services, dict) else None
+        settings = power.get("settings") if isinstance(power, dict) else None
+        if not isinstance(settings, dict) or "Screens off" not in settings:
+            return
+        want = {int(n) for n in str(settings.pop("Screens off") or "").replace(",", " ").split() if n.isdigit()}
+        if want:
+            self._desk(saved, lambda e: e.get("number") in want)
+            self._put(saved)
+        self.cm.store.put_section("services", services)
 
     def _from_old_settings(self) -> dict:
         """What the Devices service's settings named (part of a name), matched to the devices

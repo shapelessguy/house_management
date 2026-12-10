@@ -183,7 +183,7 @@ class Platform:
     # (requirements, on_output=None): on_output is given each line as it is said
     install_packages: Callable[..., tuple[bool, str]] | None = None
     # a service's own setup for what pip cannot bring (programs, drivers): the platform's script
-    # for it, by the name of the service's package (rgb, clef), None if it has none; and how it
+    # for it, by the name of the service's package (lights, clef), None if it has none; and how it
     # is run (as install_packages)
     install_script: Callable[[str], Path | None] | None = None
     run_script: Callable[..., tuple[bool, str]] | None = None     # (script, env, on_output=None)

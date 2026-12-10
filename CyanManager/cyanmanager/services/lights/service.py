@@ -1,4 +1,4 @@
-"""PC devices: the mousepad's and the motherboard's lights, through OpenRGB's SDK server
+"""Lights (was PC devices): the mousepad's and the motherboard's lights, through OpenRGB's SDK server
 (openrgb-python), which this starts if it is not running. OpenRGB itself is the platform's
 to find (Programs backend): its program differs by OS, its protocol does not.
 """
@@ -16,7 +16,7 @@ from ..base import BaseService
 if TYPE_CHECKING:
     from ..ports import ProgramsBackend
 
-NAME = "PC devices"
+NAME = "Lights"
 log = logging.getLogger(__name__)
 PORT = 6743
 DETECTING = 30.0     # s after the start: OpenRGB opens its server first and finds the devices after
@@ -40,7 +40,7 @@ def parse_color(text: str) -> tuple[int, int, int]:
     return r, g, b
 
 
-class RgbService(BaseService):
+class LightsService(BaseService):
     name = NAME
     description = "Mousepad and motherboard lights."
     default_enabled = True

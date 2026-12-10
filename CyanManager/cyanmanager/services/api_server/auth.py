@@ -1,5 +1,4 @@
-"""Who may call the API server: it runs things on this PC (typing, keys, the keyring's
-password), so a caller signs in with its CyanHouse credentials, the same
+"""Who may call the API server: it runs things on this PC (typing, keys), so a caller signs in with its CyanHouse credentials, the same
 `Authorization: Basic base64(user:token)` the phone sends to CyanHouse, and CyanHouse
 forwards its caller's.
 

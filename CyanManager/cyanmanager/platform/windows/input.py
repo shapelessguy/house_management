@@ -115,5 +115,5 @@ class WindowsInput:
             with self._lock:
                 _send(items)
 
-    def screenshot(self, window: bool = False) -> None:
-        self.press("alt+ctrl+shift+" + ("d" if window else "s"))
+    def screenshot(self) -> None:
+        self.press("alt+ctrl+shift+s")

@@ -47,12 +47,6 @@
         "enabled": true
       },
       {
-        "keys": "Num9",
-        "action": "SNAPSHOT",
-        "args": {},
-        "enabled": true
-      },
-      {
         "keys": "Num8",
         "action": "TURN_ON_MONITORS",
         "args": {},
@@ -67,12 +61,6 @@
       {
         "keys": "NumSubtract",
         "action": "SHOW_ALARM",
-        "args": {},
-        "enabled": true
-      },
-      {
-        "keys": "Num7",
-        "action": "TYPE_PASSWORD",
         "args": {},
         "enabled": true
       },
@@ -189,7 +177,6 @@
         "Idle for (min)": 120,
         "Idle from": "02:00",
         "Idle to": "08:00",
-        "Screens off": "1, 2",
         "Startup apps": true
       }
     },
@@ -217,7 +204,7 @@
     "Folder Icon": {
       "enabled": true
     },
-    "PC devices": {
+    "Lights": {
       "enabled": true
     }
   },
@@ -225,15 +212,18 @@
     "screens": {
       "hkc-overseas-limited-24n1a-0000000000001-1": {
         "name": "HKC OVERSEAS LIMITED 24N1A",
-        "number": 1
+        "number": 1,
+        "role": "desk"
       },
       "hkc-overseas-limited-24n1a-0000000000001-2": {
         "name": "HKC OVERSEAS LIMITED 24N1A",
-        "number": 2
+        "number": 2,
+        "role": "desk"
       },
       "hisense-electric-co-ltd-hisense-1735156332": {
         "name": "Hisense Electric Co., Ltd. HISENSE",
-        "number": 3
+        "number": 3,
+        "role": "cinema"
       }
     },
     "audio": {
@@ -247,6 +237,10 @@
     "roles": [
       "speakers",
       "headphones"
+    ],
+    "screen_roles": [
+      "desk",
+      "cinema"
     ]
   },
   "hwmonitor": {

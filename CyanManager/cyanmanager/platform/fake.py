@@ -239,8 +239,8 @@ class FakeInput:
     def press(self, key):
         self.done.append(("press", key))
 
-    def screenshot(self, window=False):
-        self.done.append(("screenshot", window))
+    def screenshot(self):
+        self.done.append(("screenshot",))
 
 
 class FakeSound:

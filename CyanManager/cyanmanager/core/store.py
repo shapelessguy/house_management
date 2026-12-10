@@ -24,9 +24,14 @@ _NAME = re.compile(r"^[\w .-]{1,64}$")
 
 def _upgrade(data: dict) -> None:
     """A profile written by an older CyanManager, read as today's: Start&Shutdown is Power,
-    its "Shutdown" checkbox the "When idle" choice (saved as such the next time it is written)."""
+    its "Shutdown" checkbox the "When idle" choice; PC devices is Lights (saved as such the
+    next time it is written). Power's "Screens off" is Devices' to read (core/devices.py)."""
     svc = data.get("services")
-    if not isinstance(svc, dict) or "Start&Shutdown" not in svc or "Power" in svc:
+    if not isinstance(svc, dict):
+        return
+    if "PC devices" in svc and "Lights" not in svc:
+        svc["Lights"] = svc.pop("PC devices")
+    if "Start&Shutdown" not in svc or "Power" in svc:
         return
     old = svc.pop("Start&Shutdown")
     if isinstance(old, dict) and isinstance(old.get("settings"), dict):

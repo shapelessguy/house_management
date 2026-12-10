@@ -21,7 +21,6 @@ dependencies = [
     "PySide6>=6.5",
     "requests>=2.31",
     "openrgb-python>=0.3",
-    "keyring>=25",
     "PyAudioWPatch>=0.2.12; sys_platform == 'win32'",
     "nvidia-ml-py>=12",
 ]

@@ -1,7 +1,6 @@
-"""Desk: what a key does at the desk -- the media keys, screenshots, typing the profile's
-password, sounds -- and the voices (<config dir>/voices/<voice>/*.m4a|wav|mp4: a random clip
-of one, played on the phone's request). The keys and the sounds are the platform's
-(Input and Sound backends); the password is in the OS's keyring ("CyanManager", <profile>).
+"""Desk: what a key does at the desk -- the media keys, a screenshot, typing, sounds -- and the
+voices (<config dir>/voices/<voice>/*.m4a|wav|mp4: a random clip of one, played on the phone's
+request). The keys and the sounds are the platform's (Input and Sound backends).
 
 Nothing keeps running: the actions work whenever there are backends.
 """
@@ -70,7 +69,7 @@ def alarm_wav(seconds: float = 1.5, volume: float = 0.15, rate: int = 44100) -> 
 
 class DeskService(BaseService):
     name = NAME
-    description = "Media keys, screenshots, voices."
+    description = "Media keys, a screenshot, sounds, voices."
     default_enabled = True
 
     def __init__(self, cm, input: "InputBackend | None", sound: "SoundBackend | None", volume=None):
@@ -87,20 +86,6 @@ class DeskService(BaseService):
     @property
     def available(self) -> str | None:
         return None if (self.input or self.sound) else "no keyboard or sound on this platform yet"
-
-    # ------------------------------------------------------------ keys
-
-    def _keys(self) -> "InputBackend":
-        if self.input is None:
-            raise RuntimeError("no keyboard on this platform yet")
-        return self.input
-
-    def type_password(self) -> None:
-        import keyring
-        password = keyring.get_password("CyanManager", self.cm.store.profile)
-        if not password:
-            raise RuntimeError(f"no password in the keyring for CyanManager / {self.cm.store.profile}")
-        self._keys().type_text(password)
 
     # ------------------------------------------------------------ sounds
 
@@ -154,9 +139,7 @@ class DeskService(BaseService):
                 Action("PLAY_PAUSE", "Play or pause the media that is playing.", lambda cm, a: self.input.press("play/pause")),
                 Action("NEXT", "Go to the next track of whatever media is playing.", lambda cm, a: self.input.press("next track")),
                 Action("PREV", "Go to the previous track of whatever media is playing.", lambda cm, a: self.input.press("previous track")),
-                Action("SNAPSHOT", "Take a screenshot of a region.", lambda cm, a: self.input.screenshot(False)),
-                Action("WIN_SNAPSHOT", "Take a screenshot of the active window.", lambda cm, a: self.input.screenshot(True)),
-                Action("TYPE_PASSWORD", "Type this profile's quick password where the cursor is.", lambda cm, a: self.type_password()),
+                Action("SNAPSHOT", "Take a screenshot of a region.", lambda cm, a: self.input.screenshot()),
                 Action("PRESS_KEY", "Press a key or a chord.", lambda cm, a: self.input.press(a["key"]),
                        (Param("key", description='e.g. "enter", "ctrl+c", "play/pause"'),)),
                 Action("TYPE_TEXT", "Type text where the cursor is.", lambda cm, a: self.input.type_text(a["text"]),

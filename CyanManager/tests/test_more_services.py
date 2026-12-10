@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from cyanmanager.api.server import create_app
 from cyanmanager.services.power.service import in_window
-from cyanmanager.services.rgb.service import parse_color
+from cyanmanager.services.lights.service import parse_color
 from cyanmanager.platform.common.keynames import split_chord
 
 
@@ -31,7 +31,7 @@ def wait_for(cond, timeout=3.0):
 def test_every_service_is_registered(cm):
     names = {s.name for s in cm.services.all()}
     assert "Devices" not in names              # the core's: cm.devices
-    assert {"Volume", "CyanHouse", "PC devices", "Desk", "Power", "Audio Stream", "STT",
+    assert {"Volume", "CyanHouse", "Lights", "Desk", "Power", "Audio Stream", "STT",
             "Docling", "Clef-flash", "API Server", "Timer"} <= names
 
 
@@ -165,7 +165,6 @@ def test_screens_off_as_the_old_cyanmanager(cm, monkeypatch):
         return R()
     monkeypatch.setattr("cyanmanager.services.cyanhouse.service.requests.post", post)
     power = cm.services.get("Power")
-    cm.services.set_settings("Power", {"Screens off": ""})   # every screen: KWin's standby
     screens = power.backend.monitors
     monkeypatch.setattr(power.backend, "monitors",
                         lambda on, c=None: (steps.append((f"screens {on}", _t.monotonic())), screens(on, c)))
@@ -198,33 +197,96 @@ def test_screens_off_as_the_old_cyanmanager(cm, monkeypatch):
         house.stop()
 
 
-def test_screens_off_only_those_numbered(cm):
+def test_the_monitors_actions_switch_the_desks_screens(cm):
     power = cm.services.get("Power")
     a, b = cm.displays()[:2]
-    cm.devices.set_screen_number(b.id, 1)
-    cm.services.set_settings("Power", {"Screens off": "1"})
+    assert cm.devices.screen_roles() == ["desk", "cinema"]
     power.monitors_off()
     power._dark = False
-    assert power.backend.screens_switched == [b.connector]
-    cm.services.set_settings("Power", {"Screens off": "7"})
+    assert power.backend.screens_switched is None       # no desk: every screen, the OS's standby
+    for d in cm.displays():
+        if d.id != a.id:
+            cm.devices.set_screen_role(d.id, "desk")    # shared: every screen on the desk
+    cm.devices.set_screen_role(a.id, "cinema")
+    assert cm.store.section("devices")["screens"][a.id] == {"name": a.name, "role": "cinema"}
+    power.monitors_on()
+    assert a.connector not in power.backend.screens_switched and b.connector in power.backend.screens_switched
+    cm.devices.set_screen_role(a.id, "desk")
+    power.monitors_off()
+    power._dark = False
+    assert power.backend.screens_switched is None       # all of them on the desk: the standby again
+    cm.devices.set_screen_number(a.id, 2)
+    cm.devices.set_screen_number(a.id, None)             # its number gone, its role kept
+    assert cm.store.section("devices")["screens"][a.id] == {"name": a.name, "role": "desk"}
+    with pytest.raises(ValueError):
+        cm.devices.set_screen_role(a.id, "kitchen")
+    cm.devices.set_screen_roles(["cinema", "projector"])  # the desk gone: its screens lose it
+    assert all(s["role"] is None for s in cm.devices.screens())
+    power.monitors_off()
+    power._dark = False
+    assert power.backend.screens_switched is None
+
+
+def test_no_desk_screen_connected_switches_only_the_lights(cm):
+    power = cm.services.get("Power")
+    devices = cm.store.section("devices", {}) or {}
+    devices["screens"] = {"gone": {"name": "Old one", "role": "desk"}}
+    cm.store.put_section("devices", devices)
     power.backend.screens_switched = "untouched"
-    with pytest.raises(ValueError, match="Screen 7"):   # no screen 7: said, never every screen
-        power.monitors_off()
-    assert power.backend.screens_switched == "untouched"
-    assert power._lit is False and power._dark is False  # the lights as they were
-    cm.services.set_settings("Power", {"Screens off": ""})
     power.monitors_off()
-    power._dark = False
-    assert power.backend.screens_switched is None       # empty: every screen
+    assert power.backend.screens_switched == "untouched" and power._lit is False
+
+
+def test_powers_screens_off_setting_becomes_the_desk(cm):
+    a, b = cm.displays()[:2]
+    cm.devices.set_screen_number(b.id, 1)
+    services = cm.store.section("services", {})
+    services.setdefault("Power", {}).setdefault("settings", {})["Screens off"] = "1, 2"
+    cm.store.put_section("services", services)
+    roles = {s["id"]: s["role"] for s in cm.devices.screens()}
+    assert roles[b.id] == "desk" and roles[a.id] is None   # not numbered 1 or 2: not on the desk
+    assert "Screens off" not in cm.store.section("services")["Power"]["settings"]
+    assert "Screens off" not in cm.services.settings("Power")
+
+
+def test_the_monitors_flag_becomes_the_desk(cm):
+    a, b = cm.displays()[:2]
+    devices = cm.store.section("devices", {}) or {}
+    devices["screens"] = {a.id: {"name": a.name, "monitors": False}, b.id: {"name": b.name, "number": 1}}
+    cm.store.put_section("devices", devices)
+    roles = {s["id"]: s["role"] for s in cm.devices.screens()}
+    assert roles[a.id] is None and roles[b.id] == "desk"
+    assert all(i == a.id or r == "desk" for i, r in roles.items() if i in {d.id for d in cm.displays()})
+    assert not any("monitors" in v for v in cm.store.section("devices")["screens"].values())
+
+
+def test_the_page_sets_a_screens_role(cm):
+    from fastapi.testclient import TestClient
+    from cyanmanager.api.server import create_app
+    a = cm.displays()[0]
+    c = TestClient(create_app(cm))
+    r = c.put(f"/api/devices/screens/{a.id}", json={"role": "cinema"})
+    assert r.status_code == 200
+    assert next(s for s in r.json()["screens"] if s["id"] == a.id)["role"] == "cinema"
+    assert c.put(f"/api/devices/screens/{a.id}", json={"role": "nope"}).status_code == 400
+    r = c.put("/api/devices/screen-roles", json={"roles": ["desk", "Cinema", "tv"]})
+    assert r.status_code == 200 and r.json()["screen_roles"] == ["desk", "cinema", "tv"]
+
+
+def test_pc_devices_is_read_as_lights():
+    from cyanmanager.core.store import _upgrade
+    d = {"services": {"PC devices": {"enabled": True, "settings": {}}}}
+    _upgrade(d)
+    assert d["services"] == {"Lights": {"enabled": True, "settings": {}}}
 
 
 def test_desk_keys_sounds_and_voices(cm):
     keys, sound = cm.platform.backends["Input"], cm.platform.backends["Sound"]
     cm.services.run_action("PLAY_PAUSE")
-    cm.services.run_action("WIN_SNAPSHOT")
+    cm.services.run_action("SNAPSHOT")
     cm.services.run_action("RING_ALARM")
     cm.services.run_action("SPECIAL")
-    assert keys.done == [("press", "play/pause"), ("screenshot", True)]
+    assert keys.done == [("press", "play/pause"), ("screenshot",)]
     assert sound.played[0][0] == "wav" and sound.played[1] == "shocking.mp3"
     v = cm.platform.config_dir / "voices" / "Emi"
     v.mkdir(parents=True)
@@ -268,7 +330,6 @@ def test_shutdown_window_and_nobody_there(cm):
 
 
 def test_monitors_with_the_lights(cm):
-    cm.services.set_settings("Power", {"Screens off": ""})   # every screen
     cm.services.run_action("SHUTDOWN_MONITORS")
     assert cm.platform.backends["Power"].screens_on is False
     cm.services.run_action("TURN_ON_MONITORS")
@@ -351,37 +412,37 @@ def test_a_service_lists_and_installs_its_missing_packages(cm, tmp_path, monkeyp
 
 
 def test_a_service_runs_its_own_install_script(cm, tmp_path):
-    rgb = cm.services.get("PC devices")
-    (tmp_path / "rgb.sh").write_text("echo hi\n")
+    rgb = cm.services.get("Lights")
+    (tmp_path / "lights.sh").write_text("echo hi\n")
     ran = []
     object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
     object.__setattr__(cm.platform, "run_script", lambda path, env=None, on_output=None: ran.append(path) or (True, ""))
     import unittest.mock as m
     with m.patch.object(type(rgb), "available", property(lambda self: "OpenRGB is not installed")):
-        row = next(r for r in cm.services.describe() if r["name"] == "PC devices")
+        row = next(r for r in cm.services.describe() if r["name"] == "Lights")
         assert row["installable"] and not row["available"]
-        cm.services.install("PC devices")
-        assert wait_for(lambda: ran == [tmp_path / "rgb.sh"] and not cm.services._installing)
+        cm.services.install("Lights")
+        assert wait_for(lambda: ran == [tmp_path / "lights.sh"] and not cm.services._installing)
     object.__setattr__(cm.platform, "install_script", None)
-    assert not next(r for r in cm.services.describe() if r["name"] == "PC devices")["installable"]
+    assert not next(r for r in cm.services.describe() if r["name"] == "Lights")["installable"]
 
 
 def test_a_failed_install_keeps_its_log(cm, tmp_path):
     from cyanmanager.core.deps import summary
     said = "Collecting x\n  error: subprocess-exited-with-error\nERROR: Failed to build 'x'\n[notice] new pip"
     assert summary(said) == "ERROR: Failed to build 'x'"
-    rgb = cm.services.get("PC devices")
-    (tmp_path / "rgb.sh").write_text("")
+    rgb = cm.services.get("Lights")
+    (tmp_path / "lights.sh").write_text("")
     object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
     object.__setattr__(cm.platform, "run_script", lambda path, env=None, on_output=None: (False, said))
     import unittest.mock as m
     with m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
-        cm.services.install("PC devices")
-        assert wait_for(lambda: not cm.services._installing and cm.services.install_log("PC devices"))
-        row = next(r for r in cm.services.describe() if r["name"] == "PC devices")
+        cm.services.install("Lights")
+        assert wait_for(lambda: not cm.services._installing and cm.services.install_log("Lights"))
+        row = next(r for r in cm.services.describe() if r["name"] == "Lights")
     assert row["error"] == "install failed: ERROR: Failed to build 'x'" and row["log"]
     c = TestClient(create_app(cm))
-    assert "subprocess-exited-with-error" in c.get("/api/services/PC devices/log").text
+    assert "subprocess-exited-with-error" in c.get("/api/services/Lights/log").text
 
 
 def test_a_service_is_starting_until_it_has_loaded(cm):
@@ -524,7 +585,6 @@ def test_screens_off_twice_leaves_the_ceiling_light_off(cm, monkeypatch):
     """The ceiling light's "rgb" is a toggle: a second "off" switches only the screens."""
     sent = _room_log(cm, monkeypatch)
     power = cm.services.get("Power")
-    cm.services.set_settings("Power", {"Screens off": ""})   # every screen
     power.monitors_off()
     assert sent.count("top rgb") == 1
     power.monitors_off()
@@ -570,8 +630,8 @@ def test_an_install_log_fills_while_it_runs(cm, tmp_path):
     """What the script says is in the log as it says it, not only once it has ended."""
     import threading
     import unittest.mock as m
-    rgb = cm.services.get("PC devices")
-    (tmp_path / "rgb.sh").write_text("")
+    rgb = cm.services.get("Lights")
+    (tmp_path / "lights.sh").write_text("")
     go_on = threading.Event()
 
     def script(path, env=None, on_output=None):
@@ -582,10 +642,10 @@ def test_an_install_log_fills_while_it_runs(cm, tmp_path):
     object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
     object.__setattr__(cm.platform, "run_script", script)
     with m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
-        cm.services.install("PC devices")
-        assert wait_for(lambda: "downloading" in cm.services.install_log("PC devices"))
-        assert "PC devices" in cm.services._installing and "done" not in cm.services.install_log("PC devices")
-        assert next(r for r in cm.services.describe() if r["name"] == "PC devices")["log"]
+        cm.services.install("Lights")
+        assert wait_for(lambda: "downloading" in cm.services.install_log("Lights"))
+        assert "Lights" in cm.services._installing and "done" not in cm.services.install_log("Lights")
+        assert next(r for r in cm.services.describe() if r["name"] == "Lights")["log"]
         go_on.set()
         assert wait_for(lambda: not cm.services._installing)
 
@@ -640,13 +700,13 @@ def test_torch_installed_from_the_cuda_index_first(tmp_path, monkeypatch):
 def test_a_service_does_not_start_while_it_installs(cm, tmp_path):
     import threading
     import unittest.mock as m
-    rgb = cm.services.get("PC devices")
-    (tmp_path / "rgb.sh").write_text("")
+    rgb = cm.services.get("Lights")
+    (tmp_path / "lights.sh").write_text("")
     go_on = threading.Event()
     object.__setattr__(cm.platform, "install_script", lambda name: tmp_path / f"{name}.sh")
     object.__setattr__(cm.platform, "run_script", lambda path, env=None, on_output=None: go_on.wait(10) or (True, ""))
     with m.patch.object(type(rgb), "available", property(lambda self: "no OpenRGB")):
-        cm.services.install("PC devices")
+        cm.services.install("Lights")
     assert cm.services.why_not(rgb) == "installing"      # its packages may look there before they are
     go_on.set()
     assert wait_for(lambda: not cm.services._installing)
@@ -697,8 +757,8 @@ def test_a_powershell_script_gets_its_own_modules(tmp_path, monkeypatch):
 def test_a_light_waits_for_openrgb_to_find_its_devices(cm, monkeypatch):
     """At the session's start OpenRGB answers before it has found the devices: the colour is
     asked again until it has, but only then -- later, a device that is not there fails at once."""
-    import cyanmanager.services.rgb.service as rgb
-    s = cm.services.get("PC devices")
+    import cyanmanager.services.lights.service as rgb
+    s = cm.services.get("Lights")
     answers = [ConnectionRefusedError(), False, False, True]   # not listening, no device yet x2, set
     asked = []
 

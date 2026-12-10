@@ -1,7 +1,8 @@
 """Power (was Start&Shutdown): the old CyanManager's start and end of the day.
 
 - At start (CyanManager's, once: not again on a profile switch or a change of its settings):
-  the screens and the desk lights on (TURN_ON_MONITORS), and, if set, the profile's start-up
+  the screens and the desk lights on (TURN_ON_MONITORS: the screens whose role in Devices is
+  desk; every one if none is), and, if set, the profile's start-up
   applications started and put in place (STARTUP).
 - While running, every 2 s: the pointer moving (or a key, the page, the phone: any action)
   is someone at the PC. Within the idle window ("Idle from".."Idle to"), nobody for
@@ -12,7 +13,7 @@
   service's); the lights on again if the end is called off.
 
 The pointer, the screens' power, the shutdown (restart, sleep) and the session's end are the platform's
-("Power" backend); the lights are the CyanHouse and PC devices services', reached by their
+("Power" backend); the lights are the CyanHouse and Lights services', reached by their
 actions, so this works, with less, without them.
 """
 from __future__ import annotations
@@ -62,8 +63,6 @@ class PowerService(BaseService):
         Param("Idle for (min)", "integer", "minutes of nobody at the PC before it does it", default=120),
         Param("Idle from", "time", "the window's start", default="02:00"),
         Param("Idle to", "time", "the window's end", default="08:00"),
-        Param("Screens off", "string", "which screens SHUTDOWN_MONITORS turns off, by their number in "
-              "Devices (1, 2...); empty: all of them", default="1, 2"),
         Param("Startup apps", "boolean", "start the profile's start-up applications when CyanManager starts",
               default=False),
     )
@@ -108,11 +107,7 @@ class PowerService(BaseService):
         if not self._started:
             self._started = True
             with self._turning:
-                try:
-                    self._lights_on(screens=True, top_toggle=False)
-                except ValueError as e:        # Screens off names no screen here: the lights still
-                    log.warning("Power: %s", e)
-                    self._lights_on(screens=False, top_toggle=False)
+                self._lights_on(screens=True, top_toggle=False)
         if self.setting("Startup apps") and not self._started_apps:
             self._started_apps = True
             self.startup()
@@ -131,25 +126,19 @@ class PowerService(BaseService):
             log.info("%s %s: %s", topic, command, e)
 
     def _screens(self) -> list[dict] | None:
-        """The screens set in "Screens off" (their numbers in Devices); None: all of them."""
-        want = {int(n) for n in str(self.setting("Screens off") or "").replace(",", " ").split() if n.isdigit()}
-        if not want:
-            return None
-        hit = [{"connector": s["connector"], "name": s["name"]} for s in self.cm.devices.screens()
-               if s["connected"] and s["number"] in want and s["connector"]]
-        if not hit:
-            # said, not done silently: the numbers are a PC's own (its screens' ids), a profile
-            # brought from another PC has none for these screens
-            names = ", ".join(f"Screen {n}" for n in sorted(want))
-            raise ValueError(f"Screens off names {names}, but no screen here has that number: "
-                             "number the screens in Devices (or leave Screens off empty: every screen)")
-        return hit
+        """The desk's screens (their role in Devices); None: all of them."""
+        return self.cm.devices.monitors()
+
+    def _monitors(self, on: bool, targets: list[dict] | None) -> None:
+        """targets None: every screen; [] (no desk screen connected): none."""
+        if targets is None or targets:
+            self.backend.monitors(on, targets)
 
     def monitors_on(self) -> None:
         with self._turning:
             if self._lit:          # already on (they followed the screens): "rgb" would turn the top off
                 self._dark = False
-                self.backend.monitors(True, self._screens())
+                self._monitors(True, self._screens())
                 return
             self._lights_on(screens=True)
 
@@ -167,7 +156,7 @@ class PowerService(BaseService):
         time.sleep(0.1)
         act("TURN_ON_MOUSEPAD")
         if screens:
-            self.backend.monitors(True, targets)
+            self._monitors(True, targets)
         if top_toggle:
             time.sleep(max(0.0, lit + 1 - time.monotonic()))
         self._room("top", "heart")
@@ -196,14 +185,14 @@ class PowerService(BaseService):
     def _monitors_off(self) -> None:
         targets = self._screens()  # first: when it fails, the lights stay as they are
         if self._lit is False:     # the lights are off already: "rgb" again would turn the top on
-            self.backend.monitors(False, targets)
+            self._monitors(False, targets)
             return
         self._lit = False
         act = self.cm.services.try_action
         act("TURN_OFF_MOUSEPAD")
         act("TURN_OFF_MOTHERBOARD")
         self._room("strips", "off")
-        self.backend.monitors(False, targets)
+        self._monitors(False, targets)
         self._room("top", "heart")
         time.sleep(1)
         self._room("top", "rgb")
@@ -299,7 +288,7 @@ class PowerService(BaseService):
 
     def _pc_lights(self, on: bool) -> None:
         try:
-            self.cm.services.get("PC devices").lights(on)
+            self.cm.services.get("Lights").lights(on)
         except Exception as e:
             log.info("PC lights: %s", e)
 
@@ -320,7 +309,7 @@ class PowerService(BaseService):
         if self.backend is None:
             return []
         return [
-            Action("TURN_ON_MONITORS", "Turn on the monitors (Screens off: those only), with the desk lights.", lambda cm, a: self.monitors_on()),
-            Action("SHUTDOWN_MONITORS", "Turn off the monitors (Screens off: those only), with the desk lights.", lambda cm, a: self.monitors_off()),
+            Action("TURN_ON_MONITORS", "Turn on the desk's monitors (their role in Devices), with the desk lights.", lambda cm, a: self.monitors_on()),
+            Action("SHUTDOWN_MONITORS", "Turn off the desk's monitors (their role in Devices), with the desk lights.", lambda cm, a: self.monitors_off()),
             Action("STARTUP", "Start the start-up applications that are not running.", lambda cm, a: self.startup()),
         ]

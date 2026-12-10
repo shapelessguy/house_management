@@ -388,7 +388,9 @@
 <main id="dvview" hidden>
   <section>
     <div class="dvcols">
-      <div><h3>Screens</h3><div class="list" id="dv-screens"></div></div>
+      <div><h3>Screens</h3><div class="list" id="dv-screens"></div>
+        <div class="dv-roles-head"><h3>Roles</h3><span class="meta">the desk's screens: SHUTDOWN_MONITORS turns them off, TURN_ON_MONITORS on</span></div>
+        <div class="dv-roles" id="dv-sroles"></div></div>
       <div><h3>Audio outputs</h3><div class="list" id="dv-audio"></div>
         <div class="dv-roles-head"><h3>Roles</h3><span class="meta">each one a hotkey action that switches the sound to its output</span></div>
         <div class="dv-roles" id="dv-roles"></div></div>
@@ -1499,11 +1501,15 @@ function renderDevices() {
   const sc = $("#dv-screens"); sc.innerHTML = "";
   const n = Math.max(2, devices.screens.length, ...devices.screens.map((s) => s.number || 0));
   const nums = [...Array(n)].map((_, i) => [i + 1, String(i + 1), `Screen ${i + 1}`]);
+  const cap = (r) => r[0].toUpperCase() + r.slice(1);
+  const sroles = devices.screen_roles.map((r) => [r, cap(r)]);
   for (const s of devices.screens) {
     const meta = s.connected ? `${s.connector} · ${s.width}×${s.height}` : "not connected";
+    const ctl = document.createDocumentFragment();
+    ctl.append(seg(sroles, s.role, (v) => put("screens", s.id, { role: v }, v ? `${s.name}: ${v}` : `${s.name}: no role`)),
+      seg(nums, s.number, (v) => put("screens", s.id, { number: v }, v ? `${s.name}: Screen ${v}` : `${s.name}: no number`)));
     sc.appendChild(row(s.name, meta, !s.connected, s.primary, "primary", "Make primary",
-      () => put("screens", s.id, { primary: true }, `${s.name} is primary`),
-      seg(nums, s.number, (v) => put("screens", s.id, { number: v }, v ? `${s.name}: Screen ${v}` : `${s.name}: no number`))));
+      () => put("screens", s.id, { primary: true }, `${s.name} is primary`), ctl));
   }
 
   const au = $("#dv-audio"); au.innerHTML = "";
@@ -1514,6 +1520,25 @@ function renderDevices() {
       () => put("audio", o.id, { default: true }, `Playing through ${o.name}`),
       seg(roles, o.role, (v) => put("audio", o.id, { role: v }, v ? `${o.name}: ${v}` : `${o.name}: no role`))));
   }
+  // the roles a screen can have, several screens each: the desk's go off and on with the monitors' actions
+  const putSRoles = (list, ok) => act(async () => { devices = await api("PUT", "/api/devices/screen-roles", { roles: list }); }, ok);
+  const srl = $("#dv-sroles");
+  srl.innerHTML = devices.screen_roles.map((r) => {
+    const scs = devices.screens.filter((s) => s.role === r).sort((a, b) => b.connected - a.connected);
+    const on = scs.length ? scs.map((s) => s.connected ? `<b>${esc(s.name)}</b>` : `<s title="not connected">${esc(s.name)}</s>`).join(", ")
+                          : "no screen yet";
+    return `<div class="role"><div class="rn">${esc(cap(r))}</div>
+      <div class="rl-out" title="${esc(scs.map((s) => s.name).join(", "))}">${on}</div>
+      ${r === "desk" ? `<code title="Power's actions turn these screens off and on">SHUTDOWN_MONITORS</code>` : ""}
+      <button class="x" data-srole="${esc(r)}" title="Remove the role ${esc(r)}">✕</button></div>`;
+  }).join("") + `<label class="role add"><input id="dv-newsrole" maxlength="32" placeholder="+ Add a role" title="A new role (Enter): e.g. projector"></label>`;
+  srl.querySelectorAll("[data-srole]").forEach((b) => b.onclick = () =>
+    putSRoles(devices.screen_roles.filter((r) => r !== b.dataset.srole), `Role ${b.dataset.srole} removed`));
+  $("#dv-newsrole").onkeydown = (e) => {
+    const v = e.target.value.trim();
+    if (e.key === "Enter" && v) putSRoles([...devices.screen_roles, v], `Role ${v} added`);
+  };
+
   // the roles an output can have: each one an action (SPEAKERS) that switches to its output
   const putRoles = (list, ok) => act(async () => { devices = await api("PUT", "/api/devices/roles", { roles: list }); }, ok);
   const rl = $("#dv-roles");

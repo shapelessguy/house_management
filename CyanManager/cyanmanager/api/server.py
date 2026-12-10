@@ -338,12 +338,15 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
     @app.put("/api/devices/screens/{screen_id:path}")
     def screen_number(screen_id: str, body: dict):
         """{"number": 1} (or null): this screen is Screen 1, whoever was takes its old number;
+        {"role": one of the screen roles, or null} (several screens may share one);
         {"primary": true}: make it the primary screen now."""
         try:
             if body.get("primary"):
                 cm.set_primary([screen_id])
             if "number" in body:
                 cm.devices.set_screen_number(screen_id, body["number"])
+            if "role" in body:
+                cm.devices.set_screen_role(screen_id, body["role"])
             return cm.devices.describe()
         except KeyError as e:
             raise HTTPException(status_code=404, detail=str(e))
@@ -351,6 +354,17 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(e))
         except ProfileError as e:
             raise HTTPException(status_code=400, detail=str(e))
+
+    @app.put("/api/devices/screen-roles")
+    def screen_roles(body: dict):
+        """{"roles": ["desk", "cinema"]}: the roles a screen can have (desk: the monitors' actions)."""
+        roles = body.get("roles")
+        if not isinstance(roles, list):
+            raise bad(ValueError('{"roles": [...]}'))
+        try:
+            return cm.devices.set_screen_roles(roles)
+        except ValueError as e:
+            raise bad(e)
 
     @app.put("/api/devices/roles")
     def audio_roles(body: dict):
