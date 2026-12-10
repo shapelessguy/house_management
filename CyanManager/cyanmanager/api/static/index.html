@@ -128,8 +128,10 @@
   /* hotkeys and services: side by side, as many per row as fit (2-3 on a wide screen) */
   #hk-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); align-items: start; }
   /* services: masonry, each card right under the one above (no holes beside a tall one), even gaps both ways */
-  #sv-list { display: block; columns: 3 480px; column-gap: 12px; }
-  #sv-list > .svcard { break-inside: avoid; margin-bottom: 12px; }
+  /* columns of our own (renderServices): a card unfolding pushes down only those under it,
+     none moves to another column */
+  #sv-list { display: flex; gap: 12px; align-items: flex-start; }
+  #sv-list > .svcol { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
   /* the desktops' title bar as tall in both views: the layout's has the Apply button, the live one none */
   #deskbar > .bar { min-height: 34px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
@@ -235,7 +237,10 @@
   #toast.err { color: var(--err); } #toast.err::before { content: "✕"; color: var(--err); }
   /* a service: its row, its log and its settings in one box */
   .svcard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .svcard.dim { opacity: .55; }
+  /* a service turned off: only its name and description faded; its buttons and settings as usual */
+  .svcard.dim > .row .name { opacity: .55; }
+  button.fold svg { transition: transform .15s; }
+  button.fold.open svg { transform: rotate(180deg); }
   .svcard > .row { background: none; border: none; border-radius: 0; }
   .svcard > .row .title { display: flex; align-items: center; margin-bottom: 6px; }
   /* a service's settings: a grid of fields, each its name above its box, the boxes as tall and as
@@ -1528,6 +1533,8 @@ function renderDevices() {
 }
 
 const openLogs = new Set(), logText = {};
+const openSettings = new Set((() => { try { return JSON.parse(localStorage.getItem("cm.svopen") || "[]"); } catch { return []; } })());
+const CHEVRON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
 const POWER_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>`;
 const pendingSv = {};       // turned on/off from here, the answer not back yet
 const SV_TEXT = { running: "Running", starting: "Starting", stopping: "Stopping", stopped: "Stopped", failed: "Failed",
@@ -1537,24 +1544,37 @@ async function loadLog(name) {
   logText[name] = r.ok ? await r.text() : `(${r.status})`;
   renderServices();
 }
+const SV_COL_MIN = 480, SV_COL_MAX = 3, SV_GAP = 12;
+function svColumns() {
+  const w = $("#sv-list").clientWidth || window.innerWidth;
+  return Math.max(1, Math.min(SV_COL_MAX, Math.floor((w + SV_GAP) / (SV_COL_MIN + SV_GAP))));
+}
+let svCols = 0;
+new ResizeObserver(() => { if (services && svColumns() !== svCols) renderServices(); }).observe($("#sv-list"));
 function renderServices() {
   if (!services) return;
   const list = $("#sv-list"); list.innerHTML = "";
-  for (const s of services) {
+  svCols = svColumns();
+  const per = Math.ceil(services.length / svCols);     // in order, top to bottom, then the next column
+  const cols = Array.from({ length: svCols }, () => list.appendChild(Object.assign(document.createElement("div"), { className: "svcol" })));
+  for (const [i, s] of services.entries()) {
     const missing = s.missing && s.missing.length, canInstall = s.installable || s.installing;
     const status = pendingSv[s.name] || s.status;
+    const hasSettings = !!(s.settings && s.settings.length), unfolded = hasSettings && (openSettings.has(s.name) || !!pendingSet[s.name]);   // unsaved edits stay in view
     const card = document.createElement("div"); card.className = "svcard" + (s.enabled ? "" : " dim");
     const row = document.createElement("div");
     row.className = "row";
     row.innerHTML = `
       <div class="name"><div class="title"><span class="pill ${status}"><i></i>${SV_TEXT[status] || status}</span>${esc(s.name)}</div>
         <div class="meta">${esc(s.error || s.why || s.description)}</div></div>
+      ${hasSettings ? `<button class="ico fold${unfolded ? " open" : ""}" data-fold title="${unfolded ? "Hide its settings" : "Show its settings"}">${CHEVRON}</button>` : ""}
       ${s.page ? `<a class="btn" href="${esc(s.page)}" target="_blank" rel="noopener" title="Its page, in a new tab">Open</a>` : ""}
       ${s.log ? `<button data-log>${openLogs.has(s.name) ? "Hide log" : "Log"}</button>` : ""}
       ${canInstall ? `<button data-install ${s.installing ? "disabled" : ""}>Install</button>`
         : `<button data-restart ${s.running || s.error ? "" : "disabled"}>Restart</button>`}
-      <button class="pw${s.enabled ? " on" : ""}" data-on ${s.available || canInstall ? "" : "disabled"}
-        title="${s.enabled ? "On: click to turn it off" : "Off: click to turn it on"}">${POWER_ICON}</button>`;
+      <button class="pw${s.enabled ? " on" : ""}" data-on ${s.available || s.enabled ? "" : "disabled"}
+        title="${s.enabled ? "On: click to turn it off" : s.available ? "Off: click to turn it on"
+          : canInstall ? "Install it first" : "It cannot run here"}">${POWER_ICON}</button>`;
     row.querySelector("[data-on]").onclick = async () => {
       const on = !s.enabled;
       if (s.available) { pendingSv[s.name] = on ? "starting" : "stopping"; renderServices(); }
@@ -1566,6 +1586,12 @@ function renderServices() {
       act(() => api("POST", `/api/services/${encodeURIComponent(s.name)}/restart`), `${s.name} restarted`);
     if (ins) ins.onclick = () => { delete logText[s.name]; openLogs.add(s.name);   // its log open: it fills as it runs
       act(() => api("POST", `/api/services/${encodeURIComponent(s.name)}/install`), `${s.name}: installing (this can take minutes)`); };
+    const fd = row.querySelector("[data-fold]");
+    if (fd) fd.onclick = () => {
+      if (!openSettings.delete(s.name)) openSettings.add(s.name);
+      try { localStorage.setItem("cm.svopen", JSON.stringify([...openSettings])); } catch {}
+      renderServices();
+    };
     const lg = row.querySelector("[data-log]");
     if (lg) lg.onclick = () => {
       if (openLogs.delete(s.name)) return renderServices();
@@ -1579,8 +1605,8 @@ function renderServices() {
       if (s.installing) requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });   // follows what it says
       if (!(s.name in logText)) loadLog(s.name);
     }
-    if (s.settings && s.settings.length) card.appendChild(settingsRow(s));
-    list.appendChild(card);
+    if (unfolded) card.appendChild(settingsRow(s));
+    cols[Math.floor(i / per)].appendChild(card);
   }
 }
 
