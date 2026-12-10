@@ -2168,7 +2168,11 @@ button.glyph-btn:disabled { opacity: 0.2; }
    * so the whole panel scrolls as one). */
   .mv-body { flex-direction: column; overflow-y: auto; }
   .mv-player { flex: 0 0 auto; max-width: none; width: 100%; overflow: visible; }
-  .mv-library { min-height: 300px; }
+  /* At least about half the height for the files (on a staging tab, the
+   * TO PROCESS and DONE panes together), the player or file page under them. */
+  .mv-library { min-height: max(300px, 55vh); }
+  /* Documents' help page under the files is just in the way here. */
+  .mv-player.mv-docshelp { display: none; }
 }
 .mv-note { margin: 0; color: #ffcf8b; }
 /* The film library's player window (FilmDialog). */

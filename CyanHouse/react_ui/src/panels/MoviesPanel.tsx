@@ -2366,7 +2366,10 @@ export function MoviesPanel() {
           opens pictures full screen. */}
       {sideColumn && (!narrow || sheet) && (
       <aside
-        className={"mv-player" + (sheet ? " mv-sheet" : "")}
+        className={"mv-player" + (sheet ? " mv-sheet" : "")
+                   // Resting on Documents' help page, which goes when the
+                   // columns stack (styles.css): it would push the files away.
+                   + (!viewFile && !selected && tab === ":documents" ? " mv-docshelp" : "")}
       >
         {/* The film has its own ✕ in its title row; a file's page gets a
             way back to the folder it is in (its name is in the page below). */}
