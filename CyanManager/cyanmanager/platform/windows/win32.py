@@ -164,6 +164,14 @@ GetWindowRect = _proto(user32, "GetWindowRect", W.BOOL, W.HWND, ctypes.POINTER(R
 GetWindowPlacement = _proto(user32, "GetWindowPlacement", W.BOOL, W.HWND, ctypes.POINTER(WINDOWPLACEMENT))
 GetForegroundWindow = _proto(user32, "GetForegroundWindow", W.HWND)
 SetForegroundWindow = _proto(user32, "SetForegroundWindow", W.BOOL, W.HWND)
+AllowSetForegroundWindow = _proto(user32, "AllowSetForegroundWindow", W.BOOL, W.DWORD)
+ASFW_ANY = 0xFFFFFFFF
+
+
+def allow_any_foreground() -> None:
+    """Pass this process's right to take the focus (it has it right after its hotkey) to the
+    next program that asks: a window of a helper process of ours."""
+    AllowSetForegroundWindow(ASFW_ANY)
 SetWindowPos = _proto(user32, "SetWindowPos", W.BOOL, W.HWND, W.HWND, ctypes.c_int, ctypes.c_int,
                       ctypes.c_int, ctypes.c_int, W.UINT)
 ShowWindow = _proto(user32, "ShowWindow", W.BOOL, W.HWND, ctypes.c_int)

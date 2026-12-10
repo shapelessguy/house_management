@@ -66,16 +66,6 @@ def test_shortcut_program():
     assert shortcut_program(r"C:\x\readme.txt") == ""
 
 
-def test_the_windows_tools_ship_with_the_code():
-    """What the services run on Windows comes with a clone: nothing to copy from anywhere."""
-    from pathlib import Path
-    import cyanmanager.platform.windows as win
-    tools = Path(win.__file__).parent / "tools"
-    for exe in ("Timer/Timer.exe", "Timer/Timer.dll",
-                "Timer/Timer.runtimeconfig.json"):
-        assert (tools / exe).is_file(), exe
-
-
 def test_programs_are_found_in_every_tools_folder(tmp_path):
     from cyanmanager.platform.common.programs import Programs
     installed, shipped = tmp_path / "tools", tmp_path / "shipped"

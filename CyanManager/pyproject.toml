@@ -41,7 +41,7 @@ filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.setuptools.package-data]
 "cyanmanager.api" = ["static/*"]
-"cyanmanager.platform.windows" = ["pnp.ids", "tools/*/*", "presentmon/*"]
+"cyanmanager.platform.windows" = ["pnp.ids", "presentmon/*"]
 "cyanmanager.platform.common.osd" = ["*.png"]
 "cyanmanager.platform.common.folder_icon" = ["icon.svg", "icon.ico"]
 "cyanmanager.services.desk" = ["sounds/*"]

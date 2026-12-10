@@ -1,4 +1,4 @@
-"""The Timer's program, the old CyanManager's Timer (tools/Timer, WinForms) drawn again in Qt:
+"""The Timer's program, the old CyanManager's Timer (a WinForms Timer.exe) drawn again in Qt:
 a "show" line on its input opens one (a timer not started yet gives way to it), and it says
 "ring" on its output when one ends; it quits when its input ends.
 

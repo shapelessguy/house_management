@@ -12,7 +12,7 @@ def create() -> Platform:
     from ..common.processes import PsutilProcesses
     from ..common.rules import WindowsRules
     from ..common.admin import AdminHelper, AdminLauncher, Forwarded
-    from . import admin
+    from . import admin, win32
     from .autostart import RunKeyAutostart
     from .catalog import StartMenuCatalog
     from .desktop import WinDesktop
@@ -30,7 +30,7 @@ def create() -> Platform:
     from .input import WindowsInput
     from .power import WindowsPower
     from cyanmanager.services.timer import NAME as TIMER
-    from .timer import WindowsTimer
+    from ..common.timer import TimerProcess
     from cyanmanager.services.hwmonitor import NAME as HWMONITOR
     from ..common.sensors import Combined, NvmlSensors, PsutilSensors
     from .sensors import Helper as SensorsHelper
@@ -47,13 +47,8 @@ def create() -> Platform:
 
     cfg = config_dir()
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-    # the programs, found by name: Timer.exe shipped with
-    # the code (platform/windows/tools/); llama-server... installed into <project>/tools/
-    bundled = Path(__file__).parent / "tools"
-    programs = Programs([cfg / "tools", bundled], {"openrgb": [rf"{pf}\OpenRGB\OpenRGB.exe"]})
-
-    def tool(name: str) -> Path:
-        return Path(programs.find(name) or bundled / name / f"{name}.exe")
+    # the programs, found by name: llama-server... installed into <project>/tools/
+    programs = Programs([cfg / "tools"], {"openrgb": [rf"{pf}\OpenRGB\OpenRGB.exe"]})
 
     volume = WindowsVolume()
     helper = AdminHelper(admin.MODULE, admin.spawn)   # every window move and input goes through it
@@ -65,7 +60,7 @@ def create() -> Platform:
         POWER: WindowsPower(),
         AUDIO_STREAM: WindowsCapture(),
         HWMONITOR: Combined(PsutilSensors(), NvmlSensors(), SensorsHelper(helper)),
-        TIMER: WindowsTimer(tool("Timer")),
+        TIMER: TimerProcess(lend_focus=win32.allow_any_foreground),   # it puts itself below the pointer
         FOLDER_ICON: WindowsFolderIconMenu(),
     }
     catalog = StartMenuCatalog()

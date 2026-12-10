@@ -16,11 +16,15 @@ GAP = 12            # px between the pointer and a timer's top edge
 
 
 class TimerProcess:
-    def __init__(self, env: dict[str, str] | None = None, place: Callable[[int, str], None] | None = None):
+    def __init__(self, env: dict[str, str] | None = None, place: Callable[[int, str], None] | None = None,
+                 lend_focus: Callable[[], None] | None = None):
         """place(pid, title): put that window of the program right below the pointer, where
-        the program cannot (an X11 window on Wayland); None: it places them itself."""
+        the program cannot (an X11 window on Wayland); None: it places them itself.
+        lend_focus(): called right before a timer opens, to let the program take the focus
+        (Windows gives it only to the process the hotkey came to)."""
         self.env = env or {}
         self.place = place
+        self.lend_focus = lend_focus
         self._proc: subprocess.Popen | None = None
         self._ring: Callable[[], None] | None = None
         self._lock = threading.Lock()
@@ -62,6 +66,11 @@ class TimerProcess:
         if self._ring is None:
             raise RuntimeError("the timer is not running")
         self.start(self._ring)        # again, if it died
+        if self.lend_focus is not None:
+            try:
+                self.lend_focus()
+            except Exception as e:
+                log.info("the timer may open without the focus: %s", e)
         with self._lock:
             self._proc.stdin.write("show place\n" if self.place else "show\n")
             self._proc.stdin.flush()
