@@ -66,6 +66,22 @@ SUB_EXT = movies.SUB_EXT | {".idx"}
 # A folder's own settings for Windows and KDE (its icon, its view): part of
 # the folder, not something in it, so listings leave them out.
 FOLDER_META = {"desktop.ini", ".directory", ".dir_info.ico", ".hidden"}
+# The server's own files among the user's: sharing rules and encrypted
+# folders' keys (folder_access), the phone sync's record, the bin.
+SERVER_FILES = {".cyanhouse.json", ".cyanhouse-vault.json", ".syncmd.json", ".trash"}
+# ...and its work in progress: uploads arriving (uploads.py), remuxes
+# (.X.muxing.mkv), subtitles copied in for one (.X.uploaded-ID.srt,
+# .X.gen-LANG.srt), MP3 conversions and track extractions.
+SERVER_TEMP = re.compile(
+    r"^\.(converting-|extracting-)|^\..*(\.cyanpart-|\.muxing\.mkv$|\.uploaded-[^./]+\.[^./]+$|\.gen-[^./]+\.srt$)")
+
+
+def listed(name: str) -> bool:
+    """Whether a browse listing shows this file or folder. Names starting
+    with a dot are shown like any other; only these exceptions are not."""
+    return not (name.lower() in FOLDER_META or name in SERVER_FILES or SERVER_TEMP.search(name))
+
+
 JUNK_NAMES = {"rarbg.txt", "downloaded_from.txt", "readme.txt", "desktop.ini", "thumbs.db"}
 JUNK_EXT = {".nfo", ".txt", ".url", ".sfv", ".md5", ".jpg", ".png", ".exe"}
 
@@ -1530,7 +1546,7 @@ def _browse(area_name: str) -> list[dict]:
         # landing in it, say — and every repeat would be counted (see
         # UNIQUE_NAMES).
         dirnames[:] = sorted(
-            {d for d in dirnames if d != TRASH_DIR and not d.startswith(".")})
+            {d for d in dirnames if d != TRASH_DIR and listed(d)})
         if len(out) >= BROWSE_MAX_ENTRIES:
             truncated = True
             break
@@ -1553,7 +1569,7 @@ def _browse(area_name: str) -> list[dict]:
             })
 
         for name in sorted(set(filenames)):
-            if name.startswith(".") or name.lower() in FOLDER_META:
+            if not listed(name):
                 continue
             path = here / name
             if not path.is_file():   # a broken symlink lists as a filename
