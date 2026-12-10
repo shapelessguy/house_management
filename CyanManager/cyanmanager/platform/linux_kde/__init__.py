@@ -33,6 +33,8 @@ from .capture import KdeCapture
 from .input import KdeInput
 from .kwin import KWinBridge
 from .power import KdePower
+from .folder_icon import KdeFolderIconMenu
+from cyanmanager.services.folder_icon import NAME as FOLDER_ICON
 
 
 def create() -> Platform:
@@ -49,6 +51,7 @@ def create() -> Platform:
         AUDIO_STREAM: KdeCapture(),
         TIMER: kde_timer(bridge),
         HWMONITOR: Combined(PsutilSensors(), NvmlSensors(), IntelGpuSensors(), MangoHudFps()),
+        FOLDER_ICON: KdeFolderIconMenu(),
     }
     return Platform(key="linux", name="linux_kde", desktop=KdeDesktop(bridge), processes=PsutilProcesses(),
                     catalog=DesktopEntryCatalog(), config_dir=config_dir(),

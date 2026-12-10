@@ -86,3 +86,28 @@ own module. The profile's `"services": {"Volume": {"enabled": true}}` says which
 run; a profile switch or an on/off from the page starts and stops them at once.
 `serve` runs the profile's services (`--no-services`: none); `python -m cyanmanager
 services` lists them, `service NAME on|off` sets one in the profile.
+
+### Folder Icon
+
+On, the file manager has **Folder icon…** on a folder's right-click menu; off, it has not
+(quitting CyanManager leaves it: the window is a program of its own). The window
+(`platform/common/folder_icon/`) picks an image from the PC or the internet (Iconify icons,
+Openverse pictures, a pasted link; downloads go to an icon library folder first) and writes
+`.dir_info.ico` (16-256 px) into the folder, then points Linux (`.directory`), Windows
+(`desktop.ini`) or both at it: the window's slider, which shows what the folder has, else the
+last choice. The menu entry per OS:
+
+- **linux_kde**: a service menu, `~/.local/share/kio/servicemenus/cyanmanager-folder-icon.desktop`.
+  On a network mount KIO ignores `.directory` unless `kdeglobals` › `PreviewSettings` ›
+  `EnableRemoteFolderThumbnail` is on: the window turns it on the first time it gives such a
+  folder a Linux icon.
+- **windows**: `HKCU\Software\Classes\Directory\shell\CyanManagerFolderIcon` (no admin; on
+  Windows 11 under "Show more options"). The window sets the attributes Explorer wants (the
+  folder read-only, `desktop.ini` hidden and system) and tells Explorer the icon changed.
+
+Choosing from the PC is Qt's own file dialog on both OSes, a grid of previews taken from the
+file manager's thumbnail cache (`thumbs.py`: `~/.cache/thumbnails` on Linux, which it also fills;
+Explorer's cache through the shell on Windows), decoded by itself only when the cache has none.
+
+It remembers the icon library, the slider's default and the last image folder through
+QSettings: `~/.config/CyanManager/FolderIcon.conf`, the registry on Windows.

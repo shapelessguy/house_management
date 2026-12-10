@@ -29,6 +29,7 @@ def install(cm: "CyanManager") -> None:
     from .cyanhouse import CyanHouseService
     from .desk import DeskService
     from .docling import DoclingService
+    from .folder_icon import NAME as FOLDER_ICON, FolderIconService
     from .hwmonitor import NAME as HWMONITOR, HardwareMonitorService
     from .ports import INPUT, PROGRAMS, SOUND
     from .power import NAME as POWER, PowerService
@@ -50,5 +51,6 @@ def install(cm: "CyanManager") -> None:
         ClefService(cm, b.get(PROGRAMS)),
         ApiServerService(cm, b.get(INPUT)),
         HardwareMonitorService(cm, b.get(HWMONITOR)),
+        FolderIconService(cm, b.get(FOLDER_ICON)),
     ):
         cm.services.register(s)

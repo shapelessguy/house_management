@@ -1,0 +1,87 @@
+"""Folder Icon on Windows: Explorer's right-click entry for folders is a verb under the user's
+classes (HKCU\\Software\\Classes\\Directory\\shell\\CyanManagerFolderIcon, no admin needed; on
+Windows 11 it is under "Show more options"), and this module is the program it runs:
+pythonw -m cyanmanager.platform.windows.folder_icon_window FOLDER.
+
+What the window needs from Windows: file attributes (SetFileAttributesW: desktop.ini hidden and
+system, the folder read-only, else Explorer ignores desktop.ini) and SHChangeNotify, so Explorer
+draws the new icon without a restart. Explorer shows folder icons on network shares too: nothing
+to allow there. winreg and ctypes are imported where used: command() is pure."""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+KEY = r"Software\Classes\Directory\shell\CyanManagerFolderIcon"
+MODULE = "cyanmanager.platform.windows.folder_icon_window"
+ICON = r"%SystemRoot%\System32\imageres.dll,-3"       # a folder
+
+SHCNE_UPDATEDIR, SHCNE_UPDATEITEM, SHCNE_ASSOCCHANGED = 0x1000, 0x2000, 0x08000000
+SHCNF_IDLIST, SHCNF_PATHW = 0x0, 0x5
+INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
+
+
+def command(python: str) -> str:
+    """The verb's command: windowless Python running this module on the folder."""
+    exe = Path(python)
+    windowless = exe.with_name("pythonw.exe")
+    exe = windowless if windowless.is_file() else exe
+    return subprocess.list2cmdline([str(exe), "-m", MODULE]) + ' "%1"'
+
+
+class WindowsFolderIconMenu:
+    def __init__(self, python: str | None = None):
+        self.python = python or sys.executable
+
+    def installed(self) -> bool:
+        import winreg
+        try:
+            winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY).Close()
+            return True
+        except FileNotFoundError:
+            return False
+
+    def install(self) -> None:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as k:
+            winreg.SetValueEx(k, "MUIVerb", 0, winreg.REG_SZ, "Folder icon…")
+            winreg.SetValueEx(k, "Icon", 0, winreg.REG_EXPAND_SZ, ICON)
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY + r"\command") as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, command(self.python))
+
+    def remove(self) -> None:
+        import winreg
+        for key in (KEY + r"\command", KEY):          # DeleteKey takes no key with subkeys
+            try:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+            except FileNotFoundError:
+                pass
+
+
+class WindowsFolderOps:
+    def set_attributes(self, path: Path, add: int = 0, remove: int = 0) -> None:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        k32.GetFileAttributesW.restype = ctypes.c_uint32
+        attrs = k32.GetFileAttributesW(str(path))
+        if attrs == INVALID_FILE_ATTRIBUTES:
+            return
+        new = (attrs | add) & ~remove
+        if new != attrs:
+            k32.SetFileAttributesW(str(path), new)
+
+    def is_network(self, path: Path) -> bool:
+        return False                 # Explorer reads desktop.ini on shares as well
+
+    def allow_network_icons(self) -> bool:
+        return False
+
+    def changed(self, folder: Path) -> None:
+        import ctypes
+        shell32 = ctypes.windll.shell32
+        shell32.SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, ctypes.c_wchar_p(str(folder)), None)
+        shell32.SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, ctypes.c_wchar_p(str(folder.parent)), None)
+        # the same .ico name with a new picture: Explorer's icon cache keeps the old one otherwise
+        shell32.SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None)
+

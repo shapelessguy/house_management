@@ -34,6 +34,8 @@ def create() -> Platform:
     from cyanmanager.services.hwmonitor import NAME as HWMONITOR
     from ..common.sensors import Combined, NvmlSensors, PsutilSensors
     from .sensors import Helper as SensorsHelper
+    from cyanmanager.services.folder_icon import NAME as FOLDER_ICON
+    from .folder_icon import WindowsFolderIconMenu
     import os
     import winsound
 
@@ -64,6 +66,7 @@ def create() -> Platform:
         AUDIO_STREAM: WindowsCapture(),
         HWMONITOR: Combined(PsutilSensors(), NvmlSensors(), SensorsHelper(helper)),
         TIMER: WindowsTimer(tool("Timer")),
+        FOLDER_ICON: WindowsFolderIconMenu(),
     }
     catalog = StartMenuCatalog()
     return Platform(key="windows", name="windows", desktop=Forwarded(WinDesktop(), helper, admin.DESKTOP), processes=PsutilProcesses(),
