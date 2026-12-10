@@ -207,10 +207,26 @@
         "History": 60,
         "Plugins": "plugins/cyanserver.py"
       }
+    },
+    "Folder Icon": {
+      "enabled": true
     }
   },
   "devices": {
-    "screens": {},
+    "screens": {
+      "hkc-overseas-limited-24n1a-0000000000001-1": {
+        "name": "HKC OVERSEAS LIMITED 24N1A",
+        "number": 1
+      },
+      "hkc-overseas-limited-24n1a-0000000000001-2": {
+        "name": "HKC OVERSEAS LIMITED 24N1A",
+        "number": 2
+      },
+      "hisense-electric-co-ltd-hisense-1735156332": {
+        "name": "Hisense Electric Co., Ltd. HISENSE",
+        "number": 3
+      }
+    },
     "audio": {
       "windows": {
         "{0.0.0.00000000}.{985656b7-f9f7-4263-879b-0fd268fc5de9}": {
