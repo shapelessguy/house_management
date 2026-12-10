@@ -409,17 +409,15 @@
       },
       "startup": true,
       "placement": {
-        "desktops": [
-          3
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+        "desktops": [],
+        "display_id": "hisense-electric-co-ltd-hisense-1735156332",
         "rect": {
-          "x": 960,
-          "y": 0,
+          "x": 193,
+          "y": 92,
           "width": 960,
           "height": 1080
         },
-        "state": "normal",
+        "state": "maximized",
         "enabled": true,
         "on_top": false
       }
@@ -604,7 +602,7 @@
       "enabled": true,
       "settings": {
         "Mouse Jiggle": false,
-        "Shutdown": true,
+        "Shutdown": false,
         "Inactivity to Shutdown": 120,
         "Shutdown from": "02:00",
         "Shutdown to": "08:00",
@@ -632,6 +630,9 @@
         "History": 60,
         "Plugins": "plugins/cyanserver.py"
       }
+    },
+    "Folder Icon": {
+      "enabled": true
     }
   },
   "devices": {
