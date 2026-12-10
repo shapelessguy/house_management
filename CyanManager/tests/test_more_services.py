@@ -31,27 +31,29 @@ def wait_for(cond, timeout=3.0):
 def test_every_service_is_registered(cm):
     names = {s.name for s in cm.services.all()}
     assert "Devices" not in names              # the core's: cm.devices
-    assert {"Volume", "CyanHouse", "PC devices", "Desk", "Start&Shutdown", "Audio Stream", "STT",
+    assert {"Volume", "CyanHouse", "PC devices", "Desk", "Power", "Audio Stream", "STT",
             "Docling", "Clef-flash", "API Server", "Timer"} <= names
 
 
 def test_settings_have_defaults_and_are_checked(cm):
-    s = cm.services.settings("Start&Shutdown")
-    assert s["Shutdown from"] == "02:00" and s["Shutdown"] is False
-    cm.services.set_settings("Start&Shutdown", {"Shutdown from": "1:5", "Shutdown": "true"})
-    s = cm.services.settings("Start&Shutdown")
-    assert s["Shutdown from"] == "01:05" and s["Shutdown"] is True
+    s = cm.services.settings("Power")
+    assert s["Idle from"] == "02:00" and s["When idle"] == "Nothing"
+    cm.services.set_settings("Power", {"Idle from": "1:5", "When idle": "Sleep"})
+    s = cm.services.settings("Power")
+    assert s["Idle from"] == "01:05" and s["When idle"] == "Sleep"
     with pytest.raises(ValueError):
-        cm.services.set_settings("Start&Shutdown", {"Shutdown from": "25:00"})
+        cm.services.set_settings("Power", {"Idle from": "25:00"})
+    with pytest.raises(ValueError):
+        cm.services.set_settings("Power", {"When idle": "Explode"})
     with pytest.raises(ValueError):
         cm.services.set_settings("Clef-flash", {"Quantization": "Q2"})
     with pytest.raises(ValueError):
-        cm.services.set_settings("Start&Shutdown", {"nope": 1})
+        cm.services.set_settings("Power", {"nope": 1})
     c = TestClient(create_app(cm))
-    rows = c.put("/api/services/Start&Shutdown/settings", json={"Shutdown": False}).json()
-    power = next(r for r in rows if r["name"] == "Start&Shutdown")
-    assert {x["name"]: x["value"] for x in power["settings"]}["Shutdown"] is False
-    assert c.put("/api/services/Start&Shutdown/settings", json={"x": 1}).status_code == 400
+    rows = c.put("/api/services/Power/settings", json={"When idle": "Nothing"}).json()
+    power = next(r for r in rows if r["name"] == "Power")
+    assert {x["name"]: x["value"] for x in power["settings"]}["When idle"] == "Nothing"
+    assert c.put("/api/services/Power/settings", json={"x": 1}).status_code == 400
 
 
 def test_devices_numbers_and_roles(cm):
@@ -162,8 +164,8 @@ def test_screens_off_as_the_old_cyanmanager(cm, monkeypatch):
         steps.append((url.rsplit("/", 1)[1] + " " + json["command"], _t.monotonic()))
         return R()
     monkeypatch.setattr("cyanmanager.services.cyanhouse.service.requests.post", post)
-    power = cm.services.get("Start&Shutdown")
-    cm.services.set_settings("Start&Shutdown", {"Screens off": ""})   # every screen: KWin's standby
+    power = cm.services.get("Power")
+    cm.services.set_settings("Power", {"Screens off": ""})   # every screen: KWin's standby
     screens = power.backend.monitors
     monkeypatch.setattr(power.backend, "monitors",
                         lambda on, c=None: (steps.append((f"screens {on}", _t.monotonic())), screens(on, c)))
@@ -197,20 +199,20 @@ def test_screens_off_as_the_old_cyanmanager(cm, monkeypatch):
 
 
 def test_screens_off_only_those_numbered(cm):
-    power = cm.services.get("Start&Shutdown")
+    power = cm.services.get("Power")
     a, b = cm.displays()[:2]
     cm.devices.set_screen_number(b.id, 1)
-    cm.services.set_settings("Start&Shutdown", {"Screens off": "1"})
+    cm.services.set_settings("Power", {"Screens off": "1"})
     power.monitors_off()
     power._dark = False
     assert power.backend.screens_switched == [b.connector]
-    cm.services.set_settings("Start&Shutdown", {"Screens off": "7"})
+    cm.services.set_settings("Power", {"Screens off": "7"})
     power.backend.screens_switched = "untouched"
     with pytest.raises(ValueError, match="Screen 7"):   # no screen 7: said, never every screen
         power.monitors_off()
     assert power.backend.screens_switched == "untouched"
     assert power._lit is False and power._dark is False  # the lights as they were
-    cm.services.set_settings("Start&Shutdown", {"Screens off": ""})
+    cm.services.set_settings("Power", {"Screens off": ""})
     power.monitors_off()
     power._dark = False
     assert power.backend.screens_switched is None       # empty: every screen
@@ -240,10 +242,10 @@ def test_shutdown_window_and_nobody_there(cm):
     from datetime import time as t
     assert in_window(t(3, 0), t(2, 0), t(8, 0)) and not in_window(t(9, 0), t(2, 0), t(8, 0))
     assert in_window(t(23, 30), t(23, 0), t(1, 0)) and in_window(t(0, 30), t(23, 0), t(1, 0))
-    power = cm.services.get("Start&Shutdown")
-    backend = cm.platform.backends["Start&Shutdown"]
-    cm.services.set_settings("Start&Shutdown", {"Shutdown": True, "Inactivity to Shutdown": 0,
-                                                "Shutdown from": "00:00", "Shutdown to": "23:59"})
+    power = cm.services.get("Power")
+    backend = cm.platform.backends["Power"]
+    cm.services.set_settings("Power", {"When idle": "Restart", "Idle for (min)": 0,
+                                       "Idle from": "00:00", "Idle to": "23:59"})
     power.COUNTDOWN = 3
     power._last_pos = backend.pos
     power._since = time.time() - 5
@@ -261,15 +263,16 @@ def test_shutdown_window_and_nobody_there(cm):
         power.tick()               # nobody: the shutdown is announced, then the pointer moves
     finally:
         ps.COUNTDOWN = old
+    assert backend.power_action == "restart"                    # what "When idle" says
     assert backend.shutdown is None and power.shutdown_at is None
 
 
 def test_monitors_with_the_lights(cm):
-    cm.services.set_settings("Start&Shutdown", {"Screens off": ""})   # every screen
+    cm.services.set_settings("Power", {"Screens off": ""})   # every screen
     cm.services.run_action("SHUTDOWN_MONITORS")
-    assert cm.platform.backends["Start&Shutdown"].screens_on is False
+    assert cm.platform.backends["Power"].screens_on is False
     cm.services.run_action("TURN_ON_MONITORS")
-    assert cm.platform.backends["Start&Shutdown"].screens_on is True
+    assert cm.platform.backends["Power"].screens_on is True
 
 
 def test_audio_stream_reaches_a_listener(cm):
@@ -520,8 +523,8 @@ def _room_log(cm, monkeypatch):
 def test_screens_off_twice_leaves_the_ceiling_light_off(cm, monkeypatch):
     """The ceiling light's "rgb" is a toggle: a second "off" switches only the screens."""
     sent = _room_log(cm, monkeypatch)
-    power = cm.services.get("Start&Shutdown")
-    cm.services.set_settings("Start&Shutdown", {"Screens off": ""})   # every screen
+    power = cm.services.get("Power")
+    cm.services.set_settings("Power", {"Screens off": ""})   # every screen
     power.monitors_off()
     assert sent.count("top rgb") == 1
     power.monitors_off()
@@ -534,12 +537,12 @@ def test_power_settings_change_without_running_the_start_again(cm, monkeypatch):
     """Its settings are read as it goes: a change does not restart it (the start's screens and
     lights on again), and the start runs once, not on each start of the service."""
     sent = _room_log(cm, monkeypatch)
-    power = cm.services.get("Start&Shutdown")
+    power = cm.services.get("Power")
     power.start()
     try:
         assert wait_for(lambda: "top heart" in sent)
         n = len(sent)
-        cm.services.set_settings("Start&Shutdown", {"Mouse Jiggle": True})
+        cm.services.set_settings("Power", {"Mouse Jiggle": True})
         power.stop()
         power.start()
         time.sleep(0.5)
@@ -549,9 +552,9 @@ def test_power_settings_change_without_running_the_start_again(cm, monkeypatch):
 
 
 def test_no_jiggle_at_the_lock_screen(cm):
-    power = cm.services.get("Start&Shutdown")
+    power = cm.services.get("Power")
     backend, mouse = power.backend, cm.platform.backends["Input"]
-    cm.services.set_settings("Start&Shutdown", {"Mouse Jiggle": True, "Shutdown from": "00:00", "Shutdown to": "00:00"})
+    cm.services.set_settings("Power", {"Mouse Jiggle": True, "Idle from": "00:00", "Idle to": "00:00"})
     power._last_pos = backend.pos
     cm.services.last_interaction = time.time() - 120
     moved = lambda: sum(1 for d in mouse.done if d[0] == "move")
@@ -781,3 +784,16 @@ def test_every_service_has_its_thumbnail():
     for d in folders:
         png = d / "thumbnail.png"
         assert png.is_file() and png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", d.name
+
+
+def test_an_old_profile_reads_start_and_shutdown_as_power():
+    from cyanmanager.core.store import _upgrade
+    d = {"services": {"Start&Shutdown": {"enabled": False, "settings": {
+        "Shutdown": True, "Inactivity to Shutdown": 30, "Shutdown from": "01:00", "Shutdown to": "06:00",
+        "Screens off": "1"}}}}
+    _upgrade(d)
+    assert d["services"] == {"Power": {"enabled": False, "settings": {
+        "When idle": "Shutdown", "Idle for (min)": 30, "Idle from": "01:00", "Idle to": "06:00", "Screens off": "1"}}}
+    d = {"services": {"Start&Shutdown": {"settings": {"Shutdown": False}}}}
+    _upgrade(d)
+    assert d["services"]["Power"]["settings"] == {"When idle": "Nothing"}

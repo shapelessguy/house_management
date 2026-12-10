@@ -1,17 +1,17 @@
-"""Start&Shutdown: the old CyanManager's start and end of the day.
+"""Power (was Start&Shutdown): the old CyanManager's start and end of the day.
 
 - At start (CyanManager's, once: not again on a profile switch or a change of its settings):
   the screens and the desk lights on (TURN_ON_MONITORS), and, if set, the profile's start-up
   applications started and put in place (STARTUP).
 - While running, every 2 s: the pointer moving (or a key, the page, the phone: any action)
-  is someone at the PC. Within the shutdown window ("Shutdown from".."Shutdown to") and
-  with "Shutdown" on, nobody for "Inactivity to Shutdown" shuts the PC down, in a minute
-  that any movement cancels. Outside it, "Mouse Jiggle" nudges the pointer after a minute
+  is someone at the PC. Within the idle window ("Idle from".."Idle to"), nobody for
+  "Idle for (min)" does "When idle" (shut down, restart or sleep), in a minute that any
+  movement cancels. Outside it, "Mouse Jiggle" nudges the pointer after a minute
   of nobody, so the PC does not lock or sleep (not at the lock screen, as the old one).
 - When the session ends: the desk lights off and Screen 1 primary again (core/devices.py
   service's); the lights on again if the end is called off.
 
-The pointer, the screens' power, the shutdown and the session's end are the platform's
+The pointer, the screens' power, the shutdown (restart, sleep) and the session's end are the platform's
 ("Power" backend); the lights are the CyanHouse and PC devices services', reached by their
 actions, so this works, with less, without them.
 """
@@ -30,9 +30,10 @@ if TYPE_CHECKING:
     from ..ports import InputBackend
     from .port import PowerBackend
 
-NAME = "Start&Shutdown"
+NAME = "Power"
+IDLE_ACTIONS = ("Nothing", "Shutdown", "Restart", "Sleep")
 log = logging.getLogger(__name__)
-COUNTDOWN = 60          # seconds between announcing the shutdown and doing it
+COUNTDOWN = 60          # seconds between announcing the idle action and doing it
 JIGGLE_AFTER = 60       # seconds of nobody before the pointer is nudged
 SESSION_END_TIMEOUT = 3  # the OS gives an application only a few seconds at the session's end
 
@@ -49,17 +50,18 @@ def in_window(now: dtime, start: dtime, end: dtime) -> bool:
 
 class PowerService(BaseService):
     name = NAME
-    description = "Screens and lights on/off, auto shutdown."
+    description = "Screens and lights on/off; shut down, restart or sleep when idle."
     default_enabled = True
     loop_every = 2.0
     restart_on_settings = False      # read as it goes: a change must not run the start (screens, lights) again
     settings = (
-        Param("Mouse Jiggle", "boolean", "nudge the pointer when nobody is there, outside the shutdown window",
+        Param("Mouse Jiggle", "boolean", "nudge the pointer when nobody is there, outside the idle window",
               default=False),
-        Param("Shutdown", "boolean", "shut down when nobody is there, within the window", default=False),
-        Param("Inactivity to Shutdown", "integer", "minutes of nobody at the PC before it shuts down", default=120),
-        Param("Shutdown from", "time", "the window's start", default="02:00"),
-        Param("Shutdown to", "time", "the window's end", default="08:00"),
+        Param("When idle", "string", "what the PC does when nobody is there, within the window",
+              default="Nothing", choices=IDLE_ACTIONS),
+        Param("Idle for (min)", "integer", "minutes of nobody at the PC before it does it", default=120),
+        Param("Idle from", "time", "the window's start", default="02:00"),
+        Param("Idle to", "time", "the window's end", default="08:00"),
         Param("Screens off", "string", "which screens SHUTDOWN_MONITORS turns off, by their number in "
               "Devices (1, 2...); empty: all of them", default="1, 2"),
         Param("Startup apps", "boolean", "start the profile's start-up applications when CyanManager starts",
@@ -73,7 +75,7 @@ class PowerService(BaseService):
         self._last_pos: tuple[int, int] | None = None
         self._since = time.time()          # nobody since (within the window)
         self._started_apps = False
-        self.shutdown_at: float | None = None
+        self.shutdown_at: float | None = None   # when the idle action is due (its countdown running)
         self._dark = False                 # the screens and lights turned off by us, not back on yet
         self._lit: bool | None = None      # the lights, as we last left them (None: not known)
         self._turning = threading.Lock()   # one on / off at a time: the ceiling light's "rgb" is a toggle
@@ -90,7 +92,7 @@ class PowerService(BaseService):
         try:
             self.backend.watch_session_end(self._session_ending, self._session_kept)
         except Exception:
-            log.exception("Start&Shutdown: cannot follow the session's end")
+            log.exception("Power: cannot follow the session's end")
         threading.Thread(target=self._at_start, name="startup", daemon=True).start()
 
     def on_stop(self) -> None:
@@ -99,7 +101,7 @@ class PowerService(BaseService):
         try:
             self.backend.unwatch_session_end()
         except Exception:
-            log.exception("Start&Shutdown: unwatch failed")
+            log.exception("Power: unwatch failed")
 
     def _at_start(self) -> None:
         # not "rgb": a toggle, and at start nobody knows whether the ceiling light is on
@@ -109,7 +111,7 @@ class PowerService(BaseService):
                 try:
                     self._lights_on(screens=True, top_toggle=False)
                 except ValueError as e:        # Screens off names no screen here: the lights still
-                    log.warning("Start&Shutdown: %s", e)
+                    log.warning("Power: %s", e)
                     self._lights_on(screens=False, top_toggle=False)
         if self.setting("Startup apps") and not self._started_apps:
             self._started_apps = True
@@ -183,7 +185,7 @@ class PowerService(BaseService):
             if seen_off and on:
                 with self._turning:
                     if self._dark:          # not already back on by TURN_ON_MONITORS meanwhile
-                        log.warning("Start&Shutdown: the screens woke up, lights on")
+                        log.warning("Power: the screens woke up, lights on")
                         self._lights_on(screens=False)
                 return
 
@@ -238,7 +240,7 @@ class PowerService(BaseService):
     def tick(self) -> None:
         now = time.time()
         s = self.cm.services.settings(self.name)
-        window = in_window(datetime.now().time(), _hm(s["Shutdown from"]), _hm(s["Shutdown to"]))
+        window = in_window(datetime.now().time(), _hm(s["Idle from"]), _hm(s["Idle to"]))
         if self._moved():
             self.cm.services.touch()
             self._since = now
@@ -251,14 +253,15 @@ class PowerService(BaseService):
                 self.input.move(-1, 0)
         else:
             self._since = max(self._since, self.cm.services.last_interaction)
-        if s["Shutdown"] and window and now - self._since > 60 * s["Inactivity to Shutdown"]:
-            self._shutdown()
+        if s["When idle"] != "Nothing" and window and now - self._since > 60 * s["Idle for (min)"]:
+            self._idle(s["When idle"].casefold())
             self._since = time.time()
 
-    def _shutdown(self) -> None:
-        log.warning("Start&Shutdown: nobody for long, shutting down in %s s", COUNTDOWN)
+    def _idle(self, action: str) -> None:
+        """shutdown, restart or sleep, in COUNTDOWN s unless someone shows up."""
+        log.warning("Power: nobody for long, %s in %s s", action, COUNTDOWN)
         started = time.time()
-        self.backend.schedule_shutdown(COUNTDOWN)
+        self.backend.schedule_power(action, COUNTDOWN)
         self.shutdown_at = started + COUNTDOWN
         while time.time() - started < COUNTDOWN - 1:
             if self.sleep(1):
@@ -270,10 +273,10 @@ class PowerService(BaseService):
     def _cancel(self) -> None:
         self.shutdown_at = None
         try:
-            self.backend.cancel_shutdown()
-            log.warning("Start&Shutdown: shutdown cancelled")
+            self.backend.cancel_power()
+            log.warning("Power: idle action cancelled")
         except Exception:
-            log.exception("Start&Shutdown: cancel failed")
+            log.exception("Power: cancel failed")
 
     # ------------------------------------------------------------ the session's end
 
@@ -317,7 +320,7 @@ class PowerService(BaseService):
         if self.backend is None:
             return []
         return [
-            Action("TURN_ON_MONITORS", "Turn on all monitors, with the desk lights.", lambda cm, a: self.monitors_on()),
-            Action("SHUTDOWN_MONITORS", "Turn off all monitors, with the desk lights.", lambda cm, a: self.monitors_off()),
+            Action("TURN_ON_MONITORS", "Turn on the monitors (Screens off: those only), with the desk lights.", lambda cm, a: self.monitors_on()),
+            Action("SHUTDOWN_MONITORS", "Turn off the monitors (Screens off: those only), with the desk lights.", lambda cm, a: self.monitors_off()),
             Action("STARTUP", "Start the start-up applications that are not running.", lambda cm, a: self.startup()),
         ]

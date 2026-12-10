@@ -1,5 +1,6 @@
-"""Start&Shutdown's part on KDE Plasma: the pointer (KWin), the screens' power
-(kscreen-doctor's DPMS), the shutdown (systemd, after a notification with a countdown), and
+"""Power's part on KDE Plasma: the pointer (KWin), the screens' power
+(kscreen-doctor's DPMS), the shutdown, restart or sleep (systemd, after a notification with a
+countdown), and
 the session's end (logind's PrepareForShutdown, held off by a delay inhibitor until the
 lights are off).
 """
@@ -70,15 +71,18 @@ class KdePower:
 
     # ------------------------------------------------------------ shutdown
 
-    def schedule_shutdown(self, seconds: int) -> None:
-        self.cancel_shutdown()
+    def schedule_power(self, action: str, seconds: int) -> None:
+        self.cancel_power()
+        verb, title, does = {"shutdown": ("poweroff", "Shutting down", "shuts down"),
+                             "restart": ("reboot", "Restarting", "restarts"),
+                             "sleep": ("suspend", "Going to sleep", "goes to sleep")}[action]
         _run("notify-send", "-u", "critical", "-a", "CyanManager", "-t", str(seconds * 1000),
-             "Shutting down", f"Nobody is here: the PC shuts down in {seconds} s. Move the mouse to stop it.")
-        self._timer = threading.Timer(seconds, lambda: _run("systemctl", "poweroff"))
+             title, f"Nobody is here: the PC {does} in {seconds} s. Move the mouse to stop it.")
+        self._timer = threading.Timer(seconds, lambda: _run("systemctl", verb))
         self._timer.daemon = True
         self._timer.start()
 
-    def cancel_shutdown(self) -> None:
+    def cancel_power(self) -> None:
         t, self._timer = self._timer, None
         if t is not None:
             t.cancel()

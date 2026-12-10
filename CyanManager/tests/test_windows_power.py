@@ -1,4 +1,4 @@
-"""Windows' Start&Shutdown backend, on Windows itself."""
+"""Windows' Power backend, on Windows itself."""
 import subprocess
 import sys
 
@@ -21,7 +21,7 @@ print("ok")
 
 
 def test_watching_the_session_end_again_does_not_crash():
-    # a profile switch restarts Start&Shutdown: the window class kept calling the first,
+    # a profile switch restarts Power: the window class kept calling the first,
     # freed, window procedure and CreateWindowExW crashed the process
     r = subprocess.run([sys.executable, "-X", "faulthandler", "-c", RESTARTS],
                        capture_output=True, text=True, timeout=60)

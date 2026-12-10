@@ -1,5 +1,6 @@
-"""Start&Shutdown's part on Windows: the pointer (GetCursorPos), the screens' power (every one:
-SC_MONITORPOWER, standby that any input wakes; some: DDC/CI's power mode, ddc.py), shutdown.exe's countdown, and the session's end (a hidden window of ours
+"""Power's part on Windows: the pointer (GetCursorPos), the screens' power (every one:
+SC_MONITORPOWER, standby that any input wakes; some: DDC/CI's power mode, ddc.py), shutdown.exe's countdown (shut down, restart; sleep: a countdown of ours, then
+SetSuspendState), and the session's end (a hidden window of ours
 answering WM_QUERYENDSESSION: Windows waits for it, a few seconds at most).
 """
 from __future__ import annotations
@@ -49,7 +50,7 @@ _NO_WINDOW = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDO
 
 # The window class is registered once per process and keeps the procedure it was given, so that
 # procedure lives as long as the process: a new one at each watch would leave the class calling a
-# freed one (the crash on a profile switch, which restarts Start&Shutdown). It finds the
+# freed one (the crash on a profile switch, which restarts Power). It finds the
 # callbacks of its thread here, a window's messages coming on the thread that made it.
 _handlers: dict[int, tuple[Callable[[], None], Callable[[], None]]] = {}   # thread id: (ending, cancelled)
 
@@ -85,8 +86,17 @@ def _register_class(hinst) -> None:
             _class_registered = True
 
 
+def _suspend() -> None:
+    """Sleep (not hibernate: bHibernate false), apps told, wake timers allowed."""
+    powrprof = ctypes.WinDLL("powrprof", use_last_error=True)
+    powrprof.SetSuspendState.argtypes = [W.BOOLEAN, W.BOOLEAN, W.BOOLEAN]
+    if not powrprof.SetSuspendState(False, False, False):
+        log.warning("Power: Windows did not go to sleep (error %s)", ctypes.get_last_error())
+
+
 class WindowsPower:
     def __init__(self):
+        self._sleep_timer: threading.Timer | None = None
         self._thread: threading.Thread | None = None
         self._thread_id = 0
 
@@ -122,10 +132,20 @@ class WindowsPower:
         else:
             PostMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)
 
-    def schedule_shutdown(self, seconds: int) -> None:
-        subprocess.run(["shutdown", "/s", "/t", str(int(seconds))], creationflags=_NO_WINDOW, check=False)
+    def schedule_power(self, action: str, seconds: int) -> None:
+        self.cancel_power()
+        if action == "sleep":            # shutdown.exe has no sleep: our own countdown
+            self._sleep_timer = threading.Timer(seconds, _suspend)
+            self._sleep_timer.daemon = True
+            self._sleep_timer.start()
+            return
+        flag = {"shutdown": "/s", "restart": "/r"}[action]
+        subprocess.run(["shutdown", flag, "/t", str(int(seconds))], creationflags=_NO_WINDOW, check=False)
 
-    def cancel_shutdown(self) -> None:
+    def cancel_power(self) -> None:
+        t, self._sleep_timer = self._sleep_timer, None
+        if t is not None:
+            t.cancel()
         subprocess.run(["shutdown", "/a"], creationflags=_NO_WINDOW, check=False)
 
     # ------------------------------------------------------------ the session's end

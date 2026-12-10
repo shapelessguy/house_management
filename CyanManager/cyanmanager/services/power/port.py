@@ -1,4 +1,4 @@
-"""What Start&Shutdown needs from the OS: the platform's "Power" backend."""
+"""What Power needs from the OS: the platform's "Power" backend."""
 from __future__ import annotations
 
 from typing import Callable, Protocol
@@ -22,11 +22,12 @@ class PowerBackend(Protocol):
         """Whether every screen's standby is over (a key, the mouse...); None if unknown."""
         ...
 
-    def schedule_shutdown(self, seconds: int) -> None:
-        """Shut the PC down in this many seconds, unless cancelled."""
+    def schedule_power(self, action: str, seconds: int) -> None:
+        """Shut down, restart or sleep (action: "shutdown", "restart", "sleep") in this many
+        seconds, unless cancelled."""
         ...
 
-    def cancel_shutdown(self) -> None: ...
+    def cancel_power(self) -> None: ...
 
     def watch_session_end(self, ending: Callable[[], None], cancelled: Callable[[], None]) -> None:
         """Call `ending` when the session is ending (log out, shut down), before it does, and

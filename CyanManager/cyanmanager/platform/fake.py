@@ -285,10 +285,11 @@ class FakePower:
     def session_locked(self):
         return getattr(self, "locked", False)
 
-    def schedule_shutdown(self, seconds):
+    def schedule_power(self, action, seconds):
         self.shutdown = seconds
+        self.power_action = action
 
-    def cancel_shutdown(self):
+    def cancel_power(self):
         self.shutdown = None
 
     def watch_session_end(self, ending, cancelled):

@@ -21,6 +21,25 @@ DEFAULT_PROFILE = "default"
 _NAME = re.compile(r"^[\w .-]{1,64}$")
 
 
+
+def _upgrade(data: dict) -> None:
+    """A profile written by an older CyanManager, read as today's: Start&Shutdown is Power,
+    its "Shutdown" checkbox the "When idle" choice (saved as such the next time it is written)."""
+    svc = data.get("services")
+    if not isinstance(svc, dict) or "Start&Shutdown" not in svc or "Power" in svc:
+        return
+    old = svc.pop("Start&Shutdown")
+    if isinstance(old, dict) and isinstance(old.get("settings"), dict):
+        st = dict(old["settings"])
+        if "Shutdown" in st:
+            st["When idle"] = "Shutdown" if st.pop("Shutdown") in (True, "true", "True", 1) else "Nothing"
+        for was, now in (("Inactivity to Shutdown", "Idle for (min)"), ("Shutdown from", "Idle from"),
+                         ("Shutdown to", "Idle to")):
+            if was in st:
+                st[now] = st.pop(was)
+        old = {**old, "settings": st}
+    svc["Power"] = old
+
 class ProfileError(Exception):
     pass
 
@@ -63,6 +82,7 @@ class ProfileStore:
             return {"applications": {}}
         data = json.loads(path.read_text(encoding="utf-8"))
         data.setdefault("applications", {})
+        _upgrade(data)
         return data
 
     def _save(self) -> None:
