@@ -39,7 +39,7 @@ def step(level: float, direction: int) -> float:
 
 class VolumeService:
     name = NAME
-    description = "The volume symbol on screen, and the volume keys' steps."
+    description = "On-screen volume and key steps."
     default_enabled = True
 
     def __init__(self, cm: "CyanManager", backend: "VolumeBackend | None"):

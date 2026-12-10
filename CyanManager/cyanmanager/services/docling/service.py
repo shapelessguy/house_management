@@ -43,7 +43,7 @@ def build_converter(ocr: bool):
 
 class DoclingService(BaseService):
     name = NAME
-    description = "Documents to Markdown on the GPU (the API server's /docling/...)."
+    description = "Documents to Markdown."
     default_enabled = False
     loads_in_background = True       # the models: STARTING until they are on the GPU
     settings = (Param("OCR", "boolean", "read the text of scanned pages", default=True),)

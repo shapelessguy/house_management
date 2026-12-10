@@ -30,7 +30,7 @@ SECTION = "hwmonitor"
 
 class HardwareMonitorService(BaseService):
     name = NAME
-    description = "The PC's sensors (CPU, GPU, memory, network, temperatures, fans) in graphs, on a page of its own."
+    description = "Sensor graphs: CPU, GPU, temps."
     default_enabled = False
     settings = (
         Param("Port", "integer", "where its page is, on this PC", default=PORT),

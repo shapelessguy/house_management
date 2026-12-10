@@ -37,7 +37,7 @@ SYSTEM_PROMPT = (
 
 class SttService(BaseService):
     name = NAME
-    description = "Speech to text and back, and the language model: the phone's voice assistant."
+    description = "The phone's voice assistant."
     default_enabled = False
     loads_in_background = True       # the models: STARTING until they are on the GPU
     settings = (

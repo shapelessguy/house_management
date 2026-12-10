@@ -34,7 +34,7 @@ RESTART_DELAY = 10      # seconds before relaunching a llama-server that died
 
 class ClefService(BaseService):
     name = NAME
-    description = "Clef-flash, the decision model, on llama-server (the API server's /clef/...)."
+    description = "Clef-flash decision model."
     default_enabled = False
     loads_in_background = True       # STARTING until llama-server answers /health
     loop_every = 1.0

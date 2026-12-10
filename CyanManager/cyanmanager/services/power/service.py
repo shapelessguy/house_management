@@ -49,7 +49,7 @@ def in_window(now: dtime, start: dtime, end: dtime) -> bool:
 
 class PowerService(BaseService):
     name = NAME
-    description = "Screens and lights on at start; off when the session ends; shutdown when nobody is there."
+    description = "Screens and lights on/off, auto shutdown."
     default_enabled = True
     loop_every = 2.0
     restart_on_settings = False      # read as it goes: a change must not run the start (screens, lights) again

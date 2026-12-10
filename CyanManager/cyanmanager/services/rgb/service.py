@@ -42,7 +42,7 @@ def parse_color(text: str) -> tuple[int, int, int]:
 
 class RgbService(BaseService):
     name = NAME
-    description = "The mousepad's and motherboard's lights, through OpenRGB."
+    description = "Mousepad and motherboard lights."
     default_enabled = True
     loads_in_background = True       # STARTING until OpenRGB's server answers
 

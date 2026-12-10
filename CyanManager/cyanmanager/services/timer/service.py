@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 class TimerService(BaseService):
     name = NAME
-    description = "SHOW_ALARM's countdown: when it ends, the alarm rings."
+    description = "Countdown that rings the alarm."
     default_enabled = True
 
     def __init__(self, cm, backend: "TimerBackend | None"):

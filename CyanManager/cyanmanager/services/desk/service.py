@@ -70,7 +70,7 @@ def alarm_wav(seconds: float = 1.5, volume: float = 0.15, rate: int = 44100) -> 
 
 class DeskService(BaseService):
     name = NAME
-    description = "Media keys, screenshots, the password, sounds and voices."
+    description = "Media keys, screenshots, voices."
     default_enabled = True
 
     def __init__(self, cm, input: "InputBackend | None", sound: "SoundBackend | None", volume=None):

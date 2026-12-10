@@ -46,7 +46,7 @@ class Listener:
 
 class AudioStreamService(BaseService):
     name = NAME
-    description = "What this PC plays, streamed to the phone (the API server's /ws/audio)."
+    description = "PC audio to the phone."
     default_enabled = True
     loop_every = 0.0
 

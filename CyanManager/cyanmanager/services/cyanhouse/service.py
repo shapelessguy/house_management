@@ -45,7 +45,7 @@ COMMANDS = {
 
 class CyanHouseService(BaseService):
     name = NAME
-    description = "The room's lights, strips, audio system and TV, through CyanHouse."
+    description = "Room lights, strips, audio, TV."
     default_enabled = True
     loop_every = 0.0
 
