@@ -1074,7 +1074,8 @@ export function FileTree({
           ) : (
             <span className="mv-title">{f.name}</span>
           )}
-          {f.access && (
+          {/* Documents is private by design: no sharing badges there. */}
+          {f.access && area !== ":documents" && (
             <AccessBadge access={f.access} onShare={onShare ? () => onShare(f.path) : undefined} />
           )}
           {marks?.[f.path] && <span className="mv-mark" title={marks[f.path]}>?</span>}

@@ -542,7 +542,7 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
                       title={a.path} data-path={a.path} onClick={clickOr(a.path, () => go(a.path))} {...dropProps(a.path, "a:" + a.path)}>
                 <span className="ig-cover">
                   {pickable.has(a.path) && <Check on={sel.has(a.path)} onPick={(e) => pick(a.path, e)} />}
-                  {accessOf.get(a.path) && (
+                  {area !== ":documents" && accessOf.get(a.path) && (
                     <AccessBadge access={accessOf.get(a.path)!} className="ig-albumaccess"
                                  onShare={onShare ? () => onShare(a.path) : undefined} />
                   )}
@@ -685,7 +685,8 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
                 : <span className="ig-here">{c}</span>}
             </span>
           ))}
-          {at && accessOf.get(at) && (
+          {/* Documents is private by design: no sharing badges there. */}
+          {area !== ":documents" && at && accessOf.get(at) && (
             <AccessBadge access={accessOf.get(at)!} className="ig-crumbaccess"
                          onShare={onShare ? () => onShare(at) : undefined} />
           )}
