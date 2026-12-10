@@ -69,7 +69,7 @@ const EXTERNAL = [
  *  the desktop: films and music come in through the staging areas. Moving
  *  things around inside them by drag and drop still works. */
 const NO_UPLOAD = new Set<string>([MOVIES_KEY, ":music"]);
-const TAB_ICONS: Record<string, string> = { [MOVIES_KEY]: "🎬", ":music": "🎵", ":images": "🖼️", ":documents": "📄" };
+const TAB_ICONS: Record<string, string> = { [MOVIES_KEY]: "🎬", ":music": "🎵", ":images": "🖼️", ":documents": "🗂️" };
 /** The Media panel's `tab` while the tabs are still loading (or there are
  *  none for this user). */
 const INTRO = "#intro";
