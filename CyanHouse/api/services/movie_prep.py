@@ -63,6 +63,9 @@ from api.services import drive_watch, movie_subs, movies, plex, prep_configs
 VIDEO_EXT = movies.VIDEO_EXT
 SUB_EXT = movies.SUB_EXT | {".idx"}
 # Files that come along with a download and never belong in the library.
+# A folder's own settings for Windows and KDE (its icon, its view): part of
+# the folder, not something in it, so listings leave them out.
+FOLDER_META = {"desktop.ini", ".directory", ".dir_info.ico", ".hidden"}
 JUNK_NAMES = {"rarbg.txt", "downloaded_from.txt", "readme.txt", "desktop.ini", "thumbs.db"}
 JUNK_EXT = {".nfo", ".txt", ".url", ".sfv", ".md5", ".jpg", ".png", ".exe"}
 
@@ -1550,7 +1553,7 @@ def _browse(area_name: str) -> list[dict]:
             })
 
         for name in sorted(set(filenames)):
-            if name.startswith("."):
+            if name.startswith(".") or name.lower() in FOLDER_META:
                 continue
             path = here / name
             if not path.is_file():   # a broken symlink lists as a filename
