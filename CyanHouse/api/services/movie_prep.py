@@ -67,8 +67,8 @@ SUB_EXT = movies.SUB_EXT | {".idx"}
 # the folder, not something in it, so listings leave them out.
 FOLDER_META = {"desktop.ini", ".directory", ".dir_info.ico", ".hidden"}
 # The server's own files among the user's: sharing rules and encrypted
-# folders' keys (folder_access), the phone sync's record, the bin.
-SERVER_FILES = {".cyanhouse.json", ".cyanhouse-vault.json", ".syncmd.json", ".trash"}
+# folders' keys (folder_access), the bin.
+SERVER_FILES = {".cyanhouse.json", ".cyanhouse-vault.json", ".trash"}
 # ...and its work in progress: uploads arriving (uploads.py), remuxes
 # (.X.muxing.mkv), subtitles copied in for one (.X.uploaded-ID.srt,
 # .X.gen-LANG.srt), MP3 conversions and track extractions.
