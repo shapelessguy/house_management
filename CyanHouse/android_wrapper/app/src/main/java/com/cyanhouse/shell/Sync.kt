@@ -85,6 +85,9 @@ object Sync {
     )
 
     private val _state = MutableStateFlow(State())
+    /** Files copied or deleted by the run under way. */
+    @Volatile private var progress = 0
+    @Volatile private var toldAt = 0L
     val state: StateFlow<State> = _state
     private val lock = Mutex()
     // Runs the screen starts: they go on when the screen is closed.
@@ -224,6 +227,7 @@ object Sync {
         Bridge.emit("sync", JSONObject()
             .put("enabled", enabled(app)).put("dir", dir(app) ?: JSONObject.NULL)
             .put("mayWrite", mayWrite(app)).put("running", s.running).put("wifiOnly", wifiOnly(app))
+            .put("progress", if (s.running) progress else 0)
             .put("ok", s.ok ?: JSONObject.NULL).put("at", s.lastAt)
             .put("code", s.message.substringBefore('|')).put("detail", s.message.substringAfter('|', "")))
     }
@@ -276,6 +280,7 @@ object Sync {
         if (!lock.tryLock()) return false
         try {
             dirty = false
+            progress = 0
             _state.value = _state.value.copy(running = true)
             publish(app)
             val (ok, message, log) = withContext(Dispatchers.IO) { runLocked(app, startOver) }
@@ -539,6 +544,13 @@ object Sync {
                 // Never keep the login in the log.
                 val clean = line.replace(login, "***")
                 synchronized(lines) { lines.addLast(clean); if (lines.size > 200) lines.removeFirst() }
+                // Files copied or deleted so far, for the page ("Syncing… 312
+                // files"), told at most every 1.5 s.
+                if (": Copied" in clean || ": Deleted" in clean) {
+                    progress++
+                    val now = System.currentTimeMillis()
+                    if (now - toldAt > 1500) { toldAt = now; publish(app) }
+                }
                 Log.d(TAG, clean)
             }
         }

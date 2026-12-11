@@ -93,6 +93,7 @@ export interface NativeSync {
   code: string;        // how it went: i18n sync_s_<code> (SettingsDialog)
   detail: string;      // what the code needs: a count, a path, rclone's words
   wifiOnly?: boolean;  // sync and share uploads only on Wi-Fi (older apps: absent)
+  progress?: number;   // while running: files copied or deleted so far
 }
 
 /** Files sent to CyanHouse from the phone's share sheet (the shell's

@@ -647,9 +647,15 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   // Earth sync: this folder kept on the phone or not, and with it all that
   // is in it -- the user's own folder too (then the whole of it).
   const hereOnPhone = !!docs && !!at && onPhone(at);
+  // The user's own folder is the whole sync, and its rule replaces every
+  // folder's below it: asked first.
+  const keepHere = (keep: boolean) => {
+    if (!at.includes("/") && !window.confirm(t(keep ? "phone_keep_all_ask" : "phone_drop_all_ask"))) return;
+    setKeep(at, keep);
+  };
   const phoneItem: MenuItem | false = !!docs && phoneRules !== null && !!at && !q && (
-    hereOnPhone ? { key: "phone", icon: "phoneOff", label: t("phone_dont_keep"), run: () => setKeep(at, false) }
-      : { key: "phone", icon: "phone", label: t("phone_keep"), run: () => setKeep(at, true) });
+    hereOnPhone ? { key: "phone", icon: "phoneOff", label: t("phone_dont_keep"), run: () => keepHere(false) }
+      : { key: "phone", icon: "phone", label: t("phone_keep"), run: () => keepHere(true) });
   const menuItems: MenuItem[] = [
     canCreate && { key: "folder", icon: "folderPlus", label: t("vault_new_folder"), run: () => setNaming(true) },
     !!onUploadFiles && !q && mayAdd(at) && { key: "upload", icon: "upload", label: t("vault_upload"), files: (fs: File[]) => onUploadFiles(fs, at) },

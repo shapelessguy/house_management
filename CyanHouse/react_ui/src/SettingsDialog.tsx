@@ -141,7 +141,7 @@ function SyncRows({ sync }: { sync: NativeSync }) {
   // The last sync, in the user's language: when (the time; the date too if
   // not today) and how it went.
   const syncStatus = (s: NativeSync): string => {
-    if (s.running) return t("phone_sync_running");
+    if (s.running) return s.progress ? tn("phone_sync_running_n", s.progress) : t("phone_sync_running");
     if (s.code === "never" || !s.at) return t("sync_s_never");
     const at = new Date(s.at);
     const when = at.toDateString() === new Date().toDateString()
