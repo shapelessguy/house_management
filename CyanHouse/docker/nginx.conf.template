@@ -251,6 +251,11 @@ ${SITE_ACCESS}
             return 301 /earth/;
         }
         location /earth/ {
+            # A DELETE goes to the API, which moves it to the user's bin
+            # (api/services/doc_bin.py) instead of rclone deleting it.
+            if ($request_method = DELETE) {
+                rewrite ^ /_earth_delete last;
+            }
             auth_request /_earth_auth;
             # The API's answer names the user for rclone (`user:secret`),
             # sent on in place of the client's own login: rclone's auth
@@ -282,7 +287,18 @@ ${SITE_ACCESS}
             proxy_set_header X-Original-Method $request_method;
             proxy_set_header X-Real-IP $remote_addr;
         }
+        location = /_earth_delete {
+            internal;
+            auth_request /_earth_auth;
+            proxy_pass http://127.0.0.1:${API_PORT}/api/earth/delete;
+            proxy_set_header X-Earth-Path $request_uri;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_read_timeout 600s;
+        }
         location = /api/earth/auth {
+            return 404;
+        }
+        location = /api/earth/delete {
             return 404;
         }
 

@@ -67,8 +67,9 @@ SUB_EXT = movies.SUB_EXT | {".idx"}
 # the folder, not something in it, so listings leave them out.
 FOLDER_META = {"desktop.ini", ".directory", ".dir_info.ico", ".hidden"}
 # The server's own files among the user's: sharing rules and encrypted
-# folders' keys (folder_access), the bin.
-SERVER_FILES = {".cyanhouse.json", ".cyanhouse-vault.json", ".trash"}
+# folders' keys (folder_access), the bins (.trash here, Documents' .bin:
+# services/doc_bin.py).
+SERVER_FILES = {".cyanhouse.json", ".cyanhouse-vault.json", ".trash", ".bin"}
 # ...and its work in progress: uploads arriving (uploads.py), remuxes
 # (.X.muxing.mkv), subtitles copied in for one (.X.uploaded-ID.srt,
 # .X.gen-LANG.srt), MP3 conversions and track extractions.
@@ -2021,7 +2022,8 @@ def resolve_conflict(from_area: str, rel: str, to_area: str, dest_rel: str,
 
 
 def delete_entry(area_name: str, rel: str) -> dict:
-    """Delete a file, or a folder and everything in it. For good.
+    """Delete a file, or a folder and everything in it. For good -- but in
+    Documents, to the user's bin (services/doc_bin.py).
 
     Not moved to `.trash` like `execute` does with the sources it replaces:
     that exists because a remux can go wrong in ways you only notice later,
@@ -2033,6 +2035,16 @@ def delete_entry(area_name: str, rel: str) -> dict:
     root = root.resolve()
     if path == root:
         raise PrepError("that is the folder itself, not something in it", 400)
+    if area_name == ":documents":
+        # Documents: to the user's bin (services/doc_bin.py), not away.
+        user, _, inner = rel.strip().strip("/").partition("/")
+        from api.services import doc_bin
+        try:
+            done = doc_bin.to_bin(user, inner)
+        except doc_bin.BinError as e:
+            raise PrepError(str(e), e.status)
+        _bump(path.parent)
+        return {**done, "path": rel}
 
     files = [p for p in set(path.rglob("*")) if p.is_file()] if path.is_dir() else [path]
     size = 0

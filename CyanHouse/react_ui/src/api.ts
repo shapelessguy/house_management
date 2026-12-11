@@ -221,6 +221,11 @@ const JSON_HEADERS = { "content-type": "application/json" };
 const f = (url: string, init: RequestInit = {}) =>
   fetch(url, { cache: "no-store", ...init });
 
+/** Documents' bin: batches of what was deleted together, newest first. */
+export interface DocBinItem { path: string; is_dir: boolean; files: number; size: number; back: boolean }
+export interface DocBinBatch { id: string; at: number; expires: number; files: number; size: number; items: DocBinItem[] }
+export interface DocBin { days: number; size: number; batches: DocBinBatch[] }
+
 export interface Versions {
   diary: number;
   weather: number;
@@ -1065,7 +1070,18 @@ export const api = {
    *  moves to that area's `.trash`, which the listing hides. */
   prepDelete: (area: string, path: string) =>
     f("/api/prep/delete?" + new URLSearchParams({ area, path }), { method: "POST" })
-      .then(j<{ removed: string; is_dir: boolean; files: number; size: number; trash: string }>),
+      .then(j<{ removed: string; is_dir: boolean; files: number; size: number; trash?: string; bin?: boolean }>),
+  /** Documents' bin (api/routers/doc_bin.py): what was deleted, by batch. */
+  docBin: () => f("/api/doc-bin").then(j<DocBin>),
+  /** Puts one item of a batch (or all of it) back where it was. */
+  docBinRestore: (id: string, path?: string) =>
+    f("/api/doc-bin/restore", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, path: path ?? null }) }).then(j<{ restored: { path: string; to: string }[] }>),
+  /** One item of a batch (or all of it), deleted for good. */
+  docBinDelete: (id: string, path?: string) =>
+    f("/api/doc-bin/delete", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, path: path ?? null }) }).then(j<{ files: number; size: number }>),
+  docBinEmpty: () => f("/api/doc-bin/empty", { method: "POST" }).then(j<{ files: number; size: number }>),
   /** The disk this folder sits on — what it is called, and how full. */
   prepSpace: (area: string) =>
     f("/api/prep/space?" + new URLSearchParams({ area }))

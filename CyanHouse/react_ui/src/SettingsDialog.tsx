@@ -103,7 +103,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
 // The codes Sync.kt reports a sync's outcome with ("done" is plural, apart).
 const SYNC_CODES = new Set(["no_folder", "no_rclone", "need_access", "offline", "signed_out", "cannot_create",
-  "keep_failed", "applied", "up_to_date", "too_long", "refused", "lost_track", "phone_empty", "server_empty",
+  "keep_failed", "applied", "up_to_date", "too_long", "refused", "lost_track", "phone_empty", "server_empty", "phone_missing",
   "too_many_deletes", "failed"]);
 
 /** The phone's folder sync (the shell's Sync.kt): which folder (none

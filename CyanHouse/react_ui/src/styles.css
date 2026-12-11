@@ -2924,6 +2924,20 @@ select.mv-preplang:invalid, select.mv-preplang[data-empty="true"] { color: var(-
 .cf-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .cf-apply { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 html.phone .cf-row { grid-template-columns: 1fr; }
+/* Documents' bin (react_ui/src/panels/BinDialog.tsx), in the same dialog. */
+.bin-batch {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
+}
+.bin-head, .bin-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.bin-item { padding-left: 10px; font-size: 0.85rem; }
+.bin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin-acts { display: flex; gap: 4px; flex: 0 0 auto; }
+.bin-acts button, .cf-actions .bin-del { font-size: 0.78rem; padding: 3px 8px; }
+.bin-del.armed { border-color: #e5484d; color: #ff8b8e; }
+.bin-total { margin-right: auto; align-self: center; }
+.mv-binbtn { align-self: center; flex: 0 0 auto; }
+html.phone .bin-item, html.phone .bin-head { flex-wrap: wrap; }
 
 /* The Music tab as a library (react_ui/src/panels/MusicLibrary.tsx): album
  * covers, artists, songs — scrolled, not paged, like a music app. */

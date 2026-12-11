@@ -20,6 +20,7 @@ import { useDragScroll } from "../dragScroll";
 import { Icon, UploadButton } from "./icons";
 import { IconPick } from "./IconPick";
 import { ConflictDialog, Clash } from "./ConflictDialog";
+import { BinDialog } from "./BinDialog";
 import { BackStep, useBackToClose } from "../backClose";
 import { Key, useT } from "../i18n";
 import { serverText } from "../serverText";
@@ -258,6 +259,8 @@ export function MoviesPanel() {
   // Same two-click confirm the context menu uses; disarms whenever the
   // selection changes, so it can never carry over to a different set.
   const [armedDelete, setArmedDelete] = useState(false);
+  // Documents' bin (BinDialog), open.
+  const [binOpen, setBinOpen] = useState(false);
   // Which upload batch is expanded to show its files. One at a time: the
   // tray is a status line, not a second file browser.
   const [openBatch, setOpenBatch] = useState("");
@@ -999,9 +1002,11 @@ export function MoviesPanel() {
     setBulkBusy("");
     setPicked(new Set());
     if (last) await afterRearrange(last, null, area, area);
+    // Documents: to the bin, not away (api/services/doc_bin.py).
+    const bin = area === ":documents";
     const head = paths.length === 1 && gone === 1
-      ? tr("mv_deleted_one", { name: paths[0].split("/").pop() ?? "", files: tn("mv_files", files), size: fmtSize(bytes) })
-      : tr("mv_deleted_many", { n: gone, total: paths.length, files: tn("mv_files", files), size: fmtSize(bytes) });
+      ? tr(bin ? "mv_binned_one" : "mv_deleted_one", { name: paths[0].split("/").pop() ?? "", files: tn("mv_files", files), size: fmtSize(bytes) })
+      : tr(bin ? "mv_binned_many" : "mv_deleted_many", { n: gone, total: paths.length, files: tn("mv_files", files), size: fmtSize(bytes) });
     say(problems.length ? `${head}. ${problems[0]}` : head, gone === 0);
   };
 
@@ -1864,6 +1869,12 @@ export function MoviesPanel() {
       ))}
     </span>
   );
+  // Documents' bin (BinDialog).
+  const binButton = tab === ":documents" && canEditArea(":documents") && (
+    <button className="ghost mv-binbtn" title={tr("bin_open")} onClick={() => setBinOpen(true)}>
+      <Icon name="trash" size={14} className="" />
+    </button>
+  );
   const diskRing = (
     <span
       className="mv-space"
@@ -1962,7 +1973,7 @@ export function MoviesPanel() {
             the disk, always there. */}
         {narrow && tab !== INTRO && !external && searchBtn}
         {narrow && <span className="mv-rowgap" />}
-        {narrow && tab !== INTRO && !external && <>{sizeCtl}{!uploadInCrumbs && toolUpload}{viewPick}<span className="mv-srcsep" aria-hidden /></>}
+        {narrow && tab !== INTRO && !external && <>{sizeCtl}{!uploadInCrumbs && toolUpload}{viewPick}{binButton}<span className="mv-srcsep" aria-hidden /></>}
         {/* The remux queue, at the far end of the tab row: visible from
             every tab whatever is selected, because it is happening on
             the server regardless. The running one is shown outright; it
@@ -2059,7 +2070,7 @@ export function MoviesPanel() {
               is the last icon everywhere, so moving between tabs and views
               moves none of them — only the search box gives way to the
               slider when a view has something to size. */}
-          {!narrow && <>{sizeCtl}{viewPick}{diskRing}</>}
+          {!narrow && <>{sizeCtl}{viewPick}{binButton}{diskRing}</>}
         </div>
         )}
         {/* The film library's own error (api.movies): only on its tab. */}
@@ -2303,7 +2314,8 @@ export function MoviesPanel() {
             <button
               className={"mv-bulkdel" + (armedDelete ? " armed" : "")}
               disabled={!!bulkBusy}
-              title={armedDelete ? tr("ig_delete_n_confirm", { n: selectionRoots(picked).length }) : tr("mv_delete_no_undo")}
+              title={armedDelete ? tr("ig_delete_n_confirm", { n: selectionRoots(picked).length })
+                : tr(pickedArea === ":documents" ? "mv_delete_to_bin" : "mv_delete_no_undo")}
               onClick={() => (armedDelete ? deletePaths(pickedArea, selectionRoots(picked)) : setArmedDelete(true))}
             >
               <Icon name="trash" size={16} className="" />{armedDelete && <small>{selectionRoots(picked).length}?</small>}
@@ -2625,7 +2637,7 @@ export function MoviesPanel() {
             }
             const list = viewing.list.filter((x) => x.path !== f.path);
             setViewing(list.length ? { ...viewing, list, index: Math.min(viewing.index, list.length - 1) } : null);
-            say(tr("mv_deleted_name", { name: f.name }));
+            say(tr(viewing.area === ":documents" ? "mv_binned_name" : "mv_deleted_name", { name: f.name }));
             refreshListing();
           }}
           // A file is its folder owner's, or, loose at the top, its uploader's.
@@ -2647,6 +2659,9 @@ export function MoviesPanel() {
         docsHome && i === 0 ? null : (
         <BackStep key={parts.slice(0, i + 1).join("/")} onBack={() => setDocsFolder(parts.slice(0, i).join("/"))} />
       ))}
+      {binOpen && (
+        <BinDialog onClose={(changed) => { setBinOpen(false); if (changed) refreshListing(); }} />
+      )}
       {conflicts && (
         <ConflictDialog
           clashes={conflicts}

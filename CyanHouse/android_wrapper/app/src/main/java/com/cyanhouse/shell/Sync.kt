@@ -142,6 +142,10 @@ object Sync {
     private const val SETTLE_MS = 10_000L
     private val observers = mutableListOf<FileObserver>()
     private var pending: Job? = null
+    // Something changed while a sync ran: one more once it is done. rclone's
+    // own writes count too, so a sync that brought files is followed by one
+    // that finds nothing to do, and that is the end of it.
+    @Volatile private var dirty = false
 
     /** A FileObserver sees one folder, not what is under it: one per folder,
      *  made again after every sync (rclone may have added folders). */
@@ -162,9 +166,9 @@ object Sync {
     }
 
     /** Something changed in the folder: sync once it has been quiet for a
-     *  while. rclone's own writes during a sync don't count. */
+     *  while; during a sync, once it is over. */
     private fun changed(app: Context) {
-        if (_state.value.running) return
+        if (_state.value.running) { dirty = true; return }
         pending?.cancel()
         pending = bg.launch { delay(SETTLE_MS); run(app) }
     }
@@ -236,6 +240,7 @@ object Sync {
         load(app)
         if (!lock.tryLock()) return false
         try {
+            dirty = false
             _state.value = _state.value.copy(running = true)
             publish(app)
             val (ok, message, log) = withContext(Dispatchers.IO) { runLocked(app, startOver) }
@@ -249,6 +254,7 @@ object Sync {
             lock.unlock()
             watch(app)
             publish(app)
+            if (dirty) { dirty = false; changed(app) }
         }
     }
 
@@ -261,7 +267,14 @@ object Sync {
         if (!online(app)) return Triple(false, "offline", "")
         val login = withContext(Dispatchers.Main) { rememberLogin(app) }
             ?: return Triple(false, "signed_out", "")
-        if (!dir.isDirectory && !dir.mkdirs()) return Triple(false, "cannot_create|$dir", "")
+        // The one safety check of our own: the folder synced before is gone
+        // (an SD card out, a folder deleted whole). Made again empty, it
+        // would look like everything was deleted; nothing runs until it is
+        // back, or Start over makes it again from the server.
+        if (!dir.isDirectory) {
+            if (p.getString("syncedDir", null) == dir.path && !startOver) return Triple(false, "phone_missing|$dir", "")
+            if (!dir.mkdirs()) return Triple(false, "cannot_create|$dir", "")
+        }
 
         // Which way to the server: the same decision the page uses.
         Route.start(app)
@@ -413,6 +426,11 @@ object Sync {
             "--create-empty-src-dirs",
             "--resilient", "--recover", "--max-lock", "5m",
             "--conflict-resolve", "newer", "--conflict-loser", "num",
+            // No cap on how much one sync deletes: what goes from the server
+            // goes to the user's bin (api/services/doc_bin.py). rclone still
+            // stops if a whole side is empty ("Empty current Path"), the one
+            // case that is never a choice.
+            "--max-delete", "100",
             "--modify-window", "1s",
             // Android's own leftovers in shared storage.
             "--exclude", ".trashed-*", "--exclude", ".pending-*", "--exclude", ".thumbnails/**",

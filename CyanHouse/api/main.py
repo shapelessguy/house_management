@@ -16,6 +16,7 @@ import importlib
 import pkgutil
 import secrets
 from contextlib import asynccontextmanager
+from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,7 +33,7 @@ from api.auth import (USERS, granted, has_password, require_panel, require_user,
                       token_for_password, visible_panels, watch_users)
 from api.config import DEV_ORIGINS, FRONTEND_DIST
 from api.db import connect, diary_version_key, get_version, init_db
-from api.services import earth_dav
+from api.services import doc_bin, earth_dav, movie_prep
 
 
 def _discover_router_modules() -> list:
@@ -264,6 +265,30 @@ def earth_auth(request: Request, response: Response):
     # For nginx to send rclone instead of the client's own login: rclone gives
     # each user their own folder (EARTH.md, "WebDAV").
     response.headers["X-Earth-Auth"] = earth_dav.rclone_auth(user)
+
+
+# A DELETE on the WebDAV drive, which nginx sends here instead of to rclone
+# (docker/nginx.conf.template, `_earth_delete`): what it names goes to the
+# user's bin (api/services/doc_bin.py), not away for good. The phone's sync
+# deletes this way too. X-Earth-Path is the request's own path, /earth/...;
+# the login is the client's, checked again here. From outside, a 404.
+@app.delete("/api/earth/delete", tags=["meta"], status_code=204)
+def earth_delete(request: Request):
+    user = earth_dav.check(request.headers.get("authorization", ""))
+    raw = request.headers.get("x-earth-path", "").split("?", 1)[0]
+    if not raw.startswith("/earth/"):
+        raise HTTPException(400, "not a path of the drive")
+    rel = unquote(raw[len("/earth/"):]).strip("/")
+    parts = rel.split("/") if rel else []
+    # What the drive does not show (docker-compose.yml, earth-dav) is not
+    # there for it to delete either.
+    if parts and (parts[0] == doc_bin.BIN or parts[-1] in movie_prep.SERVER_FILES):
+        raise HTTPException(404, "no such file or folder")
+    try:
+        doc_bin.to_bin(user, rel)
+    except doc_bin.BinError as e:
+        raise HTTPException(e.status, str(e))
+    movie_prep._bump(doc_bin.home(user))
 
 
 class NewPassword(BaseModel):

@@ -196,6 +196,32 @@ the container down (the drive is missing, or `docker logs cyanhouse-earth-dav`);
 `401` with the right login means rclone refused the secret (the proxy says
 why in `docker logs cyanhouse-earth-dav`).
 
+### The bin
+
+Nothing deleted from a user's folder goes away at once: it moves to
+`Shared/<user>/.bin/` (`api/services/doc_bin.py`), whether it was deleted in
+the Documents tab, on the WebDAV drive, or by the phone's sync (which
+deletes through the drive). Only deletes from the PC over SMB are still
+for good.
+
+* The drive: nginx sends every `DELETE` under `/earth/` to the API
+  (`location = /_earth_delete` → `DELETE /api/earth/delete`, internal),
+  which moves the item to the bin and answers `204`; rclone never sees it.
+* Batches: `.bin/<YYYY-MM-DD_HH-MM-SS>/` holds what was deleted at its own
+  path (`.bin/<batch>/Work/report.pdf` was `Work/report.pdf`), with
+  `.cyanbin.json` listing what was deleted. Deletes less than a minute apart
+  go to the same batch. A folder with no files in it is simply deleted.
+* Hidden from the drive (`--exclude '/.bin/**'` in earth-dav), from the
+  Documents tab's listings (`movie_prep.SERVER_FILES`) and so from the
+  phone. The tab's Bin button (`BinDialog.tsx`) restores (under
+  "(restored)" if the name is taken) or deletes for good.
+* Batches older than 90 days (`KEEP_DAYS`) are deleted by the API every six
+  hours.
+
+The phone's sync stops only when a whole side is gone: rclone's
+`--max-delete` is 100, rclone still refuses an empty side, and the app
+refuses a synced folder that has disappeared (`phone_missing`).
+
 ## Plex registration safety net (from Pangea, still installed)
 
 When Plex starts it registers with plex.tv in two calls about 15 s apart;

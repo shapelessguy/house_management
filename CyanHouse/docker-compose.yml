@@ -179,7 +179,7 @@ services:
         --auth-proxy /earth-dav/auth_proxy.sh
         --addr :8080 --baseurl /earth
         --dir-cache-time 2s --vfs-cache-mode off
-        --exclude .cyanhouse.json --exclude .cyanhouse-vault.json
+        --exclude .cyanhouse.json --exclude .cyanhouse-vault.json --exclude '/.bin/**'
         --config /dev/null --log-level NOTICE
     ports:
       - "127.0.0.1:8095:8080"
