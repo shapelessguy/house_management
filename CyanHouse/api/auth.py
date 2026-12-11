@@ -92,11 +92,15 @@ def _users_stamp() -> tuple[int, int] | None:
 
 
 _users_seen = _users_stamp()
+# Moves on every users.json taken: what a user may see can have changed, so
+# the Media panel's version (routers/prep.py) moves with it and open pages
+# fetch their tabs again.
+users_generation = 0
 
 
 def reload_users() -> bool:
     """Take users.json again if it changed since last read. True if it did."""
-    global _users_seen
+    global _users_seen, users_generation
     stamp = _users_stamp()
     if stamp is None or stamp == _users_seen:
         return False
@@ -122,6 +126,7 @@ def reload_users() -> bool:
     removed = set(USERS) - set(fresh)
     USERS.clear()
     USERS.update(fresh)
+    users_generation += 1
     print(f"users.json read again: {len(fresh)} users"
           + (f", added {sorted(added)}" if added else "")
           + (f", removed {sorted(removed)}" if removed else ""))

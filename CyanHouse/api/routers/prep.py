@@ -44,7 +44,9 @@ def init() -> None:
 
 
 def versions(user: str | None) -> dict[str, int]:
-    return {"prep": movie_prep.version()}
+    # Plus users.json's: who may see which folder changes the tabs too.
+    from api import auth
+    return {"prep": movie_prep.version() + auth.users_generation}
 
 
 def _wrap(exc) -> HTTPException:
