@@ -526,6 +526,7 @@ object Sync {
         val resync = startOver || p.getString("syncedDir", null) != dir.path || needsStartOver(app)
         val work = File(app.filesDir, "rclone").apply { mkdirs() }
         val conf = File(work, "rclone.conf").apply { if (!exists()) createNewFile() }
+        clearStaleLocks(File(work, "bisync"))
         val args = mutableListOf(
             bin.path, "bisync", dir.path,
             ":webdav,url='https://${Route.PUBLIC_HOST}/earth/',vendor=rclone:",
@@ -615,6 +616,23 @@ object Sync {
                 ?: "exit $code")
         }
         return Triple(false, why, log)
+    }
+
+    /** bisync's lock files whose rclone is gone: a sync cut off (the app
+     *  stopped or updated mid-run) leaves its lock, which makes the next one
+     *  fail for 5 minutes (--max-lock). Only one sync runs at a time here
+     *  (the lock in [run]), so a lock whose process is not alive is stale. */
+    private fun clearStaleLocks(work: File) {
+        work.listFiles { f -> f.name.endsWith(".lck") }?.forEach { lck ->
+            val pid = runCatching { JSONObject(lck.readText()).optString("PID") }.getOrNull()
+            val alive = !pid.isNullOrEmpty() && runCatching {
+                File("/proc/$pid/cmdline").readText().contains("librclone")
+            }.getOrDefault(false)
+            if (!alive) {
+                Log.i(TAG, "lock of a sync that is gone (pid $pid): removed")
+                lck.delete()
+            }
+        }
     }
 
     private fun online(c: Context): Boolean {
