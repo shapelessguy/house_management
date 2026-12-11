@@ -1869,10 +1869,11 @@ export function MoviesPanel() {
       ))}
     </span>
   );
-  // Documents' bin (BinDialog).
-  const binButton = tab === ":documents" && canEditArea(":documents") && (
-    <button className="ghost mv-binbtn" title={tr("bin_open")} onClick={() => setBinOpen(true)}>
-      <Icon name="trash" size={14} className="" />
+  // Documents' bin (BinDialog): a button in the folder view; the gallery
+  // has it in its ⋮ menu instead.
+  const binButton = tab === ":documents" && docsView === "folders" && canEditArea(":documents") && (
+    <button className="ghost mv-binbtn" title={tr("bin_open")} aria-label={tr("bin_open")} onClick={() => setBinOpen(true)}>
+      <Icon name="trash" size={16} className="" />
     </button>
   );
   const diskRing = (
@@ -2124,6 +2125,7 @@ export function MoviesPanel() {
               onOpenFile: (f) => pickFile(f, ":documents"),
               onNewVault: canEditArea(":documents") ? newVaultInHome : undefined,
               home: docsHome,
+              onBin: canEditArea(":documents") ? () => setBinOpen(true) : undefined,
               onDropOnVault: (vf, dt) => {
                 // Read now: the drop's contents go when this returns.
                 const entries = entriesFrom(dt);

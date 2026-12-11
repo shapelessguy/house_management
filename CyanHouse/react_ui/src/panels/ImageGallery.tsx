@@ -113,6 +113,8 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     /** The folder that is the top here (this user's own), "" none: the path
      *  bar starts below it, and nothing goes above it. */
     home?: string;
+    /** The menu's Bin: what was deleted (BinDialog). */
+    onBin?: () => void;
   };
 }) {
   const { t } = useT();
@@ -658,6 +660,7 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
       const up = crumbs.slice(0, -1).join("/");
       onRemove!([at]).then(() => go(up)).catch(() => {});
     } },
+    !!docs?.onBin && { key: "bin", icon: "trash", label: t("bin_title"), run: docs.onBin },
   ].filter(Boolean) as MenuItem[];
 
   return (

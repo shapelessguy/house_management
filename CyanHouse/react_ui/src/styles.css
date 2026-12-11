@@ -2936,7 +2936,13 @@ html.phone .cf-row { grid-template-columns: 1fr; }
 .bin-acts button, .cf-actions .bin-del { font-size: 0.78rem; padding: 3px 8px; }
 .bin-del.armed { border-color: #e5484d; color: #ff8b8e; }
 .bin-total { margin-right: auto; align-self: center; }
-.mv-binbtn { align-self: center; flex: 0 0 auto; }
+/* The same box as the view buttons beside it (.mv-viewpick). */
+.mv-binbtn {
+  align-self: center; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 28px; padding: 0; line-height: 1;
+}
+html.phone .mv-sources .mv-binbtn { width: 40px; height: 40px; }
 html.phone .bin-item, html.phone .bin-head { flex-wrap: wrap; }
 
 /* The Music tab as a library (react_ui/src/panels/MusicLibrary.tsx): album
