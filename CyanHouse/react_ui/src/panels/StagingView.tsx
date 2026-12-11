@@ -520,8 +520,11 @@ const OPEN_MAX = 20;
 export function FileTree({
   area, files, query, activePath, activeMovieId, canEdit, onPick, marks, onPlay, actions,
   picked, onPicked, destinations, acceptsFrom, pickOnMove = true, loading = false, onShare, rootLevel, onNewVault,
-  onDropOnVault, rootFolder,
+  onDropOnVault, rootFolder, renameReq,
 }: {
+  /** The selection bar's Rename (a phone has no right-click menu): put this
+   *  row's name in edit, as the menu's Rename does. `n` makes a repeat new. */
+  renameReq?: { path: string; n: number } | null;
   /** A folder to show as the top of the tree, its contents the first level
    *  and nothing above it: Documents' folder of this user, the only one
    *  they see there. */
@@ -650,6 +653,11 @@ export function FileTree({
   // from a menu opened near the right edge of the column has nowhere to go.
   const [choosing, setChoosing] = useState(false);
   const [editing, setEditing] = useState<{ path: string; value: string } | null>(null);
+  useEffect(() => {
+    if (!renameReq) return;
+    const f = files.find((x) => x.path === renameReq.path);
+    if (f) setEditing({ path: f.path, value: f.name });
+  }, [renameReq?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // A folder being named before it exists: an input row inside `parent`.
   const [creating, setCreating] = useState<{ parent: string; value: string } | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);

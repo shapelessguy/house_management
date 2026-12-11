@@ -75,7 +75,7 @@ export const byDate = (a: StagedFile, b: StagedFile) => b.modified - a.modified 
  *  thumbs.py); the viewer shows the picture itself. Photos dropped on a
  *  folder's card, or on the open folder, from the computer are added to it;
  *  moving and renaming them is the Folders view's job. */
-export function ImageGallery({ area, files, loading, query, size, folder: at, onFolder, onOpen, onUpload, onShare, onMove, onRemove, onUploadFiles, docs }: {
+export function ImageGallery({ area, files, loading, query, size, folder: at, onFolder, onOpen, onUpload, onShare, onMove, onRemove, onRenameFolder, onUploadFiles, onBin, docs }: {
   area: string;
   files: StagedFile[];
   /** The listing has not arrived yet. */
@@ -100,6 +100,10 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   /** Files picked with the menu's Upload, into `folder`. Absent for
    *  someone who may not upload here at all. */
   onUploadFiles?: (files: File[], folder: string) => void;
+  /** The menu's Rename this folder: the folder's new path, or null. */
+  onRenameFolder?: (path: string, name: string) => Promise<string | null>;
+  /** The menu's Bin (Images'; Documents' comes in `docs`). */
+  onBin?: () => void;
   /** The Documents tab: every file, not only pictures -- the others as tiles
    *  with their type, opened by `onOpenFile` (as is an encrypted folder,
    *  a card with a padlock: the server cannot read it, so it has no cover).
@@ -668,7 +672,13 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
       const up = crumbs.slice(0, -1).join("/");
       onRemove!([at]).then(() => go(up)).catch(() => {});
     } },
-    !!docs?.onBin && { key: "bin", icon: "trash", label: t("bin_title"), run: docs.onBin },
+    deletable && !!onRenameFolder && { key: "rename", icon: "edit", label: t("ig_rename_folder"), run: () => {
+      const was = crumbs[crumbs.length - 1] ?? at;
+      const name = window.prompt(t("ig_rename_folder_ask"), was)?.trim();
+      if (!name || name === was) return;
+      onRenameFolder(at, name).then((to) => { if (to) go(to); });
+    } },
+    !!(docs?.onBin ?? onBin) && { key: "bin", icon: "trash", label: t("bin_title"), run: (docs?.onBin ?? onBin)! },
   ].filter(Boolean) as MenuItem[];
 
   return (

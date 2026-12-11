@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ACCESS_RANK, api, MOVIES_KEY, MovieInfo, MovieItem, MovieTrack, MovieSource, MusicAuto, MusicSong, PrepPlan, RemuxJob, StagedFile } from "../api";
+import { BinKind, ACCESS_RANK, api, MOVIES_KEY, MovieInfo, MovieItem, MovieTrack, MovieSource, MusicAuto, MusicSong, PrepPlan, RemuxJob, StagedFile } from "../api";
 import { FileView, FileTree, MoviesHome, PrepIdentity, PrepCommit, DRAG_TYPE, draggedArea, fmtSize, selectionRoots } from "./StagingView";
 import { useVersionPoll, useVisibility } from "../api";
 import { entriesFrom, walkEntries, useUploads, PickedFile } from "../uploads";
@@ -24,6 +24,9 @@ import { BinDialog } from "./BinDialog";
 import { BackStep, useBackToClose } from "../backClose";
 import { Key, useT } from "../i18n";
 import { serverText } from "../serverText";
+
+/** Images and Documents: no FLAC conversion or track extraction there. */
+const PERSONAL_AREAS = new Set([":images", ":documents"]);
 
 /** The stream is a transcode piped into a fragmented MP4: no byte ranges, no
  *  index, so the browser can't seek it and `video.duration` is meaningless.
@@ -253,6 +256,8 @@ export function MoviesPanel() {
   // time: a selection spanning an inbox and an output would make "delete
   // these" mean two different folders at once.
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  // The selection bar's Rename, handed to that pane's tree (FileTree renameReq).
+  const [renameReq, setRenameReq] = useState<{ area: string; path: string; n: number } | null>(null);
   const [pickedArea, setPickedArea] = useState("");
   const [bulkTo, setBulkTo] = useState("");
   const [bulkBusy, setBulkBusy] = useState("");
@@ -260,7 +265,7 @@ export function MoviesPanel() {
   // selection changes, so it can never carry over to a different set.
   const [armedDelete, setArmedDelete] = useState(false);
   // Documents' bin (BinDialog), open.
-  const [binOpen, setBinOpen] = useState(false);
+  const [binOpen, setBinOpen] = useState<BinKind | null>(null);
   // Which upload batch is expanded to show its files. One at a time: the
   // tray is a status line, not a second file browser.
   const [openBatch, setOpenBatch] = useState("");
@@ -729,6 +734,16 @@ export function MoviesPanel() {
    *  and follow whatever the right-hand panel was showing to its new path —
    *  the file is the same file, and having it vanish because it was renamed
    *  is exactly the wrong answer. `now` is null when it is simply gone. */
+  /** The gallery's ⋮ Rename this folder: its new path, or null if it failed. */
+  const renameFolder = async (area: string, path: string, name: string): Promise<string | null> => {
+    try {
+      const r = await api.prepRename(area, path, name);
+      say(tr("mv_renamed", { name: r.name }));
+      await afterRearrange(path, r.new_path, area, area);
+      return r.new_path;
+    } catch (e) { failed(e); return null; }
+  };
+
   const afterRearrange = async (
     was: string, now: string | null, fromArea: string, toArea: string,
   ) => {
@@ -1871,8 +1886,10 @@ export function MoviesPanel() {
   );
   // Documents' bin (BinDialog): a button in the folder view; the gallery
   // has it in its ⋮ menu instead.
-  const binButton = tab === ":documents" && docsView === "folders" && canEditArea(":documents") && (
-    <button className="ghost mv-binbtn" title={tr("bin_open")} aria-label={tr("bin_open")} onClick={() => setBinOpen(true)}>
+  const binKind: BinKind | null = tab === ":documents" && docsView === "folders" && canEditArea(":documents") ? "documents"
+    : tab === ":images" && imagesView === "folders" && canEditArea(":images") ? "images" : null;
+  const binButton = binKind && (
+    <button className="ghost mv-binbtn" title={tr("bin_open")} aria-label={tr("bin_open")} onClick={() => setBinOpen(binKind)}>
       <Icon name="trash" size={16} className="" />
     </button>
   );
@@ -2110,7 +2127,9 @@ export function MoviesPanel() {
             onShare={(path) => setSharing({ area: ":images", path })}
             onMove={(paths, to) => actionsFor(":images").move(paths, to, ":images")}
             onRemove={(paths) => deletePaths(":images", paths)}
+            onRenameFolder={(path, name) => renameFolder(":images", path, name)}
             onUploadFiles={canEditArea(":images") ? (files, folder) => actionsFor(":images").uploadFiles(files, folder) : undefined}
+            onBin={canEditArea(":images") ? () => setBinOpen("images") : undefined}
           />
         ) : tab === ":documents" && docsView === "gallery" ? (
           <ImageGallery
@@ -2126,13 +2145,14 @@ export function MoviesPanel() {
             onShare={(path) => setSharing({ area: ":documents", path })}
             onMove={(paths, to) => actionsFor(":documents").move(paths, to, ":documents")}
             onRemove={(paths) => deletePaths(":documents", paths)}
+            onRenameFolder={(path, name) => renameFolder(":documents", path, name)}
             onUploadFiles={canEditArea(":documents") ? (files, folder) => actionsFor(":documents").uploadFiles(files, folder) : undefined}
             docs={{
               rootLabel: sources.find((y) => y.key === ":documents")?.label ?? "Documents",
               onOpenFile: (f) => pickFile(f, ":documents"),
               onNewVault: canEditArea(":documents") ? newVaultInHome : undefined,
               home: docsHome,
-              onBin: canEditArea(":documents") ? () => setBinOpen(true) : undefined,
+              onBin: canEditArea(":documents") ? () => setBinOpen("documents") : undefined,
               onDropOnVault: (vf, dt) => {
                 // Read now: the drop's contents go when this returns.
                 const entries = entriesFrom(dt);
@@ -2205,6 +2225,7 @@ export function MoviesPanel() {
                       : treeFiles(pane.key, listings[pane.key] ?? [])}
                     onNewVault={pane.key === ":documents" ? newVaultInHome : undefined}
                     rootFolder={pane.key === ":documents" ? docsHome : undefined}
+                    renameReq={renameReq?.area === pane.key ? renameReq : null}
                     onDropOnVault={pane.key === ":documents" ? (vf, dt) => {
                       // Read now: the drop's contents go when this returns.
                       const entries = entriesFrom(dt);
@@ -2291,7 +2312,21 @@ export function MoviesPanel() {
             >
               <Icon name="download" size={16} className="" />
             </button>
-            {(() => {
+            {/* Rename: one thing picked. The name turns into a field in the
+                tree, as the right-click menu's Rename does on a computer. */}
+            {canEditArea(pickedArea) && selectionRoots(picked).length === 1 && (
+              <button disabled={!!bulkBusy} title={tr("vault_rename")} aria-label={tr("vault_rename")}
+                      onClick={() => {
+                        const path = selectionRoots(picked)[0];
+                        setPicked(new Set());
+                        setRenameReq((r) => ({ area: pickedArea, path, n: (r?.n ?? 0) + 1 }));
+                      }}>
+                <Icon name="edit" size={16} className="" />
+              </button>
+            )}
+            {/* FLAC to MP3 and track extraction are for the media folders:
+                not in Images or Documents. */}
+            {!PERSONAL_AREAS.has(pickedArea) && (() => {
               const flacs = [...picked].filter((p) => p.toLowerCase().endsWith(".flac"));
               return (
                 <button
@@ -2305,7 +2340,7 @@ export function MoviesPanel() {
                 </button>
               );
             })()}
-            {extractTo && pickedArea !== extractTo && (() => {
+            {extractTo && pickedArea !== extractTo && !PERSONAL_AREAS.has(pickedArea) && (() => {
               const kinds = new Map((listings[pickedArea] ?? []).map((f) => [f.path, f.kind]));
               const videos = [...picked].filter((p) => kinds.get(p) === "video");
               return (
@@ -2324,7 +2359,7 @@ export function MoviesPanel() {
               className={"mv-bulkdel" + (armedDelete ? " armed" : "")}
               disabled={!!bulkBusy}
               title={armedDelete ? tr("ig_delete_n_confirm", { n: selectionRoots(picked).length })
-                : tr(pickedArea === ":documents" ? "mv_delete_to_bin" : "mv_delete_no_undo")}
+                : tr(PERSONAL_AREAS.has(pickedArea) ? "mv_delete_to_bin" : "mv_delete_no_undo")}
               onClick={() => (armedDelete ? deletePaths(pickedArea, selectionRoots(picked)) : setArmedDelete(true))}
             >
               <Icon name="trash" size={16} className="" />{armedDelete && <small>{selectionRoots(picked).length}?</small>}
@@ -2669,7 +2704,7 @@ export function MoviesPanel() {
         <BackStep key={parts.slice(0, i + 1).join("/")} onBack={() => setDocsFolder(parts.slice(0, i).join("/"))} />
       ))}
       {binOpen && (
-        <BinDialog onClose={(changed) => { setBinOpen(false); if (changed) refreshListing(); }} />
+        <BinDialog kind={binOpen} onClose={(changed) => { setBinOpen(null); if (changed) refreshListing(); }} />
       )}
       {conflicts && (
         <ConflictDialog

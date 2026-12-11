@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, DocBin, DocBinItem } from "../api";
+import { api, BinKind, DocBin, DocBinItem } from "../api";
 import { fmtSize } from "./StagingView";
 import { docType } from "./ImageGallery";
 import { Icon } from "./icons";
@@ -12,7 +12,9 @@ import { useBackToClose } from "../backClose";
  *  it was or deleted for good (a second tap); a group goes by itself after
  *  the server's days. A centred card on a computer, the whole screen on a
  *  phone. */
-export function BinDialog({ onClose }: {
+export function BinDialog({ kind = "documents", onClose }: {
+  /** Which bin: Documents' (the user's own) or Images' (what they deleted there). */
+  kind?: BinKind;
   /** `changed`: something was put back, so the listing is out of date. */
   onClose: (changed: boolean) => void;
 }) {
@@ -26,7 +28,7 @@ export function BinDialog({ onClose }: {
 
   const close = () => !busy && onClose(changed);
   useBackToClose(close);
-  const load = () => api.docBin().then(setBin).catch((e) => setError(String(e).replace(/^Error:\s*/, "")));
+  const load = () => api.docBin(kind).then(setBin).catch((e) => setError(String(e).replace(/^Error:\s*/, "")));
   useEffect(() => { load(); }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
@@ -80,12 +82,12 @@ export function BinDialog({ onClose }: {
           </span>
         </span>
         <button className="ghost bin-icon" disabled={busy} title={t("bin_restore")} aria-label={t("bin_restore")}
-                onClick={() => run(() => api.docBinRestore(id, i.path), true)}>
+                onClick={() => run(() => api.docBinRestore(id, i.path, kind), true)}>
           <Icon name="restore" size={18} className="" />
         </button>
         <button className={"ghost bin-icon bin-del" + (armed === key ? " armed" : "")} disabled={busy}
                 title={armed === key ? t("bin_sure") : t("bin_delete")} aria-label={t("bin_delete")}
-                onClick={() => forGood(key, () => api.docBinDelete(id, i.path))}>
+                onClick={() => forGood(key, () => api.docBinDelete(id, i.path, kind))}>
           <Icon name="trash" size={18} className="" />
           {armed === key && <span>{t("bin_sure")}</span>}
         </button>
@@ -110,7 +112,7 @@ export function BinDialog({ onClose }: {
             <Icon name="close" size={18} className="" />
           </button>
         </header>
-        <p className="bin-note">{t("bin_note", { days: bin?.days ?? 90 })}</p>
+        <p className="bin-note">{t(kind === "images" ? "bin_note_images" : "bin_note", { days: bin?.days ?? 90 })}</p>
 
         <div className="bin-list">
           {bin && !bin.batches.length && (
@@ -125,7 +127,7 @@ export function BinDialog({ onClose }: {
                 <span className="bin-when">{when(b.at)}</span>
                 <span className="bin-left">{tn("bin_days_left", daysLeft(b.expires))}</span>
                 {b.items.length > 1 && (
-                  <button className="bin-link" disabled={busy} onClick={() => run(() => api.docBinRestore(b.id), true)}>
+                  <button className="bin-link" disabled={busy} onClick={() => run(() => api.docBinRestore(b.id, undefined, kind), true)}>
                     <Icon name="restore" size={14} className="" />{t("bin_restore_all")}
                   </button>
                 )}
@@ -139,7 +141,7 @@ export function BinDialog({ onClose }: {
         {bin && bin.batches.length > 0 && (
           <footer className="bin-foot">
             <button className={"bin-emptybtn" + (armed === "*" ? " armed" : "")} disabled={busy}
-                    onClick={() => forGood("*", () => api.docBinEmpty())}>
+                    onClick={() => forGood("*", () => api.docBinEmpty(kind))}>
               <Icon name="trash" size={16} className="" />
               {armed === "*" ? t("bin_empty_sure") : t("bin_empty")}
             </button>

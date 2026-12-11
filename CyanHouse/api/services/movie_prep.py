@@ -2021,9 +2021,10 @@ def resolve_conflict(from_area: str, rel: str, to_area: str, dest_rel: str,
     return {"path": rel, "new_path": str(dest.resolve().relative_to(to_root.resolve()))}
 
 
-def delete_entry(area_name: str, rel: str) -> dict:
+def delete_entry(area_name: str, rel: str, user: str | None = None) -> dict:
     """Delete a file, or a folder and everything in it. For good -- but in
-    Documents, to the user's bin (services/doc_bin.py).
+    Documents, to the user's bin (services/doc_bin.py), and in Images, to
+    the bin of `user`, who deletes (services/images_bin.py).
 
     Not moved to `.trash` like `execute` does with the sources it replaces:
     that exists because a remux can go wrong in ways you only notice later,
@@ -2044,6 +2045,15 @@ def delete_entry(area_name: str, rel: str) -> dict:
         except doc_bin.BinError as e:
             raise PrepError(str(e), e.status)
         _bump(path.parent)
+        return {**done, "path": rel}
+    if area_name == ":images" and user:
+        from api.services import images_bin
+        try:
+            done = images_bin.to_bin(user, rel.strip().strip("/"))
+        except images_bin.BinError as e:
+            raise PrepError(str(e), e.status)
+        _bump()
+        plex.notify(path)
         return {**done, "path": rel}
 
     files = [p for p in set(path.rglob("*")) if p.is_file()] if path.is_dir() else [path]

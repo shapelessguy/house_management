@@ -691,18 +691,20 @@ async def delete_entry(
     path: str = Query(...),
     user: str = Depends(require_user),
 ):
-    """Delete a file, or a folder and everything under it. For good — the
-    panel asks twice before it calls this."""
+    """Delete a file, or a folder and everything under it: to the bin in
+    Documents and Images, for good elsewhere — the panel asks twice."""
     may_change(user, area)
     _shared(user, area, path, "manage")
     _not_home(area, path)
     try:
-        done = await run_in_threadpool(movie_prep.delete_entry, area, path)
+        done = await run_in_threadpool(movie_prep.delete_entry, area, path, user)
     except movie_prep.PrepError as e:
         raise _wrap(e)
     if folder_access.shared(area):
         await run_in_threadpool(folder_access.forget_file, area, path)
-        await run_in_threadpool(folder_access.moved_poster, area, path, None, None)
+        # A video's own thumbnail stays while it is in the bin, to come back with it.
+        if not done.get("bin"):
+            await run_in_threadpool(folder_access.moved_poster, area, path, None, None)
     return done
 
 
