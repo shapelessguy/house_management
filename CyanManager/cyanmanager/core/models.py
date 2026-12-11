@@ -313,28 +313,66 @@ class AppDefinition:
 
 
 @dataclass
+class TriggerSpec:
+    """When a function runs by itself, on one OS: a Python file whose check() CyanManager
+    calls every `interval` seconds while it runs (in a process of its own); when check()
+    returns true the function's command runs, and polling starts again once it has ended."""
+    script: str = ""
+    interval: float = 5.0
+
+    MIN_INTERVAL = 0.1
+
+    @property
+    def empty(self) -> bool:
+        return not self.script.strip()
+
+    def to_dict(self) -> dict:
+        return {"script": self.script, "interval": self.interval}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "TriggerSpec":
+        try:
+            interval = float(d.get("interval", 5.0))
+        except (TypeError, ValueError):
+            raise ValueError(f"a trigger's interval is a number of seconds, not {d.get('interval')!r}") from None
+        if interval < cls.MIN_INTERVAL:
+            raise ValueError(f"a trigger's interval is at least {cls.MIN_INTERVAL} seconds")
+        return cls(script=str(d.get("script") or "").strip(), interval=interval)
+
+
+@dataclass
 class FunctionDefinition:
     """A function of the profile: a command to run, per OS ("linux", "windows"), as an
     application's Start, but with no window, no process to follow, no placement. Run
-    from the page, or by a hotkey (RUN_FUNCTION). Keys this version does not know are
-    kept in `extra` and saved back."""
+    from the page, by a hotkey (RUN_FUNCTION), or by its trigger (per OS, TriggerSpec).
+    Keys this version does not know are kept in `extra` and saved back."""
     name: str
     description: str = ""
     run: dict[str, LaunchSpec] = field(default_factory=dict)
+    trigger: dict[str, TriggerSpec] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
 
     def launcher(self, os_key: str) -> LaunchSpec:
         return self.run.get(os_key) or LaunchSpec()
 
+    def trigger_on(self, os_key: str) -> TriggerSpec | None:
+        t = self.trigger.get(os_key)
+        return None if t is None or t.empty else t
+
     def to_dict(self) -> dict:
-        return {**self.extra, "description": self.description,
-                "run": {k: l.to_dict() for k, l in sorted(self.run.items())}}
+        d = {**self.extra, "description": self.description,
+             "run": {k: l.to_dict() for k, l in sorted(self.run.items())}}
+        trig = {k: t.to_dict() for k, t in sorted(self.trigger.items()) if not t.empty}
+        if trig:
+            d["trigger"] = trig
+        return d
 
     @classmethod
     def from_dict(cls, name: str, d: dict) -> "FunctionDefinition":
-        known = {"name", "description", "run"}
+        known = {"name", "description", "run", "trigger"}
         return cls(name=name, description=str(d.get("description", "")),
                    run={k: LaunchSpec.from_dict(v) for k, v in (d.get("run") or {}).items()},
+                   trigger={k: TriggerSpec.from_dict(v) for k, v in (d.get("trigger") or {}).items() if v},
                    extra={k: v for k, v in d.items() if k not in known})
 
 

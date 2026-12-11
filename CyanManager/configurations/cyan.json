@@ -1267,6 +1267,28 @@
           "args": []
         }
       }
+    },
+    "Phone plugged in": {
+      "description": "Galaxy S25 plugged in by USB: a window with its details",
+      "run": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/home/claudiociano/Documents/codebase/house_management/CyanManager/.venv/bin/python",
+            "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/phone_plugged/window.py"
+          ],
+          "cwd": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/phone_plugged",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "trigger": {
+        "linux": {
+          "script": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/phone_plugged/trigger.py",
+          "interval": 1.0
+        }
+      }
     }
   },
   "volume": {

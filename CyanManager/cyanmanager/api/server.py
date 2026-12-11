@@ -75,6 +75,8 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
     Here and not around uvicorn.run(): after a SIGTERM uvicorn sends the signal to itself
     again once shut down, so code after run() never runs, and the hotkeys' keys stayed held."""
 
+    triggers = getattr(cm, "triggers", None)     # functions' triggers (triggers.py; build() adds it)
+
     @asynccontextmanager
     async def lifespan(_app):
         if run_services:
@@ -87,10 +89,14 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
                 await run_in_threadpool(cm.hotkeys.start)
             except Exception as e:
                 log.error("hotkeys: %s", e)
+            if triggers is not None:
+                await run_in_threadpool(triggers.start)
         try:
             yield
         finally:
             if run_services:
+                if triggers is not None:
+                    await run_in_threadpool(triggers.stop)
                 await run_in_threadpool(cm.hotkeys.stop)
                 await run_in_threadpool(cm.services.stop_all)
                 cm.stop_admin()
@@ -243,6 +249,18 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         except Exception as e:
             raise bad(e)
         return {"ran": spec.to_dict()}
+
+    @app.get("/api/triggers")
+    def trigger_states():
+        """Each running trigger: {script, interval, state, error, last_fired, fired}, by function."""
+        return {} if triggers is None else triggers.describe()
+
+    @app.get("/api/triggers/{name}/log", response_class=PlainTextResponse)
+    def trigger_log(name: str):
+        text = None if triggers is None else triggers.log(name)
+        if text is None:
+            raise HTTPException(status_code=404, detail=f"no trigger running for {name!r}")
+        return text
 
     @app.post("/api/applications/from_window")
     async def from_window(body: FromWindow):

@@ -123,6 +123,7 @@ class FakeLauncher:
         if spec.empty:
             raise RuntimeError("nothing to start")
         self.launched.append(spec)
+        return None
 
 
 @dataclass

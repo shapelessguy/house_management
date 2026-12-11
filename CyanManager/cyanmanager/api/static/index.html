@@ -168,6 +168,11 @@
   .fncard .ifield .flabel { min-width: 80px; color: var(--muted); font-size: 12px; }
   .fncard .changed { border-color: var(--amber) !important; box-shadow: 0 0 0 1px var(--amber); }
   .fncard .other { color: var(--muted); font-size: 11px; }
+  .fncard .trow { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; }
+  .fncard .tstate { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 11px; min-height: 22px; }
+  .fncard .tstate .meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fncard .tstate.bad .meta { color: #ff6b6b; }
+  .fncard .svlog { margin: 0; }
 
   /* hotkeys */
   kbd.chord { display: inline-block; min-width: 130px; text-align: center; font: 600 12px/1 ui-monospace, monospace;
@@ -1894,7 +1899,16 @@ function renderServices() {
 }
 
 // ------------------------------------------------------------------ functions
-let fns = null;
+let fns = null, fnTrig = {};    // fnTrig: the running triggers' state, by function (/api/triggers)
+const fnLogs = new Set(), fnLogText = {};   // the triggers whose log is open, and their text
+const TRIG_TEXT = { starting: ["starting", "starting"], polling: ["running", "polling"], running: ["starting", "running the function"],
+                    retrying: ["failed", "not running"], stopped: ["stopping", "stopped"] };
+async function loadFnLog(name) {
+  try { const r = await fetch(`/api/triggers/${enc(name)}/log`); fnLogText[name] = r.ok ? await r.text() : "(not running)"; }
+  catch (e) { fnLogText[name] = e.message; }
+  const pre = [...document.querySelectorAll("#fn-list .svlog")].find((x) => x.dataset.name === name);
+  if (pre) { pre.textContent = fnLogText[name] || "(nothing yet)"; pre.scrollTop = pre.scrollHeight; }
+}
 const fnDirty = new Set();     // cards with unsaved edits (by name; "" for the new one): not redrawn
 let fnNew = false;             // a new, unsaved card at the top
 function renderFunctions() {
@@ -1904,10 +1918,13 @@ function renderFunctions() {
   const items = (fnNew ? [""] : []).concat(names);
   if (!items.length) list.innerHTML = `<p class="hint">No functions yet.</p>`;
   for (const name of items) {
-    const d = fns[name] || { description: "", run: {} }, run = d.run || {};
-    const L = run[osKey] || {}, cmd = joinWords([...(L.command || [])]);
+    const d = fns[name] || { description: "", run: {} }, run = d.run || {}, trig = d.trigger || {};
+    const L = run[osKey] || {}, cmd = joinWords([...(L.command || [])]), T = trig[osKey] || {};
     const others = Object.entries(run).filter(([k, l]) => k !== osKey && (l.command || []).length)
-      .map(([k, l]) => `<div class="other">${esc(k)}: <span class="path">${esc(joinWords(l.command))}</span>${l.elevated ? " · as administrator" : ""}</div>`).join("");
+      .map(([k, l]) => `<div class="other">${esc(k)}: <span class="path">${esc(joinWords(l.command))}</span>${l.elevated ? " · as administrator" : ""}`
+        + (trig[k] && trig[k].script ? ` · trigger <span class="path">${esc(trig[k].script)}</span> every ${esc(trig[k].interval)} s` : "") + `</div>`).join("");
+    const ts = name && fnTrig[name], [tcls, ttext] = ts ? (TRIG_TEXT[ts.state] || ["starting", ts.state]) : [];
+    const tmeta = ts ? (ts.error || (ts.last_fired ? `fired ${ts.fired}× · last ${new Date(ts.last_fired * 1000).toLocaleString()}` : "not fired yet")) : "";
     const card = document.createElement("div"); card.className = "fncard";
     card.innerHTML = `
       <div class="bar"><input class="dname grow" data-f="name" value="${esc(name)}" placeholder="Name">
@@ -1919,6 +1936,15 @@ function renderFunctions() {
         placeholder='a program and its arguments; several steps: /usr/bin/sh -c "a &amp;&amp; b"'></label>
       <label class="chk"><input type="checkbox" data-f="elevated" ${L.elevated ? "checked" : ""}
         title="Saving a new or changed command to run as administrator asks for the password, to register it">Run as administrator</label>
+      <div class="trow">
+        <label class="ifield"><span class="flabel">Trigger · ${esc(osKey)}</span><input class="mono" data-f="tscript" value="${esc(T.script || "")}"
+          placeholder="a Python file with a check() function: when it returns true, the command runs" title="Runs as long as CyanManager does; empty: no trigger"></label>
+        <label class="ifield"><span class="flabel" style="min-width:0">Every (s)</span><input data-f="tinterval" type="number" min="0.1" step="0.1"
+          value="${esc(T.interval ?? 5)}" title="Seconds between two calls of check()"></label></div>
+      ${ts ? `<div class="tstate${ts.state === "retrying" ? " bad" : ""}"><span class="pill ${tcls}"><i></i>${esc(ttext)}</span>
+        <span class="meta" title="${esc(tmeta)}">${esc(tmeta)}</span><button data-tlog>${fnLogs.has(name) ? "Hide log" : "Log"}</button></div>`
+        : (name && T.script ? `<div class="tstate"><span class="meta">Trigger not running (CyanManager started without its services?)</span></div>` : "")}
+      ${ts && fnLogs.has(name) ? `<pre class="svlog" data-name="${esc(name)}">${esc(fnLogText[name] ?? "…")}</pre>` : ""}
       ${others}`;
     const F = (k) => card.querySelector(`[data-f="${k}"]`);
     const val = (i) => i.type === "checkbox" ? i.checked : i.value.trim();
@@ -1939,6 +1965,9 @@ function renderFunctions() {
       body.description = F("description").value.trim();
       body.run = body.run || {};
       body.run[osKey] = { ...(body.run[osKey] || {}), entry: "", command: words(F("command").value), elevated: F("elevated").checked };
+      body.trigger = body.trigger || {};
+      if (F("tscript").value.trim()) body.trigger[osKey] = { script: F("tscript").value.trim(), interval: Number(F("tinterval").value) || 5 };
+      else delete body.trigger[osKey];
       if (body.run[osKey].elevated) toast(`${newName}: saving (if its command is new or changed, the password registers it)`);
       busy = true;
       try {
@@ -1949,6 +1978,9 @@ function renderFunctions() {
       } catch (e) { toast(e.message, true); }
       busy = false; renderFunctions();
     };
+    const tl = card.querySelector("[data-tlog]");
+    if (tl) tl.onclick = () => { if (!fnLogs.delete(name)) { fnLogs.add(name); loadFnLog(name); } renderFunctions(); };
+    if (ts && fnLogs.has(name) && !(name in fnLogText)) loadFnLog(name);
     card.querySelector("[data-run]").onclick = async () => {
       try { await api("POST", `/api/functions/${enc(name)}/run`); toast(`${name}: run`); } catch (e) { toast(e.message, true); }
     };
@@ -2050,9 +2082,11 @@ async function refresh(force = false) {
   }
   if (view === "functions") {   // not while a function is being edited
     if (!force && (fnDirty.size || document.activeElement?.matches("#fn-list input"))) return;
-    try { const f = await api("GET", "/api/functions"), seen = JSON.stringify(["functions", f]);
+    try { const [f, t] = await Promise.all([api("GET", "/api/functions"), api("GET", "/api/triggers")]);
+          for (const n of fnLogs) if (t[n]) loadFnLog(n);
+          const seen = JSON.stringify(["functions", f, t]);
           if (seen === lastSeen && !force) return;
-          fns = f; lastSeen = seen; renderFunctions(); $("#status").textContent = `${Object.keys(fns).length} functions`; }
+          fns = f; fnTrig = t; lastSeen = seen; renderFunctions(); $("#status").textContent = `${Object.keys(fns).length} functions`; }
     catch (e) { $("#status").textContent = "error: " + e.message; }
     return;
   }

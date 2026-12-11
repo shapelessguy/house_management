@@ -5,6 +5,7 @@ import logging
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from .models import (AppDefinition, FunctionDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
                      WindowState)
@@ -289,6 +290,10 @@ class CyanManager:
 
     def run_function(self, name: str) -> LaunchSpec:
         """Run a function's command for this OS. Returns what was run."""
+        return self.start_function(name)[0]
+
+    def start_function(self, name: str) -> tuple[LaunchSpec, Any]:
+        """run_function, and the process it started when it can be waited for (else None)."""
         fn = self.store.get_function(name)
         if fn is None:
             raise ProfileError(f"no function named {name!r}")
@@ -297,8 +302,7 @@ class CyanManager:
             raise ProfileError(f"{name}: no command for {self.platform.key}")
         if self.platform.launcher is None:
             raise ProfileError("this platform cannot start programs yet")
-        self.platform.launcher.launch(spec)
-        return spec
+        return spec, self.platform.launcher.launch(spec)
 
     def start_app(self, name: str) -> LaunchSpec:
         """Start an application as its Start settings for this OS say; without them, by the

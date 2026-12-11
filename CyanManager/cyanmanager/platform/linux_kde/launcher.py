@@ -43,8 +43,8 @@ def _scoped(cmd: list[str]) -> list[str]:
             f"--unit=app-cyanmanager-{name}-{os.urandom(4).hex()}", "--", *cmd]
 
 
-def _spawn(cmd: list[str], cwd: str | None = None) -> None:
-    subprocess.Popen(_scoped(cmd), cwd=cwd or None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+def _spawn(cmd: list[str], cwd: str | None = None) -> subprocess.Popen:
+    return subprocess.Popen(_scoped(cmd), cwd=cwd or None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
 
 
@@ -66,7 +66,7 @@ class DesktopLauncher:
         except admin_run.Refused as e:
             raise RuntimeError(str(e)) from None
 
-    def launch(self, spec: LaunchSpec) -> None:
+    def launch(self, spec: LaunchSpec) -> subprocess.Popen | None:
         if spec.elevated:
             raise RuntimeError("as administrator: only through the admin launcher")
         if spec.entry:
@@ -75,17 +75,16 @@ class DesktopLauncher:
                 raise RuntimeError(f"no desktop entry {spec.entry!r}")
             if not spec.args:
                 _spawn(["gio", "launch", str(path)])
-                return
+                return None     # gio ends at once: what it starts cannot be waited for
             # with arguments: its Exec, field codes (%F...) dropped, then the arguments
             words, entry = _exec_words(path)
             if not words:
                 raise RuntimeError(f"{spec.entry}: its desktop entry has no Exec")
             cmd = [*words, *spec.args]
-            _spawn(cmd, spec.cwd or entry.get("Path") or None)
-            return
+            return _spawn(cmd, spec.cwd or entry.get("Path") or None)
         if not spec.command:
             raise RuntimeError("nothing to start")
         cmd = list(spec.command)
         if shutil.which(cmd[0]) is None and not os.path.isfile(cmd[0]):
             raise RuntimeError(f"{cmd[0]} not found")
-        _spawn(cmd, spec.cwd)
+        return _spawn(cmd, spec.cwd)

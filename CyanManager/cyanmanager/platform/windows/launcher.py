@@ -68,10 +68,10 @@ class WindowsLauncher:
     def start(self, run: dict) -> None:
         _shell("runas", run["file"], subprocess.list2cmdline(run["params"]), run["cwd"] or None)
 
-    def launch(self, spec: LaunchSpec) -> None:
+    def launch(self, spec: LaunchSpec) -> subprocess.Popen | None:
         if spec.elevated:
             self.start(self.resolve(spec))
-            return
+            return None
         if spec.entry:
             app = self.catalog.find(spec.entry)
             if app is None:
@@ -81,7 +81,7 @@ class WindowsLauncher:
                 _shell("open", app.command, params, spec.cwd or ntpath.dirname(app.command))
             else:
                 _shell("open", "shell:AppsFolder\\" + app.id, params, spec.cwd)
-            return
+            return None
         if not spec.command:
             raise RuntimeError("nothing to start")
         cmd = list(spec.command)
@@ -92,5 +92,5 @@ class WindowsLauncher:
                 raise RuntimeError(f"drive {drive} is not available (locked or disconnected?)")
             raise RuntimeError(f"{cmd[0]} not found")
         cwd = spec.cwd or (ntpath.dirname(exe) if ntpath.isabs(cmd[0]) else None)
-        subprocess.Popen([exe, *cmd[1:]], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        return subprocess.Popen([exe, *cmd[1:]], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, creationflags=_DETACHED, close_fds=True)

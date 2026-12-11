@@ -104,8 +104,10 @@ class HotkeyBackend(Protocol):
 class Launcher(Protocol):
     """Starts programs: an installed entry (InstalledApp.id) or a command line."""
 
-    def launch(self, spec: LaunchSpec) -> None:
-        """Start it and return at once; raises if it could not be started."""
+    def launch(self, spec: LaunchSpec) -> Any:
+        """Start it and return at once; raises if it could not be started. Returns the started
+        process (a handle with wait(timeout) and poll()) when it can be waited for, else None
+        (an installed entry the desktop starts, a program run as administrator...)."""
         ...
 
     # Optional, where programs run as administrator only if registered (platform/common/admin.py):

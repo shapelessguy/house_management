@@ -12,4 +12,6 @@ def build(platform: Platform | None = None) -> CyanManager:
     cm = CyanManager(platform)
     from cyanmanager.services import install
     install(cm)
+    from cyanmanager.triggers import Triggers
+    cm.triggers = Triggers(cm)
     return cm

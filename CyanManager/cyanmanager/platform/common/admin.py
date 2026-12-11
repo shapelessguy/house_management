@@ -216,11 +216,12 @@ class AdminLauncher:
         """helper: what runs them, by call("launch", spec) (an AdminHelper...)."""
         self.local, self.helper, self.registry = local, helper, registry
 
-    def launch(self, spec: LaunchSpec) -> None:
+    def launch(self, spec: LaunchSpec) -> Any:
+        """The started process when it runs as the user (the local launcher's), else None."""
         if spec.elevated:
             self.helper.call("launch", spec)
-        else:
-            self.local.launch(spec)
+            return None
+        return self.local.launch(spec)
 
     def register(self, name: str, spec: LaunchSpec | None, keep: Iterable[LaunchSpec] = ()) -> bool:
         """Before `name` is saved with `spec` (None: removed), bring the registry in line, the
