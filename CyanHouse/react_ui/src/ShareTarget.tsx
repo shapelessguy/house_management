@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { PointerEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api, PrepFolder, PrepFolders } from "./api";
 import { useBackToClose } from "./backClose";
 import { useT } from "./i18n";
@@ -39,21 +39,19 @@ export function ShareWindow() {
   const batch = share?.pending.find((p) => p.id === id);
   const cancel = () => send("share.cancel", { id });
   if (!batch) return (
-    <div className="modal-backdrop share-target" onClick={cancel}>
-      <div className="share-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="share-grip" aria-hidden="true" />
-        <header className="share-head">
-          <h4>{t("share_title")}</h4>
-          <p className="share-what">{tn("share_preparing", n)}</p>
-        </header>
+    <Sheet onClose={cancel} top={
+      <header className="share-head">
+        <h4>{t("share_title")}</h4>
+        <p className="share-what">{tn("share_preparing", n)}</p>
+      </header>
+    }>
         <div className="share-wait"><span className="share-spinner" /></div>
         <footer className="share-foot">
           <div className="share-minor">
             <button type="button" className="share-cancel" onClick={cancel}>{t("share_cancel")}</button>
           </div>
         </footer>
-      </div>
-    </div>
+    </Sheet>
   );
   return <Picker batch={batch} onCancel={cancel} />;
 }
@@ -91,19 +89,26 @@ function Picker({ batch, onCancel }: { batch: NativeShare["pending"][number]; on
   }, [list]);
   const byPath = useMemo(() => new Map(folders.map((x) => [x.path, x])), [folders]);
 
+  // The top the user sees: in Documents their own folder (Documents/<user>,
+  // the only one they have there), shown as "Documents" itself; in Images
+  // the library's top.
+  const root = area === DOCUMENTS
+    ? folders.find((x) => !x.path.includes("/") && x.access?.level === "manage")?.path ?? null
+    : "";
+  const inRoot = (p: string) => root !== null && (root === "" || p === root || p.startsWith(root + "/"));
+
   // Where to start: the last folder used there, if still there and open to
   // this user; in Documents else their own folder (the top is nobody's).
   useEffect(() => {
     if (!list || folder !== null) return;
     const last = localStorage.getItem(LAST(area));
-    if (last !== null && (last === "" ? mayAdd(list.top?.level) : mayAdd(byPath.get(last)?.access?.level))) {
+    if (last !== null && inRoot(last) && (last === "" ? mayAdd(list.top?.level) : mayAdd(byPath.get(last)?.access?.level))) {
       setFolder(last);
-    } else if (area === DOCUMENTS) {
-      setFolder(folders.find((x) => !x.path.includes("/") && x.access?.level === "manage")?.path ?? "");
     } else {
-      setFolder("");
+      setFolder(root ?? "");
     }
-  }, [list, area, folder, folders, byPath]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, area, folder, folders, byPath, root]);
 
   const here = folder ?? "";
   const level = here === "" ? list?.top?.level : byPath.get(here)?.access?.level;
@@ -111,7 +116,11 @@ function Picker({ batch, onCancel }: { batch: NativeShare["pending"][number]; on
     .filter((x) => x.path.slice(0, x.path.lastIndexOf("/") === -1 ? 0 : x.path.lastIndexOf("/")) === here
       && x.path !== here)
     .sort((a, b) => a.name.localeCompare(b.name));
-  const crumbs = here ? here.split("/") : [];
+  // The path below the root: what the bar shows and Back climbs.
+  const base = root ?? "";
+  const rel = here === base ? "" : base ? here.slice(base.length + 1) : here;
+  const crumbs = rel ? rel.split("/") : [];
+  const to = (parts: string[]) => setFolder([base, ...parts].filter(Boolean).join("/"));
 
   const switchTo = (a: Area) => {
     if (a === area) return;
@@ -147,9 +156,7 @@ function Picker({ batch, onCancel }: { batch: NativeShare["pending"][number]; on
   const libName = area === IMAGES ? t("share_images") : t("share_documents");
   const hereName = crumbs.length ? crumbs[crumbs.length - 1] : libName;
   return (
-    <div className="modal-backdrop share-target" onClick={onCancel}>
-      <div className="share-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="share-grip" aria-hidden="true" />
+    <Sheet onClose={onCancel} top={<>
         <header className="share-head">
           <h4>{t("share_title")}</h4>
           <p className="share-what">
@@ -170,21 +177,22 @@ function Picker({ batch, onCancel }: { batch: NativeShare["pending"][number]; on
         )}
 
         <nav className="share-path">
-          <button type="button" className="share-back" disabled={!here} aria-label={t("share_up")}
-                  onClick={() => setFolder(crumbs.slice(0, -1).join("/"))}>
+          <button type="button" className="share-back" disabled={!crumbs.length} aria-label={t("share_up")}
+                  onClick={() => to(crumbs.slice(0, -1))}>
             <Icon name="left" size={18} className="" />
           </button>
           <span className="share-crumbs">
-            <button type="button" onClick={() => setFolder("")}>{libName}</button>
+            <button type="button" className={crumbs.length ? "" : "here"} onClick={() => to([])}>{libName}</button>
             {crumbs.map((c, i) => (
               <span key={i}>
                 <Icon name="right" size={12} className="share-sep" />
                 <button type="button" className={i === crumbs.length - 1 ? "here" : ""}
-                        onClick={() => setFolder(crumbs.slice(0, i + 1).join("/"))}>{c}</button>
+                        onClick={() => to(crumbs.slice(0, i + 1))}>{c}</button>
               </span>
             ))}
           </span>
         </nav>
+    </>}>
 
         <ul className="share-folders">
           {list === undefined && <li className="share-note">…</li>}
@@ -233,6 +241,67 @@ function Picker({ batch, onCancel }: { batch: NativeShare["pending"][number]; on
             <button type="button" className="share-cancel" onClick={onCancel}>{t("share_cancel")}</button>
           </div>
         </footer>
+    </Sheet>
+  );
+}
+
+/** The bottom sheet both screens of the share window are: 80% of the
+ *  screen, dragged down by its top (the grip, the title, the switch and the
+ *  path) to close -- past a third of the way, or flicked. A drag that
+ *  started on a button there does not also press it. */
+function Sheet({ onClose, top, children }: { onClose: () => void; top: ReactNode; children: ReactNode }) {
+  const [dy, setDy] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const sheet = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ y: number; t: number; on: boolean; id: number } | null>(null);
+  const dragged = useRef(false);
+
+  const close = () => {
+    setLeaving(true);
+    setDy(sheet.current?.offsetHeight ?? 800);
+    setTimeout(onClose, 180);
+  };
+  const down = (e: PointerEvent) => {
+    if (leaving || (e.pointerType === "mouse" && e.button !== 0)) return;
+    drag.current = { y: e.clientY, t: e.timeStamp, on: false, id: e.pointerId };
+    dragged.current = false;
+  };
+  const move = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dist = e.clientY - d.y;
+    if (!d.on) {
+      if (dist < 8) return;
+      d.on = true;
+      dragged.current = true;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    }
+    setDy(Math.max(0, dist));
+  };
+  const up = (e: PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !d.on) return;
+    const dist = Math.max(0, e.clientY - d.y);
+    const speed = dist / Math.max(1, e.timeStamp - d.t);   // px per ms
+    const h = sheet.current?.offsetHeight ?? 600;
+    if (dist > h / 3 || (speed > 0.6 && dist > 40)) close(); else setDy(0);
+  };
+
+  const h = sheet.current?.offsetHeight ?? 600;
+  const moving = drag.current?.on;
+  return (
+    <div className="modal-backdrop share-target" onClick={close}
+         style={{ background: `rgba(0, 0, 0, ${0.45 * (1 - Math.min(1, dy / h))})` }}>
+      <div ref={sheet} className="share-sheet" onClick={(e) => e.stopPropagation()}
+           style={{ transform: dy ? `translateY(${dy}px)` : undefined,
+                    transition: moving ? "none" : "transform 0.18s ease-out" }}>
+        <div className="share-top" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+             onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); e.preventDefault(); dragged.current = false; } }}>
+          <div className="share-grip" aria-hidden="true" />
+          {top}
+        </div>
+        {children}
       </div>
     </div>
   );
