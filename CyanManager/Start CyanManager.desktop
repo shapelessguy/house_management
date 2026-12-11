@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Start CyanManager
+Comment=Start CyanManager in the tray (does nothing if it is already running)
+Exec=systemd-run --user --collect --unit=cyanmanager-tray -p WorkingDirectory=/home/claudiociano/Documents/codebase/house_management/CyanManager /home/claudiociano/Documents/codebase/house_management/CyanManager/run.sh
+Path=/home/claudiociano/Documents/codebase/house_management/CyanManager
+Icon=/home/claudiociano/Documents/codebase/house_management/CyanManager/cyanmanager/api/static/icon-256.png
+Terminal=false
