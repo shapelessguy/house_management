@@ -6,7 +6,6 @@ import { logout } from "./auth";
 import { usePhone } from "./narrow";
 import { Icon } from "./panels/icons";
 import { inShell, NativeShare, NativeSync, PhoneSettings, send, useNative } from "./native";
-import { showSharesAgain } from "./ShareTarget";
 
 /** The signed-in user's settings, behind the gear by their name: the
  *  app's language, and their password (its own dialog, over this one). In
@@ -52,7 +51,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                  onChange={(e) => send("sync.set", { wifiOnly: e.target.checked })} />
         </label>
       )}
-      {share && <ShareRows share={share} onChoose={() => { onClose(); showSharesAgain(); }} />}
+      {share && <ShareRows share={share} />}
     </>
   );
 
@@ -111,19 +110,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The share sheet's files (the shell's Outbox.kt): those still waiting
- *  for a folder, and the uploads under way and why they wait. */
-function ShareRows({ share, onChoose }: { share: NativeShare; onChoose: () => void }) {
+/** The share sheet's uploads under way (the shell's Outbox.kt), and why
+ *  they wait. */
+function ShareRows({ share }: { share: NativeShare }) {
   const { t, tn } = useT();
-  const pending = share.pending.reduce((n, p) => n + p.count, 0);
   return (
     <>
-      {pending > 0 && (
-        <div className="settings-row">
-          <span>{tn("share_pending", pending)}</span>
-          <button type="button" onClick={onChoose}>{t("share_choose")}</button>
-        </div>
-      )}
       {share.files > 0 && (
         <div className="settings-row">
           <span>

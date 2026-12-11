@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, PrepFolder, PrepFolders } from "./api";
 import { useBackToClose } from "./backClose";
 import { useT } from "./i18n";
-import { inShell, NativeShare, send, useNative } from "./native";
+import { NativeShare, send, useNative } from "./native";
 import { Icon } from "./panels/icons";
 
 const IMAGES = ":images";
@@ -12,47 +12,34 @@ const LAST = (area: Area) => `share_last${area}`;
 
 const mayAdd = (level: string | undefined) => level === "add" || level === "manage";
 
-/** Where the files sent from the phone's share sheet go (the shell's
+const params = new URLSearchParams(window.location.search);
+/** /ui/?share=<id>&n=<count> is the Android shell's share window
+ *  (ShareActivity): only this picker, over the app the files come from.
+ *
+ *  Where the files sent from the phone's share sheet go (the shell's
  *  Outbox.kt holds them until this says). Pictures and videos may go to
  *  Images or Documents, anything else only to Documents; only into a folder
  *  the user may add to (folder_access: the server checks it again on every
  *  upload). Encrypted folders are left out: what goes in there is encrypted
  *  by the browser first, and these files would go in plain.
  *
- *  "Later" puts the question away until the app is opened again (or
- *  Settings' "Choose"); "Don't send" drops the files. */
-export function ShareTarget() {
-  const share = useNative<NativeShare>("share");
-  const [later, setLater] = useState<Set<string>>(new Set());
-  // Settings' "Choose": everything put away comes back.
-  useEffect(() => {
-    const again = () => setLater(new Set());
-    window.addEventListener("cyan-share-again", again);
-    return () => window.removeEventListener("cyan-share-again", again);
-  }, []);
-  if (!inShell || !share) return null;
-  const batch = share.pending.find((p) => !later.has(p.id));
-  if (!batch) return null;
-  return <Picker key={batch.id} batch={batch} onLater={() => setLater(new Set([...later, batch.id]))} />;
-}
-
-const params = new URLSearchParams(window.location.search);
-/** /ui/?share=<id>&n=<count> is the Android shell's share window
- *  (ShareActivity): only this picker, over the app the files come from. */
+ *  Two ways out: Upload, or Cancel (also Back, or a tap beside the sheet),
+ *  which drops the files as if they had never been shared. */
 export const isShareWindow = params.has("share");
 
 /** The share window's page: the picker for its one share, which the shell
  *  is still copying at first (then "Getting N files ready…"). Every way
- *  out closes the window (Bridge: share.go / share.cancel / share.close). */
+ *  out closes the window (Bridge: share.go / share.cancel); a window closed
+ *  any other way drops its files too (ShareActivity). */
 export function ShareWindow() {
   const { t, tn } = useT();
   const share = useNative<NativeShare>("share");
   const id = params.get("share") ?? "";
   const n = Number(params.get("n")) || 1;
   const batch = share?.pending.find((p) => p.id === id);
-  const later = () => send("share.close");
+  const cancel = () => send("share.cancel", { id });
   if (!batch) return (
-    <div className="modal-backdrop share-target" onClick={later}>
+    <div className="modal-backdrop share-target" onClick={cancel}>
       <div className="share-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="share-grip" aria-hidden="true" />
         <header className="share-head">
@@ -60,20 +47,20 @@ export function ShareWindow() {
           <p className="share-what">{tn("share_preparing", n)}</p>
         </header>
         <div className="share-wait"><span className="share-spinner" /></div>
+        <footer className="share-foot">
+          <div className="share-minor">
+            <button type="button" className="share-cancel" onClick={cancel}>{t("share_cancel")}</button>
+          </div>
+        </footer>
       </div>
     </div>
   );
-  return <Picker batch={batch} onLater={later} />;
+  return <Picker batch={batch} onCancel={cancel} />;
 }
 
-/** Settings' way back to the shares put off with "Later". */
-export function showSharesAgain() {
-  window.dispatchEvent(new Event("cyan-share-again"));
-}
-
-function Picker({ batch, onLater }: { batch: NativeShare["pending"][number]; onLater: () => void }) {
+function Picker({ batch, onCancel }: { batch: NativeShare["pending"][number]; onCancel: () => void }) {
   const { t, tn } = useT();
-  useBackToClose(onLater);
+  useBackToClose(onCancel);
   const [area, setArea] = useState<Area>(() =>
     batch.media && localStorage.getItem("share_area") === IMAGES ? IMAGES : DOCUMENTS);
   const [lists, setLists] = useState<Partial<Record<Area, PrepFolders | null>>>({});
@@ -160,7 +147,7 @@ function Picker({ batch, onLater }: { batch: NativeShare["pending"][number]; onL
   const libName = area === IMAGES ? t("share_images") : t("share_documents");
   const hereName = crumbs.length ? crumbs[crumbs.length - 1] : libName;
   return (
-    <div className="modal-backdrop share-target" onClick={onLater}>
+    <div className="modal-backdrop share-target" onClick={onCancel}>
       <div className="share-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="share-grip" aria-hidden="true" />
         <header className="share-head">
@@ -170,7 +157,6 @@ function Picker({ batch, onLater }: { batch: NativeShare["pending"][number]; onL
             <span>{batch.names.join(", ")}{batch.count > batch.names.length ? ", …" : ""}</span>
           </p>
         </header>
-        {batch.error && <p className="share-error">{t("share_refused", { detail: batch.error })}</p>}
 
         {imagesOk && (
           <div className="share-seg" role="tablist">
@@ -244,10 +230,7 @@ function Picker({ batch, onLater }: { batch: NativeShare["pending"][number]; onL
             <span>{t("share_here_to", { folder: hereName })}</span>
           </button>
           <div className="share-minor">
-            <button type="button" className="share-cancel" onClick={() => send("share.cancel", { id: batch.id })}>
-              {t("share_cancel")}
-            </button>
-            <button type="button" onClick={onLater}>{t("share_later")}</button>
+            <button type="button" className="share-cancel" onClick={onCancel}>{t("share_cancel")}</button>
           </div>
         </footer>
       </div>

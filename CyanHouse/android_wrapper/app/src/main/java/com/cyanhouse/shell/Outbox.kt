@@ -90,6 +90,8 @@ object Outbox {
                 id: String = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"): String? {
         if (files.isEmpty()) return null
         val app = c.applicationContext
+        // Its window was closed while the files were being copied.
+        if (id in dropped) { files.forEach { it.file.delete() }; return null }
         val dir = File(root(app), id).apply { mkdirs() }
         val list = JSONArray()
         files.forEachIndexed { i, f ->
@@ -118,13 +120,24 @@ object Outbox {
         kick(app)
     }
 
-    /** The page's "share.cancel": drops batch `id` and what is left of it. */
-    fun cancel(c: Context, m: JSONObject) {
+    /** The page's "share.cancel": drops batch `id`. */
+    fun cancel(c: Context, m: JSONObject) = drop(c, m.optString("id"))
+
+    private val dropped = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Drops share `id`, unless it was sent on its way: its files, and any
+     *  still being copied when they arrive. */
+    fun drop(c: Context, id: String) {
         val app = c.applicationContext
-        val dir = File(root(app), m.optString("id"))
-        if (dir.parentFile == root(app) && dir.name.isNotEmpty()) dir.deleteRecursively()
+        if (id.isEmpty() || hasFolder(app, id)) return
+        dropped += id
+        val dir = File(root(app), id)
+        if (dir.parentFile == root(app)) dir.deleteRecursively()
         publish(app)
     }
+
+    /** Whether share `id` was given its folder ("share.go"). */
+    fun hasFolder(c: Context, id: String) = read(File(root(c.applicationContext), id))?.has("area") == true
 
     // ---- running ----------------------------------------------------------
 
@@ -136,6 +149,10 @@ object Outbox {
         started = true
         // Leftovers of a share that was cut while copying.
         inbox(app).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3600_000 }?.forEach { it.delete() }
+        // A share whose window went without an answer (the app was stopped
+        // with it open): dropped, as if cancelled.
+        batches(app).filter { d -> read(d)?.has("area") == false && System.currentTimeMillis() - d.lastModified() > 3600_000 }
+            .forEach { it.deleteRecursively() }
         app.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CHANNEL, "Uploads to CyanHouse", NotificationManager.IMPORTANCE_LOW))
         app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
@@ -203,12 +220,15 @@ object Outbox {
                         File(dir, f.getString("local")).delete()
                         sent++
                     } catch (e: Refused) {
-                        // This batch cannot go where it was sent: back to the
-                        // page to pick another folder (or to cancel it).
+                        // This batch cannot go where it was sent (no right to
+                        // add there any more, the folder gone): what is left
+                        // of it is dropped -- the originals are still on the
+                        // phone -- and the notification says why.
                         Log.w(TAG, "${b.optString("area")}/${b.optString("folder")}: ${e.message}")
-                        b.remove("area"); b.remove("folder"); b.put("error", e.message ?: "refused")
-                        write(dir, b)
-                        failed++
+                        val left = (0 until files.length()).count { !files.getJSONObject(it).optBoolean("done") }
+                        failed += left
+                        refused(app, left, b.optString("folder").ifEmpty { b.optString("area").trim(':') }, e.message ?: "refused")
+                        for (k in 0 until files.length()) files.getJSONObject(k).put("done", true)
                         break
                     }
                     write(dir, b)
@@ -383,10 +403,22 @@ object Outbox {
         runCatching { nm.notify(NOTE, n) }
     }
 
+    /** `count` files that could not go into `folder`, and why. */
+    private fun refused(app: Context, count: Int, folder: String, why: String) {
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return
+        runCatching {
+            nm.notify(NOTE + 2, NotificationCompat.Builder(app, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle(if (count == 1) "1 file not uploaded to $folder" else "$count files not uploaded to $folder")
+                .setContentText(why).setStyle(NotificationCompat.BigTextStyle().bigText("$why\nShare them again to pick another folder."))
+                .setAutoCancel(true).build())
+        }
+    }
+
     private fun done(app: Context, sent: Int, failed: Int) {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
         val title = (if (sent == 1) "1 file uploaded to CyanHouse" else "$sent files uploaded to CyanHouse") +
-            (if (failed > 0) " · some need another folder" else "")
+            (if (failed > 0) " · $failed not" else "")
         runCatching {
             nm.notify(NOTE + 1, NotificationCompat.Builder(app, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_upload_done)

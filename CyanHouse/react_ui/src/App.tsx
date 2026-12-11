@@ -11,7 +11,6 @@ import { inShell, useNative } from "./native";
 import { useVisibility } from "./api";
 import { currentUsername, logout } from "./auth";
 import { SettingsDialog } from "./SettingsDialog";
-import { ShareTarget } from "./ShareTarget";
 import { usePhone } from "./narrow";
 import { Key, useT } from "./i18n";
 import { readCookie, writeCookie } from "./cookies";
@@ -171,8 +170,6 @@ export default function App() {
           (/ui/?alarm), so the app itself never comes up for one. */}
       <AlarmOverlay enabled={loaded && !inShell
                              && (visiblePanelIds === null || visiblePanelIds.includes("calendar"))} />
-      {/* Files sent from the phone's share sheet: where they go. */}
-      {loaded && <ShareTarget />}
       <WeatherPopup enabled={loaded && (visiblePanelIds === null || visiblePanelIds.includes("environment"))} />
     </div>
   );

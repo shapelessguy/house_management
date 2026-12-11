@@ -39,11 +39,12 @@ import java.util.UUID
  *  What comes in is `content://` links, readable only while this window is
  *  open, so the files are copied into the app's outbox (Outbox) while the
  *  picker loads. Once a folder is picked ("share.go") the window closes and
- *  Outbox uploads them in the background, with its notification. "Later"
- *  (or Back) closes it with the files kept: the app asks again when opened. */
+ *  Outbox uploads them in the background, with its notification. Cancel
+ *  (or Back, or a tap beside the sheet) closes it and drops the files. */
 class ShareActivity : ComponentActivity() {
     private var web: WebView? = null
     private var failedUrl: String? = null
+    private var id = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +53,7 @@ class ShareActivity : ComponentActivity() {
             Toast.makeText(this, "Nothing to send", Toast.LENGTH_SHORT).show()
             finish(); return
         }
-        val id = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
+        id = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
         show(id, uris.size)
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
@@ -91,7 +92,7 @@ class ShareActivity : ComponentActivity() {
         Bridge.attach(w, this)
         setContentView(w)
 
-        // Back: the page's "Later" (its own back handling first, e.g. a new folder's name).
+        // Back: the page's Cancel (its own back handling first, e.g. a new folder's name).
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 w.evaluateJavascript("window.cyanBack ? window.cyanBack() : false") { handled ->
@@ -117,6 +118,9 @@ class ShareActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        // Closed without Upload (Cancel, Back, a tap beside the sheet, or
+        // swiped away): the files go, as if never shared.
+        if (isFinishing) Outbox.drop(this, id)
         web?.destroy()
         super.onDestroy()
     }

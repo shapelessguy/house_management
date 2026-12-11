@@ -65,7 +65,6 @@ object Bridge {
                 // another share's that may be open as well.
                 "share.go" -> { Outbox.go(app, m); (view.context as? ShareActivity)?.finish() }
                 "share.cancel" -> { Outbox.cancel(app, m); (view.context as? ShareActivity)?.finish() }
-                "share.close" -> (view.context as? ShareActivity)?.finish()
                 // The page went where "open" said: not again on its next load.
                 "open.done" -> last.remove("open")
                 else -> Log.w(TAG, "unknown command: ${message.data}")

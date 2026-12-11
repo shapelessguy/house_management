@@ -96,7 +96,7 @@ export interface NativeSync {
 }
 
 /** Files sent to CyanHouse from the phone's share sheet (the shell's
- *  Outbox.kt): the shares still waiting for a folder (ShareTarget asks),
+ *  Outbox.kt): the share waiting for its folder (ShareWindow asks),
  *  and the uploads under way. */
 export interface NativeShare {
   type: "share";
