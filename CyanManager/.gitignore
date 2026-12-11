@@ -14,6 +14,8 @@ configurations/*.json
 !configurations/default.json
 !configurations/cyan.json
 !configurations/windows.json
+# the applications' own icons (the profile names them): kept on this PC
+configurations/icons/
 # what CyanManager borrowed from KDE, to give back after a crash
 .kde-borrowed.json
 # what the services write and use on this PC

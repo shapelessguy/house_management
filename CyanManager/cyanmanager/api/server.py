@@ -167,6 +167,36 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
             raise HTTPException(status_code=404, detail=f"no application named {name!r}")
         return {"deleted": name}
 
+    @app.post("/api/applications/{name}/icon/pick")
+    async def pick_icon(name: str):
+        """Opens the "Application icon" window on the PC's screen; answers once it is closed:
+        {"icon": file name}, or {"icon": null} if cancelled."""
+        from cyanmanager.platform.common.app_icon import pick
+        if cm.store.get_app(name) is None:
+            raise HTTPException(status_code=404, detail=f"no application named {name!r}")
+        try:
+            chosen = await run_in_threadpool(pick, cm.icons_dir, name)
+            if chosen:
+                cm.set_icon(name, chosen)
+        except (ProfileError, RuntimeError) as e:
+            raise bad(e)
+        return {"icon": chosen}
+
+    @app.delete("/api/applications/{name}/icon")
+    def delete_icon(name: str):
+        try:
+            cm.set_icon(name, "")
+        except ProfileError as e:
+            raise bad(e)
+        return {"icon": None}
+
+    @app.get("/api/app_icons/{icon}")
+    def app_icon(icon: str):
+        p = cm.icon_file(icon)
+        if p is None:
+            raise HTTPException(status_code=404, detail="no such icon")
+        return FileResponse(p, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
     @app.post("/api/applications/{name}/start")
     async def start_application(name: str):
         try:

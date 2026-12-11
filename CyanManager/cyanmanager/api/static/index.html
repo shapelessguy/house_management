@@ -114,7 +114,13 @@
   /* a row's icon: a square as tall as its lines, left of them (kept as space when there is none) */
   .row .name { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
   .row .name > :not(.rico) { grid-column: 2; }
-  img.rico:not([src]) { visibility: hidden; }   /* no icon: the space stays, no empty frame */
+  img.rico:not([src]) { visibility: hidden; }
+  button.icopick { padding: 0; border: 1px dashed transparent; background: none; border-radius: 6px; cursor: pointer; line-height: 0; }
+  button.icopick:has(img:not([src])) { border-color: var(--line); }
+  button.icopick:hover { border-color: var(--cyan); }
+  button.icopick img.rico:not([src]) { visibility: visible; min-width: 40px; min-height: 40px; }
+  button.linkbtn { padding: 0; border: 0; background: none; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: inherit; margin-right: 6px; }
+  button.linkbtn:hover { color: var(--cyan); }   /* no icon: the space stays, no empty frame */
   .row .name > .rico { grid-column: 1; grid-row: 1 / span 3; width: 52px; height: 52px; object-fit: contain; }
   .path { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
   .row .meta .geo { font-size: 12px; }
@@ -187,7 +193,12 @@
   #split.solo { grid-template-columns: minmax(0, 1fr); } #split.solo #lpane { display: none; }
   #lpane { padding-right: 20px; border-right: 1px solid var(--line); display: grid; gap: 6px; align-content: start; min-height: 60vh; }
   #lpane h2 { margin: 10px 0 2px; } #lpane h2:first-child { margin-top: 0; }
+  #lpane h2.with-btn { display: flex; align-items: center; gap: 8px; } #lpane h2.with-btn span { flex: 1; }
   #detail { padding-left: 20px; min-width: 0; }
+  /* the List: the two columns as tall as the window below them, each scrolled on its own */
+  #split:not(.solo) > #lpane, #split:not(.solo) > #detail { height: calc(100vh - var(--split-top, 140px) - 12px); min-height: 240px; overflow-y: auto; }
+  #split:not(.solo) > #lpane { padding-right: 14px; scrollbar-gutter: stable; }
+  #winview:has(#split:not(.solo)) { padding-bottom: 8px; }   /* the page itself does not scroll */
   #split.solo #detail { padding-left: 0; }
   /* under the map: the sections side by side, in one row while they fit */
   #split.solo .dgrid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
@@ -388,7 +399,7 @@
 <header>
   <h1><span>Cyan</span>Manager</h1>
   <nav>
-    <button data-view="layout">Layout</button>
+    <button data-view="layout">Applications</button>
     <button data-view="live">Live windows</button>
     <button data-view="functions">Functions</button>
     <button data-view="hotkeys">Hotkeys</button>
@@ -599,7 +610,7 @@ function mapItems() {
       .map((a) => {
         const p = a.placement, s = status(a.name), running = s && s.running;
         return {
-          key: a.name, label: a.name, rect: absRect(p), icon: s ? ico(s.app_id, s.exe) : "",
+          key: a.name, label: a.name, rect: absRect(p), icon: s || ownIcon(a.name) ? ico(s && s.app_id, s && s.exe, ownIcon(a.name)) : "",
           cls: "app" + (running ? "" : " stopped") + (p.desktops.length ? "" : " sticky") + (p.state === "maximized" ? " max" : ""),
           tip: `${a.name}${running ? "" : " (not running)"}${p.enabled ? "" : " · not applied"}`,
           // the running window, moved directly while the pad is used
@@ -624,7 +635,7 @@ function mapItems() {
   // it), drawn first: under the windows that are on screen
   const min = (w) => w.state === "minimized";
   return liveWindows().filter(onCurrent).sort((a, b) => min(b) - min(a)).map((w) => ({
-    key: w.id, label: w.app || w.title, rect: w.rect, tip: w.title + (min(w) ? " (minimized)" : ""), icon: ico(w.app_id, w.exe),
+    key: w.id, label: w.app || w.title, rect: w.rect, tip: w.title + (min(w) ? " (minimized)" : ""), icon: ico(w.app_id, w.exe, ownIcon(w.app)),
     cls: (w.app ? "app" : "") + (w.desktop_ids.length ? "" : " sticky") + (w.state === "maximized" ? " max" : "") + (min(w) ? " min" : ""),
     live: (r) => sendRect(w.id, r),
     commit: (r, moved = false) => moved ? null : api("POST", "/api/windows/set", { window_id: w.id, rect: r, activate: false }),
@@ -646,8 +657,12 @@ function place(el, r, g) {
 }
 const R = Math.round;
 // the program's icon, by what the scan says of it; gone if there is none
-const rowIco = (appId, exe) => `<img class="rico" alt="" ${(appId || exe) ? `src="/api/icon?${new URLSearchParams({ app_id: appId || "", exe: exe || "", size: 64 })}"` : ""} onerror="this.removeAttribute('src')">`;
-const ico = (appId, exe) => (appId || exe) ? `<img class="ico" alt="" src="/api/icon?${new URLSearchParams({ app_id: appId || "", exe: exe || "" })}" onerror="this.remove()">` : "";
+// an application's own icon (chosen in its details) first, else the program's, by app id / file
+const ownIcon = (app) => app && (appDefs[app] || {}).icon;
+const iconSrc = (appId, exe, own, size = 48) => own ? `/api/app_icons/${encodeURIComponent(own)}`
+  : (appId || exe) ? `/api/icon?${new URLSearchParams({ app_id: appId || "", exe: exe || "", size })}` : "";
+const rowIco = (appId, exe, own) => { const u = iconSrc(appId, exe, own, 64); return `<img class="rico" alt="" ${u ? `src="${u}"` : ""} onerror="this.removeAttribute('src')">`; };
+const ico = (appId, exe, own) => { const u = iconSrc(appId, exe, own); return u ? `<img class="ico" alt="" src="${u}" onerror="this.remove()">` : ""; };
 const geoHTML = (r) => `<i>X</i>${R(r.x)}<i>Y</i>${R(r.y)}<i>W</i>${R(r.width)}<i>H</i>${R(r.height)}`;
 const geoBox = (r) => `<span class="geo"><i>X</i>${R(r.x)}<i>Y</i>${R(r.y)}</span><span class="geo"><i>W</i>${R(r.width)}<i>H</i>${R(r.height)}</span>`;
 
@@ -961,28 +976,48 @@ function renderList() {
     box.appendChild(el);
     return el;
   };
+  const appRow = (a) => {
+    const p = a.placement, s = status(a.name), running = s && s.running;
+    const el = item(a.name, rowIco(s && s.app_id, s && s.exe, ownIcon(a.name)), esc(a.name),
+      (p ? `screen ${screenNum(p.display_id) || "?"} · ${deskText(p.desktops)}${p.enabled ? "" : " · not applied"}` : "not in the layout"),
+      false, `<button class="power ${running ? "up" : "down"}" title="${running ? "Running: click to shut it down" : "Down: click to start it"}">⏻</button>`);
+    el.querySelector(".power").onclick = () => running
+      ? act(() => api("POST", `/api/applications/${enc(a.name)}/stop`),
+            (r) => r.left.length ? `${a.name}: still running (${r.left.join(", ")})` : `${a.name} shut down`)
+      : act(() => api("POST", `/api/applications/${enc(a.name)}/start`), `${a.name} starting`);
+  };
   if (view === "layout") {
-    head(`Applications (${layout.apps.length})`);
-    for (const a of layout.apps) {
-      const p = a.placement, s = status(a.name), running = s && s.running;
-      const el = item(a.name, rowIco(s && s.app_id, s && s.exe), esc(a.name),
-        (p ? `screen ${screenNum(p.display_id) || "?"} · ${deskText(p.desktops)}${p.enabled ? "" : " · not applied"}` : "not in the layout"),
-        false, `<button class="power ${running ? "up" : "down"}" title="${running ? "Running: click to shut it down" : "Down: click to start it"}">⏻</button>`);
-      el.querySelector(".power").onclick = () => running
-        ? act(() => api("POST", `/api/applications/${enc(a.name)}/stop`),
-              (r) => r.left.length ? `${a.name}: still running (${r.left.join(", ")})` : `${a.name} shut down`)
-        : act(() => api("POST", `/api/applications/${enc(a.name)}/start`), `${a.name} starting`);
-    }
+    const isCustom = (a) => !!(appDefs[a.name] || {}).custom;
+    const apps = layout.apps.filter((a) => !isCustom(a)), custom = layout.apps.filter(isCustom);
+    head(`Applications (${apps.length})`);
+    apps.forEach(appRow);
     head(`Open windows not in the profile (${scan.unmatched_windows.length})`);
     for (const w of scan.unmatched_windows)
       item(w.id, rowIco(w.app_id, w.exe), esc(w.title), `${esc(w.app_id || w.process_name)} · screen ${screenNum(w.display_id) || "?"} · ${desksOf(w)}`);
+    box.insertAdjacentHTML("beforeend", `<h2 class="with-btn"><span>Custom applications (${custom.length})</span>
+      <button class="primary" data-new-app title="An application of your own: a script, or a program not running now">+ New</button></h2>`);
+    box.querySelector("[data-new-app]").onclick = newCustomApp;
+    custom.forEach(appRow);
+    if (!custom.length) box.insertAdjacentHTML("beforeend", `<div class="meta">Your own scripts and programs, defined by hand: + New, then set its program</div>`);
   } else {
     const ws = liveWindows().sort((a, b) => onCurrent(b) - onCurrent(a));
     head(`Open windows (${ws.length})`);
     for (const w of ws)
-      item(w.id, rowIco(w.app_id, w.exe), (w.app ? `<span class="tag run">${esc(w.app)}</span>` : "") + esc(w.title),
+      item(w.id, rowIco(w.app_id, w.exe, ownIcon(w.app)), (w.app ? `<span class="tag run">${esc(w.app)}</span>` : "") + esc(w.title),
         `<span class="tag">${w.state}</span>screen ${screenNum(w.display_id) || "?"} · ${desksOf(w)}`, !onCurrent(w));
   }
+}
+
+// a custom application: made by hand, not from an open window; its program is set in its details
+async function newCustomApp() {
+  let name = "New application";
+  for (let n = 2; appDefs[name]; n++) name = `New application ${n}`;
+  await act(async () => {
+    await api("PUT", `/api/applications/${enc(name)}`, { custom: true, match: {}, launch: {}, startup: false, placement: null });
+    selected = name;
+  }, `"${name}" added: name it and set its program`);
+  const i = $("#detail [data-f=name]");
+  if (i && selected === name) { i.focus(); i.select(); }
 }
 
 function renderDetail(force = false) {
@@ -1062,7 +1097,7 @@ function bindWindowControls(box, w) {
 function windowDetail(box, w) {
   const inLayout = view === "layout";
   box.innerHTML = `
-    <div class="dhead">${rowIco(w.app_id, w.exe)}<div class="grow"><div class="dtitle">${esc(w.app || w.title)}</div>
+    <div class="dhead">${rowIco(w.app_id, w.exe, ownIcon(w.app))}<div class="grow"><div class="dtitle">${esc(w.app || w.title)}</div>
       <div class="meta">${w.app ? '<span class="tag run">in the profile</span>' : '<span class="tag">not in the profile</span>'}</div></div></div>
     <div class="dsec"><h3>Window</h3>${windowInfo(w)}${inLayout || subOf(view) === "map" ? "" : `<div data-pos></div>`}</div>
     ${w.app ? "" : `<div class="dfoot"><button class="primary big" data-add>+ Add to the profile</button></div>`}`;
@@ -1080,9 +1115,9 @@ function appDetail(box, a) {
   const input = (attr, v, cls = "", ph = "") => `<input ${attr} class="${cls}" value="${esc(v ?? "")}"${ph ? ` placeholder="${esc(ph)}"` : ""}>`;
   const progText = l.entry || joinWords(progSplit(l.command || [])[0]);
   box.innerHTML = `
-    <div class="dhead">${rowIco(s && s.app_id, s && s.exe)}<div class="grow">
+    <div class="dhead"><button class="icopick" data-icon-pick title="Choose an icon… (the window opens on the PC's screen)">${rowIco(s && s.app_id, s && s.exe, def.icon)}</button><div class="grow">
       <input class="dname" data-f="name" value="${esc(a.name)}" title="Rename">
-      <div class="meta">${
+      <div class="meta">${def.icon ? `<button class="linkbtn" data-icon-del title="Back to the program's own icon">Remove icon</button>` : ""}${
         s && !s.configured ? `<span class="tag warn">not set up for ${osKey}</span>` : ""}${p && !display(p.display_id) ? '<span class="tag warn">screen not connected</span>' : ""}</div></div>
       <div class="dsave"><button class="power ${running ? "up" : "down"}" data-power title="${running ? "Running: click to shut it down" : "Down: click to start it"}">⏻</button>
         <button data-discard hidden>Discard</button><button class="primary" data-save disabled>Save</button>
@@ -1098,7 +1133,8 @@ function appDetail(box, a) {
       <span>State</span><span>${p.state}${p.on_top ? " · on top" : ""}</span>
       <span>Rect</span><span class="geo">${geoHTML(p.rect)}</span>
       <span>Apply</span><span>${p.enabled ? "yes" : "no: left alone"}</span></div>`}
-      ${p && subOf(view) !== "map" ? `<div data-pos></div>` : ""}</div>
+      ${p && subOf(view) !== "map" ? `<div data-pos></div>` : ""}
+      ${p ? `<button data-unplace style="justify-self: start; margin-top: 8px" title="Take it out of the layout: Apply layout leaves its window alone">Remove from the layout</button>` : ""}</div>
 
     <div class="dsec"><h3>Program · ${osKey}</h3>
       ${ifield("Program", input('data-f="prog" list="installed-list"', progText, "mono", "an installed app, or a program / script"))}
@@ -1173,6 +1209,14 @@ function appDetail(box, a) {
     return api("PUT", `/api/applications/${enc(a.name)}/placement`, { display_id: d.id, desktops: [viewDesk],
       rect: { x: Math.round((d.rect.width - width) / 2), y: Math.round((d.rect.height - height) / 2), width, height } });
   }, `${a.name}: in the layout`));
+  box.querySelector("[data-icon-pick]").onclick = () => {
+    toast(`${a.name}: choose the icon in the window on the PC's screen`);
+    act(() => api("POST", `/api/applications/${enc(a.name)}/icon/pick`), (r) => r.icon ? `${a.name}: icon set` : `${a.name}: no icon chosen`);
+  };
+  box.querySelector("[data-icon-del]")?.addEventListener("click", () =>
+    act(() => api("DELETE", `/api/applications/${enc(a.name)}/icon`), `${a.name}: the program's icon again`));
+  box.querySelector("[data-unplace]")?.addEventListener("click", () =>
+    act(() => api("PUT", `/api/applications/${enc(a.name)}/placement`, {}), `${a.name}: out of the layout`));
   box.querySelector("[data-delete]").onclick = () => {
     if (!confirm(`Remove ${a.name} from this profile?`)) return;
     act(async () => { await api("DELETE", `/api/applications/${enc(a.name)}`); draft = null; selected = null; }, `${a.name} removed`);
@@ -1910,6 +1954,13 @@ function renderFunctions() {
 }
 $("#fn-add").onclick = () => { fnNew = true; renderFunctions(); $("#fn-list [data-f=name]")?.focus(); };
 
+// where the List's columns start (header, tabs above): their height is the rest of the window
+function fitSplit() {
+  const top = $("#split").getBoundingClientRect().top + window.scrollY;
+  document.documentElement.style.setProperty("--split-top", Math.round(top) + "px");
+}
+window.addEventListener("resize", () => { if (!$("#winview").hidden) fitSplit(); });
+
 function render() {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
   $("#hkview").hidden = view !== "hotkeys"; $("#svview").hidden = view !== "services";
@@ -1930,6 +1981,7 @@ function render() {
   if (isMap) renderDesktops();
   if (isMap) renderMap(); else { syncOverlay(null); renderList(); }
   $("#split").classList.toggle("solo", isMap);
+  fitSplit();
   renderDetail();
 }
 document.querySelectorAll("#subtabs button").forEach((b) => b.onclick = () => {

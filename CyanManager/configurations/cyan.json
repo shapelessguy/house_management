@@ -421,6 +421,55 @@
         "enabled": true,
         "on_top": false
       }
+    },
+    "SSH cyanserver": {
+      "match": {},
+      "launch": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "python3",
+            "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/ssh_connection.py"
+          ],
+          "cwd": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": null,
+      "custom": true,
+      "icon": "SSH cyanserver.png"
+    },
+    "Firefox": {
+      "match": {},
+      "launch": {
+        "linux": {
+          "entry": "org.mozilla.firefox",
+          "command": [],
+          "cwd": "",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": false,
+      "placement": {
+        "desktops": [
+          1
+        ],
+        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "state": "maximized",
+        "enabled": true,
+        "on_top": false
+      }
     }
   },
   "hotkeys": {

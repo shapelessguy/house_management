@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from pathlib import Path
 
 from .models import (AppDefinition, FunctionDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
                      WindowState)
@@ -144,6 +145,30 @@ class CyanManager:
         self.store.put_app(app)
         return app
 
+    # ------------------------------------------------------------ applications' own icons
+
+    @property
+    def icons_dir(self) -> Path:
+        """Where applications' own icons are (PNGs, gitignored): next to the profiles."""
+        return self.store.profiles_dir / "icons"
+
+    def set_icon(self, name: str, icon: str) -> AppDefinition:
+        """The application's own icon (a file name in icons_dir; "": none). The old file goes
+        when no application of any profile uses it any more."""
+        app = self.store.get_app(name)
+        if app is None:
+            raise ProfileError(f"no application named {name!r}")
+        old, app.icon = app.icon, icon
+        self.store.put_app(app)
+        if old and old != icon and not any(a.icon == old for _, a in self.store.apps_in_every_profile()):
+            (self.icons_dir / old).unlink(missing_ok=True)
+        return app
+
+    def icon_file(self, icon: str) -> Path | None:
+        """An application's own icon file, by its name; None if it is not there."""
+        p = self.icons_dir / Path(icon).name
+        return p if icon and p.name == icon and p.is_file() else None
+
     def capture_layout(self, names: list[str] | None = None) -> list[str]:
         """Save where the running applications' windows are now (all, or those named)."""
         snap = take_snapshot(self.platform)
@@ -244,7 +269,11 @@ class CyanManager:
         if self.store.get_app(name) is None:
             return False
         self._sync_admin(name, None)
-        return self.store.delete_app(name)
+        icon = self.store.get_app(name).icon
+        found = self.store.delete_app(name)
+        if icon and not any(a.icon == icon for _, a in self.store.apps_in_every_profile()):
+            (self.icons_dir / icon).unlink(missing_ok=True)
+        return found
 
     def save_function(self, fn: FunctionDefinition, old_name: str | None = None) -> None:
         """store.put_function, its command registered first if it runs as administrator (the

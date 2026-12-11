@@ -232,12 +232,15 @@ class AppPlacement:
 class AppDefinition:
     """An application of the profile. `match` and `launch` are per OS ("linux",
     "windows"): the same profile serves both. Keys this version does not know
-    (window placement, added later) are kept in `extra` and saved back."""
+    (window placement, added later) are kept in `extra` and saved back. `custom`: defined
+    by hand (a script, a program not running), not taken from an open window."""
     name: str
     match: dict[str, Matcher] = field(default_factory=dict)
     launch: dict[str, LaunchSpec] = field(default_factory=dict)
     startup: bool = False
     placement: AppPlacement | None = None
+    custom: bool = False
+    icon: str = ""                   # its own icon: a PNG's file name in <config_dir>/configurations/icons
     extra: dict[str, Any] = field(default_factory=dict)
 
     def matcher(self, os_key: str) -> Matcher:
@@ -253,11 +256,13 @@ class AppDefinition:
             "launch": {k: l.to_dict() for k, l in sorted(self.launch.items())},
             "startup": self.startup,
             "placement": self.placement.to_dict() if self.placement else None,
+            **({"custom": True} if self.custom else {}),
+            **({"icon": self.icon} if self.icon else {}),
         }
 
     @classmethod
     def from_dict(cls, name: str, d: dict) -> "AppDefinition":
-        known = {"match", "launch", "startup", "name", "placement"}
+        known = {"match", "launch", "startup", "name", "placement", "custom", "icon"}
         launch = {k: LaunchSpec.from_dict(v) for k, v in d.get("launch", {}).items()}
         return cls(
             name=name,
@@ -265,6 +270,8 @@ class AppDefinition:
             launch=launch,
             startup=bool(d.get("startup", False)),
             placement=AppPlacement.from_dict(d["placement"]) if d.get("placement") else None,
+            custom=bool(d.get("custom", False)),
+            icon=str(d.get("icon") or ""),
             extra={k: v for k, v in d.items() if k not in known},
         )
 
