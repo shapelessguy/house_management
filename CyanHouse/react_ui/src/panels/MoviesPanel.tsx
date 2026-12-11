@@ -1886,10 +1886,15 @@ export function MoviesPanel() {
       {space && (
         <>
           <DiskRing used={space.total ? 1 - space.free / space.total : 1} />
-          <span className="mv-spacetext">
-            <b>{space.quota ? tr("mv_your_space") : space.name}</b>
-            <small>{tr("mv_free_of", { free: fmtSize(space.free), total: fmtSize(space.total) })}</small>
-          </span>
+          {space.quota ? (
+            // The user's own space: just what is free of what they have.
+            <span className="mv-spacetext"><b>{gbShort(space.free)} / {gbShort(space.total)} GB</b></span>
+          ) : (
+            <span className="mv-spacetext">
+              <b>{space.name}</b>
+              <small>{tr("mv_free_of", { free: fmtSize(space.free), total: fmtSize(space.total) })}</small>
+            </span>
+          )}
         </>
       )}
     </span>
@@ -2921,6 +2926,11 @@ function ViewIcon({ name }: { name: string }) {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={v?.color ?? "currentColor"} strokeWidth="2"
          strokeLinecap="round" strokeLinejoin="round" aria-hidden>{v?.path}</svg>
   );
+}
+
+/** Bytes as GB, one decimal at most: 13.4, 50. */
+function gbShort(n: number): string {
+  return String(Math.round(n / 1024 ** 3 * 10) / 10);
 }
 
 /** How full the disk is, as a ring: the coloured arc is what is used. */

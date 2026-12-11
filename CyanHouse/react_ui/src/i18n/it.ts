@@ -890,7 +890,6 @@ export const it: Dict = {
   mv_covers: "Copertine",
   mv_disk_title: "si trova su {mount} ({name}): {free} liberi su {total}",
   mv_free_of: "{free} liberi su {total}",
-  mv_your_space: "Il tuo spazio",
   mv_quota_title: "{used} usati — {free} liberi dei tuoi {total}",
   mv_auto_off: "archiviazione automatica spenta",
   mv_matching: "abbinamento di {name}",
