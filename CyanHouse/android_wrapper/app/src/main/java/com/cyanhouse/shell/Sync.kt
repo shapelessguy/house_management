@@ -368,6 +368,16 @@ object Sync {
         Route.start(app)
         withTimeoutOrNull(5000) { Route.decisions.first { it > 0 } }
 
+        // No Documents for this user any more (doc_allocation 0): the sync is
+        // switched off, the schedule cancelled -- and turned on again, it is
+        // off again here, at the run that follows at once.
+        if (hasDocuments(login) == false) {
+            Log.i(TAG, "no Documents for this user: sync switched off")
+            p.edit().putBoolean("enabled", false).apply()
+            withContext(Dispatchers.Main) { apply(app) }
+            return Triple(false, "no_documents", "")
+        }
+
         // Which folders the phone keeps: the rules as last applied (null:
         // never), and as the server has them now (unreachable: the last ones).
         val applied = p.getString("rulesApplied", null)?.let { rules(it) }
@@ -431,6 +441,17 @@ object Sync {
             rules(JSONObject(r.body!!.string()).getJSONObject("rules").toString())
         }
     }.onFailure { Log.w(TAG, "phone-sync rules: ${it.message}") }.getOrNull()
+
+    /** Whether the user has Documents at all (/api/me); null when it could
+     *  not be asked -- then the sync goes on, and the server still decides. */
+    private fun hasDocuments(login: String): Boolean? = runCatching {
+        val req = Request.Builder().url(Net.url("/api/me")).header("Authorization", "Basic $login").build()
+        Net.client.newCall(req).execute().use { r ->
+            check(r.isSuccessful) { "HTTP ${r.code}" }
+            val perms = JSONObject(r.body!!.string()).optJSONObject("permissions") ?: return@use null
+            if (perms.has("documents")) perms.getBoolean("documents") else null
+        }
+    }.onFailure { Log.w(TAG, "me: ${it.message}") }.getOrNull()
 
     /** The server's rules, as paths in the user's own folder; null when it
      *  could not be asked. */
