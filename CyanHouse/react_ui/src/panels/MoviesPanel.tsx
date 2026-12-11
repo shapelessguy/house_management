@@ -265,7 +265,7 @@ export function MoviesPanel() {
   // tray is a status line, not a second file browser.
   const [openBatch, setOpenBatch] = useState("");
   const [space, setSpace] = useState<
-    { name: string; mount: string; path: string; total: number; free: number } | null>(null);
+    { name: string; mount: string; path: string; total: number; free: number; used?: number; quota?: boolean } | null>(null);
   const versions = useVersionPoll("prep");
   // What the lists here follow: the server's change counter, settled. Every
   // file of a move of fifty moves it; reading the listings again fifty times
@@ -564,7 +564,7 @@ export function MoviesPanel() {
       // does not even re-render.
       .then((r) => alive && setSpace((cur) =>
         cur && cur.path === r.path && cur.name === r.name && cur.mount === r.mount
-          && cur.free === r.free && cur.total === r.total ? cur : r))
+          && cur.free === r.free && cur.total === r.total && cur.quota === r.quota ? cur : r))
       .catch(() => alive && setSpace(null));
     return () => { alive = false; };
   }, [spaceArea, prepVersion]);
@@ -1879,13 +1879,15 @@ export function MoviesPanel() {
   const diskRing = (
     <span
       className="mv-space"
-      title={space ? `${space.path}\n` + tr("mv_disk_title", { mount: space.mount, name: space.name, free: fmtSize(space.free), total: fmtSize(space.total) }) : undefined}
+      title={space ? (space.quota
+        ? tr("mv_quota_title", { free: fmtSize(space.free), total: fmtSize(space.total), used: fmtSize(space.used ?? 0) })
+        : `${space.path}\n` + tr("mv_disk_title", { mount: space.mount, name: space.name, free: fmtSize(space.free), total: fmtSize(space.total) })) : undefined}
     >
       {space && (
         <>
-          <DiskRing used={space.total ? 1 - space.free / space.total : 0} />
+          <DiskRing used={space.total ? 1 - space.free / space.total : 1} />
           <span className="mv-spacetext">
-            <b>{space.name}</b>
+            <b>{space.quota ? tr("mv_your_space") : space.name}</b>
             <small>{tr("mv_free_of", { free: fmtSize(space.free), total: fmtSize(space.total) })}</small>
           </span>
         </>

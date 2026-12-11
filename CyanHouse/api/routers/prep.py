@@ -451,8 +451,14 @@ async def set_poster(request: Request, area: str = Query(...), path: str = Query
 
 
 @router.get("/space")
-async def disk_space(area: str = Query(...), _user: str = Depends(require_user)):
-    """The disk this folder lives on: what it is called, and how full."""
+async def disk_space(area: str = Query(...), user: str = Depends(require_user)):
+    """The disk this folder lives on: what it is called, and how full. In
+    Images and Documents instead the user's own space there (quota.py):
+    `total` their allocation, `free` what they may still put there."""
+    if quota.applies(area):
+        f = await run_in_threadpool(quota.free, area, user)
+        return {"quota": True, "name": "", "mount": "", "path": "",
+                "total": f["given"], "free": f["free"], "used": f["used"]}
     try:
         return await run_in_threadpool(movie_prep.disk_usage, area)
     except movie_prep.PrepError as e:

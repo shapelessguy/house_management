@@ -899,6 +899,8 @@ export const en = {
   mv_covers: "Covers",
   mv_disk_title: "is on {mount} ({name}) — {free} free of {total}",
   mv_free_of: "{free} free of {total}",
+  mv_your_space: "Your space",
+  mv_quota_title: "{used} used — {free} free of your {total}",
   mv_auto_off: "automatic filing off",
   mv_matching: "matching {name}",
   mv_more: "{n} more",

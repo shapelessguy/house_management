@@ -1098,7 +1098,9 @@ export const api = {
   /** The disk this folder sits on — what it is called, and how full. */
   prepSpace: (area: string) =>
     f("/api/prep/space?" + new URLSearchParams({ area }))
-      .then(j<{ name: string; mount: string; path: string; total: number; free: number; used: number }>),
+      .then(j<{ name: string; mount: string; path: string; total: number; free: number; used: number;
+        /** Images and Documents: the user's own space, not the disk's. */
+        quota?: boolean }>),
   /** Queue a film for remuxing, saving the plan it was queued with. Always
    *  accepted if the film *can* be remuxed; refused at once if it cannot. */
   prepExecute: (area: string, plan: PrepPlan) =>

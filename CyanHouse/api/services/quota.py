@@ -3,7 +3,7 @@
 A user's space in each is given in users.json (`image_allocation`,
 `doc_allocation`, in GB of 1024³ bytes: api/auth.py). What they may still
 put there is the smaller of what is left of it and what is left on the
-disk the library is on.
+disk the library is on, less DISK_RESERVE that always stays free.
 
 Whose space a file takes:
   * Documents: the user whose folder it is in (Documents/<user>), the bin
@@ -33,6 +33,8 @@ from api.services import folder_access, movie_prep
 
 GB = 1024 ** 3
 RECOUNT_SECONDS = 60
+# Never handed out: the disk keeps this much free whatever the allocations.
+DISK_RESERVE = 20 * GB
 SPACE = {":images": auth.IMAGE_ALLOCATION, ":documents": auth.DOC_ALLOCATION}
 
 
@@ -161,7 +163,7 @@ def _disk_free(area: str) -> int:
         return 0
     with _lock:
         granted = sum(n for (a, _w), n in _granted.items() if a == area)
-    return max(0, free - granted - sum(_pending(area).values()))
+    return max(0, free - DISK_RESERVE - granted - sum(_pending(area).values()))
 
 
 def free(area: str, who: str | None) -> dict:
