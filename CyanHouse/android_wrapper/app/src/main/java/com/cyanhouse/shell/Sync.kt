@@ -58,9 +58,10 @@ import kotlin.concurrent.thread
  *  Its settings are in the page's Settings (SettingsDialog's SyncRows): the
  *  page sends "sync.*" commands (Bridge) and gets the state as "sync".
  *
- *  Only the folders marked "keep on phone" are synced, and the files loose
- *  at the top only if they are marked too (rule "": api/routers/phone_sync.py,
- *  rules chosen in the page's Documents tab, passed to rclone as filters). A folder made on the phone
+ *  Only what is marked "keep on phone" is synced: a folder's own rule, or the
+ *  nearest above it, up to the user's folder itself (rule "", which is also
+ *  the files loose at the top's) -- api/routers/phone_sync.py, rules chosen
+ *  in the page's Documents tab, passed to rclone as filters. A folder made on the phone
  *  is marked kept by the app itself. When the rules change, a sync with the
  *  old ones runs first (so whatever the phone has is on the server), then
  *  the folders newly turned off are removed from the phone, then both sides
@@ -382,7 +383,7 @@ object Sync {
     private fun kept(rules: Map<String, Boolean>, rel: String): Boolean {
         val parts = rel.split('/')
         for (i in parts.size downTo 1) rules[parts.take(i).joinToString("/")]?.let { return it }
-        return false
+        return rules[""] ?: false
     }
 
     private fun call(login: String, put: JSONObject? = null): Map<String, Boolean>? = runCatching {
@@ -461,17 +462,20 @@ object Sync {
     }
 
     /** rclone's filters for `rules`: the deepest rule first (rclone takes the
-     *  first that matches), then the files loose at the top if they are kept
-     *  (MARKER always: neither side may be empty), then nothing else. */
+     *  first that matches), then the top's: everything else, or only MARKER
+     *  (always: neither side may be empty). Rules from before the top had one
+     *  kept the files loose there and no folder. */
     private fun filters(rules: Map<String, Boolean>): String = buildString {
         val special = setOf('\\', '*', '?', '[', ']', '{', '}')
         for ((rel, keep) in rules.entries.filter { it.key.isNotEmpty() }.sortedByDescending { it.key.count { c -> c == '/' } }) {
             val esc = rel.map { if (it in special) "\\$it" else "$it" }.joinToString("")
             append(if (keep) "+ " else "- ").append("/$esc/**\n")
         }
-        append("+ /$MARKER\n")
-        if (top(rules)) append("+ /*\n")
-        append("- **\n")
+        when (rules[""]) {
+            true -> append("+ /**\n")
+            false -> append("+ /$MARKER\n- **\n")
+            null -> append("+ /$MARKER\n+ /*\n- **\n")
+        }
     }
 
     /** One `rclone bisync` of `dir`, with the folders `rules` keep. */

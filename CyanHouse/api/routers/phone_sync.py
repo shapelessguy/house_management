@@ -7,12 +7,12 @@ API_DATA_DIR/phone_sync/<user>.json:
 
     {"rules": {"Telegram Desktop": true, "Telegram Desktop/Old": false}}
 
-A folder follows its own rule, or the nearest folder above it that has one;
-with none, it is not on the phone. So a folder made in the Documents tab or
-on the PC stays off the phone until it is turned on, and everything made
-later inside a kept folder is kept. The files loose at the top have a rule
-of their own, "" (off unless turned on in the Documents tab: none of the
-folders' rules reach them, nor they the folders). A folder made on the phone is turned on by the app itself (it says
+A folder follows its own rule, or the nearest folder above it that has one,
+up to the user's folder itself, whose rule is "" (and is also the rule of
+the files loose in it); with none, off. So with the top off, a folder made in
+the Documents tab or on the PC stays off the phone until it is turned on;
+with the top on, everything is on the phone but what is turned off; and
+everything made later inside a kept folder is kept. A folder made on the phone is turned on by the app itself (it says
 so here), so it reaches the server and stays.
 
 Paths are within the user's own folder (the WebDAV drive's root), with no
@@ -66,10 +66,10 @@ def _write(user: str, rules: dict[str, bool]) -> None:
 
 
 def kept(rules: dict[str, bool], rel: str) -> bool:
-    """Whether folder `rel` is on the phone: its own rule or the nearest
-    above (the top's, "", is for the loose files only)."""
-    parts = rel.split("/")
-    for i in range(len(parts), 0, -1):
+    """Whether `rel` is on the phone: its own rule or the nearest above, up
+    to the top's ("")."""
+    parts = [p for p in rel.split("/") if p]
+    for i in range(len(parts), -1, -1):
         rule = rules.get("/".join(parts[:i]))
         if rule is not None:
             return rule
@@ -110,12 +110,10 @@ def get_rules(user: str = Depends(require_user)):
 def put_keep(body: Keep, user: str = Depends(require_user)):
     """One folder kept on the phone or not, and with it everything under it
     (their own rules go). The user's folder itself ("<user>", or "" from the
-    app): the files loose at the top, and nothing else."""
-    top = body.path.strip("/") == ("" if body.relative else user)
-    if top:
+    app) too: then everything in their Documents."""
+    if body.path.strip("/") == ("" if body.relative else user):
         with _lock:
-            rules = _read(user)
-            rules[""] = body.keep
+            rules = {"": body.keep}
             _write(user, rules)
         phone_sync.bump(user)
         return _answer(user, rules)

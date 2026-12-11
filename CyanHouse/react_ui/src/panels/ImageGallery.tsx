@@ -128,9 +128,8 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   // light up everything.
   const [dropOn, setDropOn] = useState<string | null>(null);
   // Documents: which folders the phone keeps (api/routers/phone_sync.py):
-  // a folder's own rule or the nearest above; none, not on the phone. The
-  // user's folder itself has a rule of its own, for the files loose in it
-  // only: it does not reach the folders.
+  // a folder's own rule or the nearest above, up to the user's folder
+  // itself (its rule is also the loose files'); none, not on the phone.
   const [phoneRules, setPhoneRules] = useState<Record<string, boolean> | null>(null);
   useEffect(() => {
     if (!docs) return;
@@ -139,8 +138,7 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   const onPhone = (path: string) => {
     if (!phoneRules) return false;
     const parts = path.split("/");
-    if (parts.length === 1) return phoneRules[path] ?? false;
-    for (let i = parts.length; i > 1; i--) {
+    for (let i = parts.length; i > 0; i--) {
       const rule = phoneRules[parts.slice(0, i).join("/")];
       if (rule !== undefined) return rule;
     }
@@ -567,7 +565,7 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
                 <span className="ig-albumname">{a.name}</span>
                 <span className="ig-albumsub">
                   {docs ? [
-                    a.path.includes("/") && onPhone(a.path) && t("phone_on"),
+                    onPhone(a.path) && t("phone_on"),
                     `${a.count + a.videos + a.audios + a.others} ${a.count + a.videos + a.audios + a.others === 1 ? "file" : "files"}`,
                     a.albums > 0 && `${a.albums} ${a.albums === 1 ? "folder" : "folders"}`,
                   ].filter(Boolean).join(" · ") : [
@@ -646,13 +644,12 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   // The path bar's menu: what can be done here, each only where it may be.
   // Not the top: in Documents that is the user's own folder, which stays.
   const deletable = !!at && at !== top && !!onRemove && pickable.has(at);
-  // Earth sync: this folder kept on the phone or not; in the user's own
-  // folder itself, the files loose in it.
+  // Earth sync: this folder kept on the phone or not, and with it all that
+  // is in it -- the user's own folder too (then the whole of it).
   const hereOnPhone = !!docs && !!at && onPhone(at);
-  const atTop = !at.includes("/");
   const phoneItem: MenuItem | false = !!docs && phoneRules !== null && !!at && !q && (
-    hereOnPhone ? { key: "phone", icon: "phoneOff", label: t(atTop ? "phone_dont_keep_top" : "phone_dont_keep"), run: () => setKeep(at, false) }
-      : { key: "phone", icon: "phone", label: t(atTop ? "phone_keep_top" : "phone_keep"), run: () => setKeep(at, true) });
+    hereOnPhone ? { key: "phone", icon: "phoneOff", label: t("phone_dont_keep"), run: () => setKeep(at, false) }
+      : { key: "phone", icon: "phone", label: t("phone_keep"), run: () => setKeep(at, true) });
   const menuItems: MenuItem[] = [
     canCreate && { key: "folder", icon: "folderPlus", label: t("vault_new_folder"), run: () => setNaming(true) },
     !!onUploadFiles && !q && mayAdd(at) && { key: "upload", icon: "upload", label: t("vault_upload"), files: (fs: File[]) => onUploadFiles(fs, at) },
@@ -708,7 +705,7 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
                          onShare={onShare ? () => onShare(at) : undefined} />
           )}
           {hereOnPhone && (
-            <span className="ig-phoneon" title={t(at.includes("/") ? "phone_on" : "phone_on_top")}>
+            <span className="ig-phoneon" title={t("phone_on")}>
               <Icon name="phone" size={16} className="" />
             </span>
           )}
