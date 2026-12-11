@@ -5,6 +5,7 @@ import { PasswordDialog, PasswordForm } from "./PasswordDialog";
 import { logout } from "./auth";
 import { usePhone } from "./narrow";
 import { Icon } from "./panels/icons";
+import { api } from "./api";
 import { inShell, NativeShare, NativeSync, PhoneSettings, send, useNative } from "./native";
 import { size } from "./ShareTarget";
 
@@ -24,6 +25,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   // The phone page's password section: a header row, the form under it once tapped.
   const [pwShown, setPwShown] = useState(false);
   useBackToClose(onClose);
+  // Images and Documents, whether this user has them at all (/api/me): the
+  // folder sync is of Documents, the uploads go to either.
+  const [has, setHas] = useState<{ images: boolean; documents: boolean } | null>(null);
+  useEffect(() => {
+    if (!inShell) return;
+    api.me().then((me) => setHas({ images: !!me.permissions?.images, documents: !!me.permissions?.documents }),
+      () => setHas({ images: true, documents: true }));
+  }, []);
 
   useEffect(() => {
     if (passwordOpen) return;  // Escape there closes only the password dialog
@@ -48,9 +57,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       </label>
     </>
   );
-  const syncRows = inShell && (sync || share) && (
+  const syncRows = inShell && has && (has.documents || has.images) && (sync || share) && (
     <>
-      {sync && <SyncRows sync={sync} />}
+      {sync && has.documents && <SyncRows sync={sync} />}
       {sync?.wifiOnly !== undefined && (
         <label className="settings-row">
           <span>{t("phone_wifi_only")}</span>

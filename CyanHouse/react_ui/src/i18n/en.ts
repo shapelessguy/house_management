@@ -109,6 +109,8 @@ export const en = {
   share_make: "Create",
   share_no_rights: "You can't add files to this folder",
   share_empty: "No folders in here",
+  share_nowhere_media: "Your account has no space in Images or Documents, so these files can't be sent to CyanHouse.",
+  share_nowhere_docs: "Your account has no space in Documents, so these files can't be sent to CyanHouse.",
   share_preparing_one: "Getting 1 file ready…",
   share_preparing_other: "Getting {n} files ready…",
   share_queue_one: "Uploading 1 file to CyanHouse",

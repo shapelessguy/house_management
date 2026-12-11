@@ -299,6 +299,10 @@ def granted(user: str) -> dict[str, bool]:
     perms = (USERS.get(user) or {}).get("permissions") or {}
     out = {k: bool(v) for k, v in perms.items() if k not in ("visibility", "media", IMAGE_ALLOCATION, DOC_ALLOCATION)}
     out["downloaders"] = may_use_downloaders(user)
+    # Whether the user has Images and Documents at all (space above 0): the
+    # phone's Send to and folder sync leave out what they don't have.
+    out["images"] = image_allocation(user) > 0
+    out["documents"] = doc_allocation(user) > 0
     return out
 
 

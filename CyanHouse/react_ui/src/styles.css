@@ -4287,3 +4287,5 @@ html.share-window, html.share-window body { background: transparent; }
    a sync error) breaks instead of pushing the controls off the right. */
 .settings-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .settings-row > :not(:first-child) { flex: none; }
+
+.share-nowhere { padding: 8px 20px 24px; line-height: 1.45; }

@@ -107,6 +107,8 @@ export const it: Dict = {
   share_make: "Crea",
   share_no_rights: "Non puoi aggiungere file a questa cartella",
   share_empty: "Nessuna cartella qui",
+  share_nowhere_media: "Il tuo account non ha spazio in Immagini né in Documenti, quindi questi file non si possono inviare a CyanHouse.",
+  share_nowhere_docs: "Il tuo account non ha spazio in Documenti, quindi questi file non si possono inviare a CyanHouse.",
   share_preparing_one: "Preparazione di 1 file…",
   share_preparing_other: "Preparazione di {n} file…",
   share_queue_one: "Caricamento di 1 file su CyanHouse",

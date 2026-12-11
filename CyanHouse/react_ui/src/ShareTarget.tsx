@@ -67,19 +67,30 @@ function Picker({ batch, onCancel }: { batch: NativeShare["pending"][number]; on
   const [naming, setNaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Which of the two libraries this user has at all (space in them, /api/me);
+  // only those are offered. Files that are not all pictures go to Documents only.
+  const [may, setMay] = useState<{ images: boolean; documents: boolean } | null>(null);
+
   const load = (a: Area) =>
     api.prepFolders(a).then((l) => { setLists((x) => ({ ...x, [a]: l })); return l; },
       (e) => { setLists((x) => ({ ...x, [a]: null })); if (a === area) setError(String(e?.message ?? e)); return null; });
 
-  // Both libraries, once: Images may not be this user's at all (then it is not offered).
   useEffect(() => {
-    load(DOCUMENTS);
-    if (batch.media) load(IMAGES);
+    api.me().then((me) => ({ images: batch.media && !!me.permissions?.images, documents: !!me.permissions?.documents }),
+      () => ({ images: batch.media, documents: true }))  // not known: offer both, the server still decides
+      .then((m) => {
+        setMay(m);
+        if (m.documents) load(DOCUMENTS);
+        if (m.images) load(IMAGES);
+        if (!m.documents && m.images) setArea(IMAGES);
+        else if (m.documents && !m.images) setArea(DOCUMENTS);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const list = lists[area];
-  const imagesOk = batch.media && lists[IMAGES] !== null;
+  // The switch, only when both are there (Images may still fail to load).
+  const imagesOk = !!may?.images && !!may.documents && lists[IMAGES] !== null;
 
   // Folders inside an encrypted one (or one itself): not offered.
   const folders = useMemo(() => {
@@ -155,6 +166,22 @@ function Picker({ batch, onCancel }: { batch: NativeShare["pending"][number]; on
 
   const libName = area === IMAGES ? t("share_images") : t("share_documents");
   const hereName = crumbs.length ? crumbs[crumbs.length - 1] : libName;
+  // Neither library is this user's: nowhere to put the files.
+  if (may && !may.images && !may.documents) return (
+    <Sheet onClose={onCancel} top={
+      <header className="share-head">
+        <h4>{t("share_title")}</h4>
+        <p className="share-what">{tn("share_files", batch.count)} · {size(batch.bytes)}</p>
+      </header>
+    }>
+      <p className="share-note share-nowhere">{batch.media ? t("share_nowhere_media") : t("share_nowhere_docs")}</p>
+      <footer className="share-foot">
+        <div className="share-minor">
+          <button type="button" className="share-cancel" onClick={onCancel}>{t("close")}</button>
+        </div>
+      </footer>
+    </Sheet>
+  );
   return (
     <Sheet onClose={onCancel} top={<>
         <header className="share-head">
