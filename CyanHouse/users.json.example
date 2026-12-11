@@ -3,11 +3,11 @@
     "token": "replace-with-a-long-random-token",
     "permissions": {
       "publish": false,
+      "doc_allocation": 10,
       "media": [
         "Movies",
         "Music",
         "Images",
-        "Documents",
         "Downloads",
         "Audio",
         "downloaders"

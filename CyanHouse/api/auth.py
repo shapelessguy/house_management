@@ -23,8 +23,13 @@ Each user is `{"token": str, "permissions": dict}`:
     (LIBRARIES), and any staging area and its output by the name it has in
     config.json ("Downloads", "Audio", "TV Series", ...). "downloaders"
     gives the Torrents and Downloads tabs (qBittorrent and pyLoad) together;
-    "*" gives everything. Omitted, a user has none of them. "Documents" also
-    gives the user's own folder of it as a WebDAV drive (services/earth_dav.py).
+    "*" gives everything but Documents. Omitted, a user has none of them.
+  * `permissions.doc_allocation`, the space in Documents a user is given, in
+    GB (a number; 0 or omitted: no Documents at all). Above 0 it gives
+    Documents in the Media panel, the user's own folder of it as a WebDAV
+    drive (services/earth_dav.py, the phone's folder sync) and the phone's
+    Send to. "Documents" in `media` counts for nothing. (What may be put
+    there is not yet held to it.)
   * other names, opt-in flags, off unless set true: `publish` (move things
     between the Media panel's folders). Albums and Documents folders (folder_access.py) and
     calendars (services/calendar.py) answer to their owners and whoever they
@@ -289,7 +294,7 @@ def granted(user: str) -> dict[str, bool]:
     a 403. The media list is not a flag; what it gives shows up instead as
     the folders /api/prep/areas lists and the `downloaders` flag."""
     perms = (USERS.get(user) or {}).get("permissions") or {}
-    out = {k: bool(v) for k, v in perms.items() if k not in ("visibility", "media")}
+    out = {k: bool(v) for k, v in perms.items() if k not in ("visibility", "media", DOC_ALLOCATION)}
     out["downloaders"] = may_use_downloaders(user)
     return out
 
@@ -300,6 +305,17 @@ def granted(user: str) -> dict[str, bool]:
 # The libraries are granted by these names (a staging area by its key).
 LIBRARIES = {MOVIES_KEY: "Movies", ":music": "Music", ":images": "Images", ":documents": "Documents"}
 DOWNLOADERS = "downloaders"
+DOC_ALLOCATION = "doc_allocation"
+
+
+def doc_allocation(user: str) -> float:
+    """The user's space in Documents, in GB: `permissions.doc_allocation`. 0
+    (no Documents) when it is missing, not a number, or not above 0."""
+    perms = (USERS.get(user) or {}).get("permissions") or {}
+    v = perms.get(DOC_ALLOCATION)
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return 0.0
+    return float(v) if v > 0 else 0.0
 
 
 def _media_grants(user: str) -> set[str]:
@@ -308,16 +324,19 @@ def _media_grants(user: str) -> set[str]:
 
 
 def _has_media(user: str) -> bool:
-    """Whether `permissions.media` names at least one folder there is: a
-    library, a staging area, the downloaders, or "*"."""
-    known = {"*", DOWNLOADERS, *LIBRARIES.values(), *STAGING}
-    return bool(_media_grants(user) & known)
+    """Whether the user may see at least one of the Media panel's folders:
+    `permissions.media` names a library, a staging area, the downloaders, or
+    "*" -- or they have space in Documents."""
+    known = {"*", DOWNLOADERS, *(v for v in LIBRARIES.values() if v != "Documents"), *STAGING}
+    return bool(_media_grants(user) & known) or doc_allocation(user) > 0
 
 
 def may_see_media(user: str, area: str) -> bool:
     """Whether `area` (a folder of the Media panel, either half of a staging
     pair) is one this user may see."""
     name = (area or "").removesuffix(":library")
+    if LIBRARIES.get(name) == "Documents":
+        return doc_allocation(user) > 0
     grants = _media_grants(user)
     return "*" in grants or LIBRARIES.get(name, name) in grants
 
