@@ -103,6 +103,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- The picture viewer's Share hands its file to other apps (Media.kt). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
+        </provider>
+
         <!-- The Music tab's player, on with the app out of sight (Music.kt). -->
         <service
             android:name=".MusicService"

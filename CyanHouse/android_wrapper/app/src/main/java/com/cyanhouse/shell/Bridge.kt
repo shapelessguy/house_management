@@ -27,6 +27,12 @@ object Bridge {
     // Main thread only. Weak: a closed window's WebView drops out by itself.
     private val pages = WeakHashMap<WebView, JavaScriptReplyProxy>()
 
+    init {
+        // What this build can do, for pages that must not offer more
+        // (an older shell has no media.*: the viewer hides its Share).
+        last["caps"] = JSONObject().put("type", "caps").put("media", true).toString()
+    }
+
     /** Before the page loads: the object is put into documents loaded after. */
     fun attach(web: WebView, context: Context) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -65,6 +71,9 @@ object Bridge {
                 // another share's that may be open as well.
                 "share.go" -> { Outbox.go(app, m); (view.context as? ShareActivity)?.finish() }
                 "share.cancel" -> { Outbox.cancel(app, m); (view.context as? ShareActivity)?.finish() }
+                // The picture viewer's Download and Share (Media.kt).
+                "media.save" -> Media.save(app, m)
+                "media.share" -> Media.share(app, m)
                 // The page went where "open" said: not again on its next load.
                 "open.done" -> last.remove("open")
                 else -> Log.w(TAG, "unknown command: ${message.data}")

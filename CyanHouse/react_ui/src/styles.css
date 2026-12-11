@@ -3331,6 +3331,21 @@ html.phone .mp-side { justify-content: space-between; }
   color: #fff; font-size: 1rem; text-decoration: none;
 }
 .iv-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.iv-btn.busy { cursor: progress; }
+.iv-btn .mv-ring { width: 16px; height: 16px; }
+/* The back arrow: bare, at the left of the name. */
+.iv-back { background: none; border-color: transparent; margin-left: -6px; }
+/* Browser share after a slow download: the second tap. */
+.iv-ready { width: auto; padding: 0 12px; gap: 6px; border-radius: 17px; font-size: 0.85rem;
+  background: var(--accent, #1fb6c9); border-color: transparent; animation: iv-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes iv-pulse { to { filter: brightness(1.25); } }
+.iv-note { flex: 0 1 auto; color: #fff; font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-note.bad { color: #ff8a80; }
+/* Download / share progress: a line along the bar's bottom edge. */
+.iv-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent, #1fb6c9);
+  transition: width 0.15s linear; }
+.iv-progress.unknown { width: 30%; animation: iv-slide 1.1s ease-in-out infinite; }
+@keyframes iv-slide { from { left: -30%; } to { left: 100%; } }
 .iv-nav {
   position: absolute; top: 50%; transform: translateY(-50%);
   width: 48px; height: 72px; padding: 0; border-radius: 10px;
@@ -3665,6 +3680,7 @@ html.phone .ig-scroll { user-select: none; -webkit-user-select: none; -webkit-to
 .mv-introabout { color: var(--muted); font-size: 0.8rem; line-height: 1.35; }
 html.phone .mv-intro { padding: 18px 16px 24px; }
 /* A paused video its owner may give a thumbnail: the frame on screen. */
+/* "Use as thumbnail", under a paused video (ImageViewer places it). */
 .iv-poster {
   position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 2;
   display: flex; align-items: center; gap: 10px;
@@ -3988,7 +4004,6 @@ html.phone .mv-bulk > select { flex: 1 1 auto; min-width: 0; width: 0; font-size
 html.phone .mv-bulk > button:not(.mv-bulkclear) { min-width: 44px; height: auto; }
 html.phone .mv-bulk .mv-bulkclear { height: auto; }
 /* No "open the original in a new tab" on a phone: the app has no tabs. */
-html.phone .iv-original { display: none; }
 /* The staging tabs: no "what just happened" note, failed or not, no
  * folder paths or matching status beside TO PROCESS / DONE; a long press
  * on a row selects no text (it is a drag, with no menu here). */

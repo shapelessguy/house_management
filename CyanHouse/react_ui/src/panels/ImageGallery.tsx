@@ -6,6 +6,7 @@ import { AccessBadge } from "./ShareDialog";
 import { useT } from "../i18n";
 import { Icon, IconName } from "./icons";
 import { usePhone } from "../narrow";
+import { useMediaActions } from "./mediaActions";
 
 /** Tiles drawn at a time: a first screenful or two, then another batch
  *  whenever the end of what is drawn comes near — so ten thousand photos
@@ -994,7 +995,7 @@ function fmtLength(sec: number): string {
 
 /** A picture full screen, over everything — or a video or a sound file,
  *  playing, with the browser's own controls. ← → (or the side arrows, or a swipe) step
- *  through `list`; Esc, the ✕ or a click beside the picture closes it. The
+ *  through `list`; Esc, the ← or a click beside the picture closes it. The
  *  neighbouring pictures are loaded ahead, so stepping is instant.
  *  Right-click on the picture offers Delete to whoever may manage its
  *  folder (`mayDelete`); it deletes for good, so it asks a second click. */
@@ -1041,6 +1042,22 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [paused, setPaused] = useState(false);
   const [posterNote, setPosterNote] = useState("");
+  // "Use as thumbnail" sits just under the video, clear of its controls,
+  // where the screen has room for it (null: the bottom edge, as a fallback).
+  const [posterTop, setPosterTop] = useState<number | null>(null);
+  useEffect(() => {
+    if (!paused) return;
+    const place = () => {
+      const r = videoRef.current?.getBoundingClientRect();
+      // innerHeight is what is visible (Chrome's own bars excluded). No room
+      // below (Chrome): just under the top bar, clear of the video's controls.
+      const top = document.querySelector(".iv-top")?.getBoundingClientRect().bottom ?? 60;
+      setPosterTop(r && r.bottom + 48 <= window.innerHeight ? r.bottom + 6 : top + 8);
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [paused, file?.path]);
   useEffect(() => { setLoaded(false); setMenu(null); setPaused(false); setPosterNote(""); setZoom({ s: 1, x: 0, y: 0 }); }, [file?.path]);
   const usePoster = async () => {
     const v = videoRef.current;
@@ -1168,6 +1185,9 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
     },
   };
   const zoomed = zoom.s > 1;
+  const media = useMediaActions(file ? api.prepRawUrl(area, file.path) : "", file?.name ?? "",
+                                { saved: t("ig_saved"), failed: t("ig_dl_failed"), tooBig: t("ig_share_too_big") });
+  const busy = media.state.kind === "loading" ? media.state.op : null;
 
   if (!file) return null;
   const openMenu = (e: React.MouseEvent) => {
@@ -1181,13 +1201,31 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
     <div className="iv-overlay" {...touchProps}
          onClick={() => { if (moved.current) { moved.current = false; return; } if (menu) setMenu(null); else onClose(); }}>
       <div className="iv-top" onClick={(e) => e.stopPropagation()}>
+        <button className="iv-btn iv-back" onClick={onClose} title={t("ig_back_esc")}>
+          <Icon name="left" size={20} className="" />
+        </button>
         <span className="iv-name" title={file.path}>{file.name}</span>
         <span className="iv-meta">
           {file.folder || t("ig_pictures")} · {fmtSize(file.size)} · {index + 1} / {list.length}
         </span>
-        <a className="iv-btn iv-original" href={api.prepRawUrl(area, file.path)} target="_blank" rel="noreferrer"
-           title={t("ig_open_original")}>↗</a>
-        <button className="iv-btn" onClick={onClose} title={t("ig_close_esc")}>✕</button>
+        {media.state.kind === "note" &&
+          <span className={"iv-note" + (media.state.bad ? " bad" : "")}>{media.state.text}</span>}
+        <a className={"iv-btn" + (busy === "save" ? " busy" : "")} href={api.prepRawUrl(area, file.path, true)} download={file.name}
+           title={t("ig_download")} onClick={(e) => { if (media.download()) e.preventDefault(); }}>
+          {busy === "save" ? <span className="mv-ring" aria-hidden /> : <Icon name="download" size={18} className="" />}
+        </a>
+        {media.canShare && (media.state.kind === "ready" ? (
+          <button className="iv-btn iv-ready" onClick={media.share}>
+            <Icon name="share" size={18} className="" /> {t("ig_share_ready")}
+          </button>
+        ) : (
+          <button className={"iv-btn" + (busy === "share" ? " busy" : "")} onClick={media.share} title={t("ig_share")}>
+            {busy === "share" ? <span className="mv-ring" aria-hidden /> : <Icon name="share" size={18} className="" />}
+          </button>
+        ))}
+        {media.state.kind === "loading" &&
+          <span className={"iv-progress" + (media.state.p === null ? " unknown" : "")}
+                style={{ width: media.state.p === null ? undefined : `${Math.round(media.state.p * 100)}%` }} />}
       </div>
       {!loaded && <span className="mv-ring iv-spin" aria-hidden />}
       {isAudio(file) ? (
@@ -1210,7 +1248,8 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
              onClick={(e) => { e.stopPropagation(); setMenu(null); }} onContextMenu={openMenu} />
       )}
       {isVideo(file) && paused && onPoster && mayOwn?.(file) && (
-        <div className="iv-poster" onClick={(e) => e.stopPropagation()}>
+        <div className="iv-poster" style={posterTop === null ? undefined : { top: posterTop, bottom: "auto" }}
+             onClick={(e) => e.stopPropagation()}>
           <button onClick={usePoster} disabled={posterNote === t("saving")}
                   title={t("ig_thumb_title")}>🖼 {t("ig_use_thumb")}</button>
           {posterNote && <span className="iv-posternote">{posterNote}</span>}

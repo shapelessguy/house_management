@@ -62,6 +62,11 @@ import org.json.JSONObject
  *  open each way; tap to decide the route again, long-press to reload. */
 class MainActivity : ComponentActivity() {
     companion object {
+        /** Whether what the page put full screen is the Movies player's
+         *  stage (MoviesPanel .mv-stage). Anything else, or nothing known
+         *  yet, is not: a gallery video must never turn the screen. */
+        private const val FILM_JS = "(() => { const f = document.fullscreenElement || document.webkitFullscreenElement;" +
+            " return !!(f && f.closest('.mv-stage')); })()"
         /** An intent extra: where in the page to go ("music": the Media
          *  panel's Music tab, from the music notification). */
         const val OPEN = "open"
@@ -261,11 +266,26 @@ class MainActivity : ComponentActivity() {
      *  may report the same exit again. */
     private fun leaveFullScreen() {
         val view = customView ?: return
+        Log.i("Shell", "full screen off")
         root.removeView(view)
         customView = null
         customCallback = null
         WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        orient(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+    }
+
+    /** Only this activity turns the screen. The WebView locks it sideways for
+     *  a full-screen video and lets go as soon as the screen gets there --
+     *  with the phone upright, it turned straight back and the video left
+     *  full screen, over and over. Its requests are dropped. */
+    private var ownTurn = false
+    private fun orient(o: Int) {
+        ownTurn = true
+        try { requestedOrientation = o } finally { ownTurn = false }
+    }
+    override fun setRequestedOrientation(requestedOrientation: Int) {
+        if (ownTurn) super.setRequestedOrientation(requestedOrientation)
+        else Log.i("Shell", "orientation $requestedOrientation from the WebView: ignored")
     }
 
     private inner class ShellChrome : WebChromeClient() {
@@ -279,8 +299,15 @@ class MainActivity : ComponentActivity() {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsetsCompat.Type.systemBars())
             }
-            // A film is wide: sideways, either way round.
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            // The Movies player goes sideways (films are wide), either way
+            // round. The picture viewer's videos (the Images and Documents
+            // galleries) never turn the screen: they follow the phone.
+            Log.i("Shell", "full screen on")
+            web.evaluateJavascript(FILM_JS) { film ->
+                if (customView === view && film == "true") {
+                    orient(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+                }
+            }
         }
 
         override fun onHideCustomView() = leaveFullScreen()
