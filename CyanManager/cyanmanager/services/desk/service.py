@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ..ports import InputBackend, SoundBackend
 
 NAME = "Desk"
-FULL_AT = "Alarm full up to"
+FULL_AT = "Alarm full up to (dB)"
 log = logging.getLogger(__name__)
 SOUNDS = Path(__file__).parent / "sounds"
 VOICE_EXTENSIONS = (".wav", ".mp4", ".m4a", ".mp3", ".ogg")
@@ -31,10 +31,13 @@ VOICE_EXTENSIONS = (".wav", ".mp4", ".m4a", ".mp3", ".ogg")
 
 # The old CyanManager's get_relative_volume: the alarm plays at its full up to one system volume,
 # and above it as much lower as the volume is higher -- it sounds the same at any volume above.
-# That volume is a setting: where the alarm is heard right, which depends on the OS (each has its
-# own volume curve) and on the speakers. A sound is played relative to the alarm (0.15 then).
+# That volume is a setting, in dB (what the volume takes off a sound): the same loudness on every
+# OS, whatever its curve, and whatever the Volume service's levels (or with it off). A sound is
+# played relative to the alarm (0.15 then).
 ALARM = 0.15
 OLD_FULL_DB = 20 * math.log10(ALARM * 0.3)     # where the old one reached full: -26.9 dB taken off
+DEFAULT_FULL_DB = round(OLD_FULL_DB, 1)
+FULL_DB_MIN = -100.0
 
 
 def relative_volume(absolute: float, now_db: float, full_db: float) -> float:
@@ -43,11 +46,6 @@ def relative_volume(absolute: float, now_db: float, full_db: float) -> float:
     if now_db == float("-inf") or now_db <= full_db:
         return min(1.0, absolute / ALARM)
     return min(1.0, absolute / ALARM * 10 ** ((full_db - now_db) / 20))
-
-
-def default_full_at(decibels_at) -> int:
-    """The volume (%) that takes off what the old one's turning point did: the same loudness."""
-    return next((p for p in range(1, 101) if decibels_at(p / 100) >= OLD_FULL_DB), 100)
 
 
 def alarm_wav(seconds: float = 1.5, volume: float = 0.15, rate: int = 44100) -> bytes:
@@ -78,8 +76,9 @@ class DeskService(BaseService):
         self.sound = sound
         self.volume = volume          # the Volume backend: its curve keeps the alarm as loud at any volume
         if volume is not None:
-            self.settings = (Param(FULL_AT, "integer", "the system volume (%) at which the alarm plays at its "
-                                   "full: lower, it is quieter; higher, as loud", default=default_full_at(volume.decibels_at)),)
+            self.settings = (Param(FULL_AT, "number", f"the system volume, in dB below its full ({FULL_DB_MIN:g} to 0), "
+                                   "up to which the alarm plays at its full; above it, the alarm is played lower, as "
+                                   f"loud at any volume ({DEFAULT_FULL_DB:g}: the old one's)", default=DEFAULT_FULL_DB),)
         self._last_clip: dict[str, str] = {}
         self._lock = threading.Lock()
 
@@ -97,8 +96,13 @@ class DeskService(BaseService):
     def _relative(self, absolute: float) -> float:
         if self.volume is None:
             raise RuntimeError("no system volume to play this sound by on this platform")
-        full = self.setting(FULL_AT) / 100
-        return relative_volume(absolute, self.volume.decibels_at(self.volume.level()), self.volume.decibels_at(full))
+        try:
+            full_db = min(0.0, max(FULL_DB_MIN, float(self.setting(FULL_AT))))
+        except (TypeError, ValueError):
+            full_db = DEFAULT_FULL_DB
+        if math.isnan(full_db):
+            full_db = DEFAULT_FULL_DB
+        return relative_volume(absolute, self.volume.decibels_at(self.volume.level()), full_db)
 
     def ring_alarm(self) -> None:
         """The old RING_ALARM: 0.15, relative to the system volume."""

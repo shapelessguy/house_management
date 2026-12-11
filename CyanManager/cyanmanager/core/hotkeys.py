@@ -201,7 +201,10 @@ class Hotkeys:
     def _do_sync(self) -> None:
         c = self.config()
         bindings = self.bindings() if c["enabled"] else []
-        snapshot = [b.to_dict() for b in bindings]
+        # the bindings, and which of their actions there are now: a service stopped takes its
+        # actions away (Volume's keys), and their keys are let go though no binding changed
+        actions = self.actions
+        snapshot = [[b.to_dict() for b in bindings], sorted({b.action for b in bindings if b.action in actions})]
         if snapshot == self._synced:
             return
         wanted = self._wanted(bindings)
@@ -255,6 +258,9 @@ class Hotkeys:
             return BAD_KEYS, str(e)
         a = (actions if actions is not None else self.actions).get(b.action)
         if a is None:
+            why = self.cm.services.why_action_off(b.action)
+            if why:                         # its service is off: the keys go to the OS meanwhile
+                return STOPPED, f"{why}: the keys go to the system"
             return NO_ACTION, f"{b.action} is not in this version yet"
         try:
             a.check(b.args)

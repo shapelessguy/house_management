@@ -314,6 +314,7 @@
   #dv-vol input[type=number]:hover { border-color: #3a4658; }
   #dv-vol input[type=number]:focus { outline: none; border-color: var(--cyan); background: #0f1a22; }
   #dv-vol .vl-bar input[type=number] { width: 52px; }
+  #vl-off { color: var(--amber); }
   #dv-vol .vl-bar .grow { flex: 1; }
   .vl-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
   @media (max-width: 900px) { .vl-cols { grid-template-columns: minmax(0, 1fr); } }
@@ -451,6 +452,7 @@
         <label>Levels <input type="number" id="vl-count" title="How many levels (Enter): the curve is kept, spread over them"></label>
         <button id="vl-even" title="Levels the same number of dB apart, from the lowest one to 0 dB">Space evenly</button>
         <span class="meta" id="vl-now"></span>
+        <span class="meta" id="vl-off" hidden>The Volume service is off: the levels are not in use, the volume keys go to the system</span>
       </div>
       <div class="vl-cols"><div id="vl-chart"></div><div class="vl-table" id="vl-table"></div></div>
     </div>
@@ -1706,6 +1708,8 @@ function renderVolume() {
     sel.innerHTML = vcal.outputs.map((o) => `<option value="${esc(o.id)}"${o.default ? " selected" : ""}>${esc(o.name)}</option>`).join("");
   const cnt = $("#vl-count");
   if (document.activeElement !== cnt) { cnt.value = vcal.levels.length; cnt.min = vcal.min_count; cnt.max = vcal.max_count; }
+  $("#vl-off").hidden = vcal.running !== false;
+  $("#vl-now").hidden = vcal.running === false;
   $("#vl-now").textContent = `Now: level ${vcal.current}` + (vcal.db != null ? ` · ${vcal.db.toFixed(1)} dB` : "") + (vcal.muted ? " · muted" : "");
   vlChart();
   if (!$("#vl-table").contains(document.activeElement)) vlTable();

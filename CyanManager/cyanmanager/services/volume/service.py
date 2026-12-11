@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from .port import VolumeBackend
 
 NAME = "Volume"
+SILENT = 0.004        # the service off: a volume set at or below it mutes
 log = logging.getLogger(__name__)
 
 
@@ -83,6 +84,7 @@ class VolumeService:
         self.backend.on_change = self._changed_elsewhere
         self.backend.start_display()
         self._running = True
+        self._hotkeys_again()
 
     def stop(self) -> None:
         if not self._running:
@@ -90,6 +92,17 @@ class VolumeService:
         self._running = False
         self.backend.stop_display()
         self.backend.on_change = None
+        self._hotkeys_again()
+
+    def _hotkeys_again(self) -> None:
+        """The volume keys' actions come and go with the service: the hotkeys grab them, or let
+        them go to the OS."""
+        hotkeys = getattr(self.cm, "hotkeys", None)
+        if hotkeys is not None:
+            try:
+                hotkeys.sync()
+            except Exception:
+                log.exception("volume: the hotkeys could not be told")
 
     # ------------------------------------------------------------ the levels
 
@@ -156,10 +169,29 @@ class VolumeService:
         self._show(n, m.count, muted)
         return n
 
+    def go_on(self, n: int) -> int:
+        """A level, only while the service runs (off, the volume is the OS's own)."""
+        if not self._running:
+            raise RuntimeError("the Volume service is off: the volume has no levels")
+        return self.go(n)
+
     def set(self, level: float) -> float:
-        """0..1 -> the nearest level; returns it as 0..1."""
+        """0..1 -> the nearest level, returned as 0..1; the service off, the OS's own volume as it is."""
+        if not self._running:
+            return self._set_os(level)
         m = self.os_map()
         return self.go(m.of_fraction(level)) / m.count
+
+    def _set_os(self, level: float) -> float:
+        b = self._need()
+        level = round(min(max(float(level), 0.0), 1.0), 3)
+        with self._lock:
+            b.set_level(level)
+            if level <= SILENT and not b.muted():
+                b.set_muted(True)
+            elif level > SILENT and b.muted():
+                b.set_muted(False)
+        return level
 
     def up(self) -> int:
         return self.go(self.os_map().above(self._need().level()))
@@ -194,7 +226,7 @@ class VolumeService:
     def calibration(self) -> dict:
         """The levels' dB and the OS level each one is here, on the output playing (in %)."""
         b, levels, m = self._need(), self.levels(), self.os_map()
-        return {"levels": levels.dbs, "os": [round(100 * x, 2) for x in m.os],
+        return {"levels": levels.dbs, "os": [round(100 * x, 2) for x in m.os], "running": self._running,
                 "current": m.nearest(b.level()), "steps": m.count, "db": _finite(self._db_now()), "muted": b.muted(),
                 "floor": lv.FLOOR, "min_count": lv.MIN_COUNT, "max_count": lv.MAX_COUNT,
                 "has_sound": self.sound is not None, "outputs": b.outputs(), "os_name": self.cm.platform.key}
@@ -241,25 +273,39 @@ class VolumeService:
         return hit
 
     def state(self) -> dict:
-        b, m = self._need(), self.os_map()
+        b = self._need()
+        out = {"muted": b.muted(), "device": b.device(), "running": self._running, "outputs": b.outputs()}
+        if not self._running:                # no levels: the OS's own volume
+            return {"level": round(b.level(), 3), "step": None, "steps": None, **out}
+        m = self.os_map()
         n = m.nearest(b.level())
-        return {"level": n / m.count, "step": n, "steps": m.count, "muted": b.muted(),
-                "device": b.device(), "running": self._running, "outputs": b.outputs()}
+        return {"level": n / m.count, "step": n, "steps": m.count, **out}
 
     # ------------------------------------------------------------ actions, API
 
+    def actions_off(self) -> tuple[str, ...]:
+        """The keys' actions, not offered while the service is off."""
+        return () if self._running or self.backend is None else ("VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE")
+
     def actions(self) -> list[Action]:
+        """The keys' actions only while the service runs: off, the hotkeys let the volume keys go
+        to the OS, with its own steps and symbol. SET_VOLUME (the phone) then sets the OS's own volume."""
         if self.backend is None:
             return []
-        return [
-            Action("VOLUME_UP", "Raise the volume one level.", lambda cm, a: self.up()),
-            Action("VOLUME_DOWN", "Lower the volume one level.", lambda cm, a: self.down()),
-            Action("VOLUME_MUTE", "Mute or unmute.", lambda cm, a: self.toggle_mute()),
-            Action("SET_VOLUME", "Set the volume to the nearest level.", lambda cm, a: self.set(a["volume_level"]),
-                   (Param("volume_level", "number", "between 0 and 1"),)),
+        out = [
+            Action("SET_VOLUME", "Set the volume to the nearest level." if self._running else
+                   "Set the system volume (the Volume service is off: no levels).",
+                   lambda cm, a: self.set(a["volume_level"]), (Param("volume_level", "number", "between 0 and 1"),)),
             Action("AUDIO_OUTPUT", "Switch the sound to another output.", lambda cm, a: self.set_output(a["device"]),
                    (Param("device", description="part of the output's name"),)),
         ]
+        if self._running:
+            out = [
+                Action("VOLUME_UP", "Raise the volume one level.", lambda cm, a: self.up()),
+                Action("VOLUME_DOWN", "Lower the volume one level.", lambda cm, a: self.down()),
+                Action("VOLUME_MUTE", "Mute or unmute.", lambda cm, a: self.toggle_mute()),
+            ] + out
+        return out
 
     def add_routes(self, app) -> None:
         from .api import add_routes

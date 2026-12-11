@@ -59,8 +59,8 @@ def test_os_level_is_where_the_os_curve_has_that_db():
 def test_keys_go_a_level_at_a_time_mute_at_zero_and_show(cm):
     vol = cm.services.get("Volume")
     b, hk = vol.backend, cm.hotkeys
-    assert {"VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE", "SET_VOLUME"} <= set(hk.actions)
     vol.start()
+    assert {"VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE", "SET_VOLUME"} <= set(hk.actions)
     hk.run("SET_VOLUME", {"volume_level": "0.05"})             # 1 of 20
     assert PIPEWIRE(b.level()) == pytest.approx(even_db(1), abs=0.01) and b.shown[-1] == (0.05, False, "1")
     hk.run("VOLUME_DOWN")
@@ -97,6 +97,7 @@ def test_a_change_made_elsewhere_shows_the_nearest_level(cm):
 
 def test_the_profile_s_levels(cm):
     vol = cm.services.get("Volume")
+    vol.start()
     vol.put_levels([-60, -30, -12, 0])
     assert cm.store.section("volume") == {"levels": [-60.0, -30.0, -12.0, 0.0]}
     assert vol.set(0.5) == 0.5 and PIPEWIRE(vol.backend.level()) == pytest.approx(-30, abs=0.01)
@@ -108,6 +109,7 @@ def test_the_profile_s_levels(cm):
 
 
 def test_volume_api(cm):
+    cm.services.get("Volume").start()
     client = TestClient(create_app(cm))
     r = client.put("/api/volume", json={"level": 0.5})
     assert r.status_code == 200 and r.json()["level"] == 0.5 and r.json()["step"] == 10 and r.json()["device"] == "SPDIF-Out"
@@ -155,6 +157,7 @@ def test_audio_output_by_part_of_its_name(cm):
 def test_only_the_levels_are_kept_each_os_works_out_its_own(cm):
     vol = cm.services.get("Volume")
     b = vol.backend
+    vol.start()
     cal = vol.put_levels([-36.12, -18.06, 0])
     assert cm.store.section("volume") == {"levels": [-36.12, -18.06, 0.0]}
     assert cal["os"] == [pytest.approx(25, abs=0.01), pytest.approx(50, abs=0.01), 100.0]
@@ -182,3 +185,61 @@ def test_the_os_s_level_now_is_read_as_the_nearest_level(cm):
     assert vol.down() == 1
     b.set_level(0.1)                                      # below half of level 1's
     assert vol.current() == 0
+
+
+# ------------------------------------------------------------------ the service off: the OS's own volume
+
+def test_off_the_volume_keys_go_to_the_os(cm):
+    from cyanmanager.core.hotkeys import STOPPED
+    vol, hk = cm.services.get("Volume"), cm.hotkeys
+    assert vol.actions_off() == ("VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE")
+    assert not {"VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE"} & set(hk.actions)        # not grabbed
+    assert {"SET_VOLUME", "AUDIO_OUTPUT"} <= set(hk.actions)
+    from cyanmanager.core.hotkeys import Binding
+    up = Binding(keys="VolumeUp", action="VOLUME_UP")
+    assert hk.status(up) == (STOPPED, "the Volume service is off: the keys go to the system")
+    vol.start()
+    assert {"VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE"} <= set(hk.actions) and vol.actions_off() == ()
+    vol.stop()
+    assert "VOLUME_UP" not in hk.actions
+
+
+def test_off_set_volume_is_the_os_s_own(cm):
+    vol, hk = cm.services.get("Volume"), cm.hotkeys
+    b = vol.backend
+    hk.run("SET_VOLUME", {"volume_level": "0.37"})
+    assert b.level() == 0.37 and not b.muted() and b.shown == []        # no levels, no symbol
+    assert vol.set(0) == 0 and b.muted()
+    assert vol.set(0.5) == 0.5 and not b.muted()
+    c = TestClient(create_app(cm))
+    st = c.get("/api/volume").json()
+    assert st["level"] == 0.5 and st["step"] is None and st["steps"] is None and st["running"] is False
+    assert c.put("/api/volume", json={"step": 3}).status_code == 400
+    assert c.get("/api/volume/levels").json()["running"] is False
+
+
+def test_stopping_the_service_lets_the_keys_go_and_starting_grabs_them(cm):
+    """Not only fewer actions: the hotkeys let go of the keys though no binding changed."""
+    import time
+    from cyanmanager.core.hotkeys import Binding
+    vol, hk = cm.services.get("Volume"), cm.hotkeys
+    backend = cm.platform.hotkeys
+    hk.put_bindings([Binding(keys="VolumeUp", action="VOLUME_UP"), Binding(keys="Ctrl+Alt+Num6", action="SET_VOLUME",
+                                                                             args={"volume_level": 0.5})])
+    hk.start()
+    try:
+        def held():
+            return sorted(backend.held.values())
+
+        def wait(cond):
+            end = time.monotonic() + 5
+            while time.monotonic() < end and not cond():
+                time.sleep(0.01)
+            return cond()
+        assert wait(lambda: held() == ["Ctrl+Alt+Num6"])          # Volume off: VolumeUp is the system's
+        vol.start()
+        assert wait(lambda: held() == ["Ctrl+Alt+Num6", "VolumeUp"])
+        vol.stop()
+        assert wait(lambda: held() == ["Ctrl+Alt+Num6"])
+    finally:
+        hk.stop()

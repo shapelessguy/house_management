@@ -506,24 +506,24 @@ def test_alarm_as_loud_at_any_volume():
         assert 20 * math.log10(relative_volume(0.15, db, full)) + db == pytest.approx(full)
 
 
-def test_turning_point_by_default_as_loud_as_the_old_one():
-    """By default each OS turns where the same loudness is: the old table's point on Windows,
-    PipeWire's equivalent on Linux."""
+def test_turning_point_by_default_as_loud_as_the_old_one(cm):
+    """In dB, the same on every OS: the old table's turning point (16.1% on Windows)."""
     from cyanmanager.platform.windows import curve
-    from cyanmanager.services.desk.service import default_full_at
-    assert default_full_at(curve.decibels_at) == 17          # the old one: full from 16.1% down
-    pytest.importorskip("dbus_next")                         # the KDE backend loads only on Linux
-    from cyanmanager.platform.linux_kde.volume import KdeVolume
-    assert default_full_at(KdeVolume.decibels_at.__get__(object())) == 36
+    from cyanmanager.services.desk.service import DEFAULT_FULL_DB, FULL_AT, OLD_FULL_DB
+    assert DEFAULT_FULL_DB == -26.9 and curve.decibels_at(0.161) == pytest.approx(OLD_FULL_DB, abs=0.05)
+    assert cm.services.get("Desk").setting(FULL_AT) == -26.9
 
 
 def test_desk_setting_moves_the_turning_point(cm):
     desk, vol = cm.services.get("Desk"), cm.platform.backends["Volume"]
-    cm.services.set_settings("Desk", {"Alarm full up to": 20})
-    vol.set_level(0.20)
+    cm.services.set_settings("Desk", {"Alarm full up to (dB)": -40})
+    vol.set_level(0.20)                                   # PipeWire's 20%: -41.9 dB, below the turning point
     assert desk._relative(0.15) == 1.0
-    vol.set_level(0.40)                                   # 40% takes off 60 log10(2) dB more
-    assert 20 * math.log10(desk._relative(0.15)) == pytest.approx(-60 * math.log10(2))
+    vol.set_level(0.40)                                   # -23.9 dB: lower by what it is above -40
+    assert 20 * math.log10(desk._relative(0.15)) == pytest.approx(-40 - 60 * math.log10(0.4))
+    vol.set_level(0.20)
+    cm.services.set_settings("Desk", {"Alarm full up to (dB)": 7})      # above 0: as at 0 dB, the top
+    assert desk._relative(0.15) == 1.0
 
 
 @pytest.mark.skipif(not shutil.which("pactl") or not shutil.which("pw-record"), reason="PipeWire only")

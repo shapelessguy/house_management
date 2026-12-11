@@ -249,6 +249,19 @@ class ServiceManager:
 
     # ------------------------------------------------------------ actions
 
+    def why_action_off(self, action: str) -> str | None:
+        """Why a service's action is not offered now (its actions_off()), if one says so."""
+        for s in self._services.values():
+            off = getattr(s, "actions_off", None)
+            if not callable(off):
+                continue
+            try:
+                if action in off():
+                    return f"the {s.name} service is off"
+            except Exception:
+                log.exception("service %s: its actions_off failed", s.name)
+        return None
+
     def actions(self) -> dict[str, Action]:
         """The core's actions, and those every service offers (its actions() method)."""
         out = {n: replace(a, group="CyanManager") for n, a in default_actions().items()}

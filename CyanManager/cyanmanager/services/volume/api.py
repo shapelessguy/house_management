@@ -43,7 +43,7 @@ def add_routes(app: FastAPI, service: "VolumeService") -> None:
         if body.output is not None:
             await run(service.set_output, body.output)
         if body.step is not None:
-            await run(service.go, body.step)
+            await run(service.go_on, body.step)
         elif body.level is not None:
             await run(service.set, body.level)
         if body.muted is not None:
