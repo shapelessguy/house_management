@@ -39,8 +39,9 @@ def resolve(p: AppPlacement, displays: list[Display]) -> tuple[Display, Rect, bo
     return display, clamp(r, display.rect), fallback
 
 
-def desktops_needed(apps: list[AppDefinition]) -> int:
-    return max((n for a in apps if a.placement and a.placement.enabled for n in a.placement.desktops), default=1)
+def desktops_needed(apps: list[AppDefinition], os_key: str) -> int:
+    placed = [p for p in (a.placement_on(os_key) for a in apps) if p and p.enabled]
+    return max((n for p in placed for n in p.desktops), default=1)
 
 
 @dataclass(frozen=True)
@@ -55,13 +56,14 @@ class Move:
     on_top: bool = False
 
 
-def plan(apps: list[AppDefinition], statuses: list[AppStatus], displays: list[Display]) -> tuple[list[Move], list[tuple[str, str]]]:
-    """Moves for the placed applications that have a window; (name, reason) for the others.
+def plan(apps: list[AppDefinition], statuses: list[AppStatus], displays: list[Display],
+         os_key: str) -> tuple[list[Move], list[tuple[str, str]]]:
+    """Moves for the placed applications (on this OS: os_key) that have a window; (name, reason) for the others.
     A placement "closed": one move per window, each to be closed."""
     by_name = {s.name: s for s in statuses}
     moves, skipped = [], []
     for app in apps:
-        p = app.placement
+        p = app.placement_on(os_key)
         if p is None or not p.enabled:
             continue
         status = by_name.get(app.name)

@@ -141,7 +141,7 @@ class CyanManager:
         app = self.store.get_app(name)
         if app is None:
             raise ProfileError(f"no application named {name!r}")
-        app.placement = placement
+        app.set_placement(self.platform.key, placement)     # this OS's: each OS has its own
         self.store.put_app(app)
         return app
 
@@ -179,9 +179,9 @@ class CyanManager:
             if names is not None and app.name not in names:
                 continue
             wins = statuses[app.name].windows
-            p = capture(wins[0], snap, app.placement) if wins else None
+            p = capture(wins[0], snap, app.placement_on(self.platform.key)) if wins else None
             if p is not None:
-                app.placement = p
+                app.set_placement(self.platform.key, p)
                 saved.append(app)
         if saved:
             self.store.put_apps(saved)
@@ -193,13 +193,13 @@ class CyanManager:
         where they are."""
         apps = [a for a in self.store.list_apps() if names is None or a.name in names]
         created = []
-        need = desktops_needed(apps)
+        need = desktops_needed(apps, self.platform.key)
         snap = take_snapshot(self.platform)
         while len(snap.desktops) < need:
             created.append(self.create_desktop())
             snap = take_snapshot(self.platform)
         statuses = scan_apps(self.platform, self.store.list_apps(), snap, installed=self.installed_apps()).apps
-        moves, skipped = plan(apps, list(statuses), list(snap.displays))
+        moves, skipped = plan(apps, list(statuses), list(snap.displays), self.platform.key)
         if windows is not None:
             moves = [m for m in moves if m.window_id in windows]
         by_number = {d.number: d.id for d in snap.desktops}
@@ -316,7 +316,8 @@ class CyanManager:
         if self.platform.launcher is None:
             raise ProfileError("this platform cannot start programs yet")
         self.platform.launcher.launch(spec)
-        if app.placement is not None and app.placement.enabled:
+        p = app.placement_on(key)
+        if p is not None and p.enabled:
             threading.Thread(target=self._place_when_shown, args=(name,), name=f"place {name}", daemon=True).start()
         return spec
 
@@ -397,7 +398,7 @@ class CyanManager:
             if name in taken:
                 raise ProfileError(f"an application named {name!r} already exists")
             app.name = name
-        app.placement = capture(win, snap)    # in the layout as it is now
+        app.set_placement(self.platform.key, capture(win, snap))    # in this OS's layout as it is now
         if save:
             self.store.put_app(app)
         return app

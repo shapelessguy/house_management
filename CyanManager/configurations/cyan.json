@@ -29,21 +29,41 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true,
+        "windows": true
+      },
       "placement": {
-        "desktops": [
-          1
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
-        "rect": {
-          "x": 921,
-          "y": 0,
-          "width": 999,
-          "height": 1080
+        "linux": {
+          "desktops": [
+            1
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 921,
+            "y": 0,
+            "width": 999,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
         },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "windows": {
+          "desktops": [
+            1
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 921,
+            "y": 0,
+            "width": 999,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "Telegram": {
@@ -75,22 +95,43 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true,
+        "windows": true
+      },
       "placement": {
-        "desktops": [
-          2,
-          3
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
-        "rect": {
-          "x": 0,
-          "y": 541,
-          "width": 960,
-          "height": 539
+        "linux": {
+          "desktops": [
+            2,
+            3
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 0,
+            "y": 541,
+            "width": 960,
+            "height": 539
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
         },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "windows": {
+          "desktops": [
+            2,
+            3
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 0,
+            "y": 541,
+            "width": 960,
+            "height": 539
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "WhatsApp Web": {
@@ -122,22 +163,43 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true,
+        "windows": true
+      },
       "placement": {
-        "desktops": [
-          2,
-          3
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
-        "rect": {
-          "x": 1,
-          "y": 0,
-          "width": 960,
-          "height": 541
+        "linux": {
+          "desktops": [
+            2,
+            3
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 1,
+            "y": 0,
+            "width": 960,
+            "height": 541
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
         },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "windows": {
+          "desktops": [
+            2,
+            3
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 1,
+            "y": 0,
+            "width": 960,
+            "height": 541
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "Spotify": {
@@ -169,21 +231,41 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true,
+        "windows": true
+      },
       "placement": {
-        "desktops": [
-          2
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
-        "rect": {
-          "x": 961,
-          "y": 0,
-          "width": 959,
-          "height": 1080
+        "linux": {
+          "desktops": [
+            2
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 961,
+            "y": 0,
+            "width": 959,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
         },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "windows": {
+          "desktops": [
+            2
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 961,
+            "y": 0,
+            "width": 959,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "NordVPN": {
@@ -203,21 +285,25 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true
+      },
       "placement": {
-        "desktops": [
-          1
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
-        "rect": {
-          "x": 1034,
-          "y": 653,
-          "width": 758,
-          "height": 427
-        },
-        "state": "closed",
-        "enabled": true,
-        "on_top": false
+        "linux": {
+          "desktops": [
+            1
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+          "rect": {
+            "x": 1034,
+            "y": 653,
+            "width": 758,
+            "height": 427
+          },
+          "state": "closed",
+          "enabled": true,
+          "on_top": false
+        }
       },
       "monitor": true
     },
@@ -238,21 +324,25 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true
+      },
       "placement": {
-        "desktops": [
-          2
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
-        "rect": {
-          "x": 0,
-          "y": 0,
-          "width": 1920,
-          "height": 1080
-        },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "linux": {
+          "desktops": [
+            2
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "Cyan House": {
@@ -272,21 +362,25 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true
+      },
       "placement": {
-        "desktops": [
-          1
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
-        "rect": {
-          "x": 0,
-          "y": 0,
-          "width": 921,
-          "height": 1080
-        },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "linux": {
+          "desktops": [
+            1
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-2",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 921,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "Thunderbird": {
@@ -306,21 +400,25 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true
+      },
       "placement": {
-        "desktops": [
-          1
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
-        "rect": {
-          "x": 758,
-          "y": 0,
-          "width": 1162,
-          "height": 1080
-        },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "linux": {
+          "desktops": [
+            1
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+          "rect": {
+            "x": 758,
+            "y": 0,
+            "width": 1162,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "Monitoring": {
@@ -340,22 +438,26 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true
+      },
       "placement": {
-        "desktops": [
-          1,
-          3
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
-        "rect": {
-          "x": 0,
-          "y": 0,
-          "width": 758,
-          "height": 1080
-        },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "linux": {
+          "desktops": [
+            1,
+            3
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 758,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "Steam": {
@@ -375,21 +477,25 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true
+      },
       "placement": {
-        "desktops": [
-          3
-        ],
-        "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
-        "rect": {
-          "x": 758,
-          "y": 0,
-          "width": 1162,
-          "height": 1080
-        },
-        "state": "normal",
-        "enabled": true,
-        "on_top": false
+        "linux": {
+          "desktops": [
+            3
+          ],
+          "display_id": "hkc-overseas-limited-24n1a-0000000000001-1",
+          "rect": {
+            "x": 758,
+            "y": 0,
+            "width": 1162,
+            "height": 1080
+          },
+          "state": "normal",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "Plex": {
@@ -413,19 +519,23 @@
           "args": []
         }
       },
-      "startup": true,
+      "startup": {
+        "linux": true
+      },
       "placement": {
-        "desktops": [],
-        "display_id": "hisense-electric-co-ltd-hisense-1735156332",
-        "rect": {
-          "x": 193,
-          "y": 92,
-          "width": 960,
-          "height": 1080
-        },
-        "state": "maximized",
-        "enabled": true,
-        "on_top": false
+        "linux": {
+          "desktops": [],
+          "display_id": "hisense-electric-co-ltd-hisense-1735156332",
+          "rect": {
+            "x": 193,
+            "y": 92,
+            "width": 960,
+            "height": 1080
+          },
+          "state": "maximized",
+          "enabled": true,
+          "on_top": false
+        }
       }
     },
     "SSH cyanserver": {
@@ -448,8 +558,8 @@
           "args": []
         }
       },
-      "startup": false,
-      "placement": null,
+      "startup": {},
+      "placement": {},
       "custom": true,
       "icon": "SSH cyanserver.png",
       "monitor": true

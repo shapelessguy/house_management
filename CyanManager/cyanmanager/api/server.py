@@ -304,8 +304,10 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
     @app.get("/api/layout")
     def layout():
         apps = cm.store.list_apps()
-        return {"apps": [{"name": a.name, "placement": a.placement.to_dict() if a.placement else None} for a in apps],
-                "desktops_needed": desktops_needed(apps)}
+        key = cm.platform.key      # this OS's layout: each OS has its own
+        placed = [(a, a.placement_on(key)) for a in apps]
+        return {"apps": [{"name": a.name, "placement": p.to_dict() if p else None} for a, p in placed],
+                "desktops_needed": desktops_needed(apps, key)}
 
     @app.put("/api/applications/{name}/placement")
     def put_placement(name: str, body: dict | None = None):

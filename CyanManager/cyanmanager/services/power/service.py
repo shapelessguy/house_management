@@ -208,7 +208,7 @@ class PowerService(BaseService):
         place when its window shows)."""
         started = []
         for app in self.cm.store.list_apps():
-            if not app.startup:
+            if not app.startup_on(self.cm.platform.key):
                 continue
             try:
                 self.cm.start_app(app.name)

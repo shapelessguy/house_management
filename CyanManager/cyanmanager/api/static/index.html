@@ -1015,7 +1015,7 @@ async function newCustomApp() {
   let name = "New application";
   for (let n = 2; appDefs[name]; n++) name = `New application ${n}`;
   await act(async () => {
-    await api("PUT", `/api/applications/${enc(name)}`, { custom: true, match: {}, launch: {}, startup: false, placement: null });
+    await api("PUT", `/api/applications/${enc(name)}`, { custom: true, match: {}, launch: {}, startup: {}, placement: {} });
     selected = name;
   }, `"${name}" added: name it and set its program`);
   const i = $("#detail [data-f=name]");
@@ -1111,6 +1111,9 @@ function windowDetail(box, w) {
   }, (name) => `Added "${name}"`));
 }
 
+// start-up and placement are each OS's own ({"linux": ..., "windows": ...}; "*": every OS without its own)
+const startupOn = (def) => def.startup && typeof def.startup === "object" ? !!(def.startup[osKey] ?? def.startup["*"]) : !!def.startup;
+
 function appDetail(box, a) {
   const p = a.placement, s = status(a.name), running = s && s.running, w = running ? s.windows[0] : null;
   const def = appDefs[a.name] || {}, m = (def.match || {})[osKey] || {}, l = (def.launch || {})[osKey] || {};
@@ -1129,7 +1132,7 @@ function appDetail(box, a) {
     <div class="dsec"><h3>Window · ${osKey}</h3>${w ? windowInfo(w, false) : `<div class="meta">No window open</div>`}
       ${ifield("Title regex", input('data-f="title"', m.title || "", "mono", "empty: any window of the program"))}</div>
 
-    <div class="dsec"><h3>Layout</h3>${!p ? `<button data-place>+ Add to the layout</button>` : `<div class="kv">
+    <div class="dsec"><h3>Layout · ${osKey}</h3>${!p ? `<button data-place>+ Add to the layout</button>` : `<div class="kv">
       <span>Desktops</span><span>${deskText(p.desktops)}</span>
       <span>Screen</span><span>${screenNum(p.display_id) || "?"}${display(p.display_id) ? "" : " · not connected: primary on Apply"}</span>
       <span>State</span><span>${p.state}${p.on_top ? " · on top" : ""}</span>
@@ -1144,7 +1147,7 @@ function appDetail(box, a) {
       <div class="row2">${ifield("Folder", input('data-f="cwd"', l.cwd, "mono"))}
       ${ifield("Process", input('data-f="process"', l.process, "mono", "if not the program's"))}</div>
       <div class="chks"><label class="chk"><input type="checkbox" data-f="elevated" ${l.elevated ? "checked" : ""} title="Saving a new or changed program to run as administrator asks for the password, to register it">Run as administrator</label>
-      <label class="chk"><input type="checkbox" data-f="startup" ${def.startup ? "checked" : ""}>Start with CyanManager</label>
+      <label class="chk"><input type="checkbox" data-f="startup" ${startupOn(def) ? "checked" : ""} title="On ${osKey}: each OS has its own">Start with CyanManager</label>
       <label class="chk"><input type="checkbox" data-f="monitor" ${def.monitor ? "checked" : ""} title="Its icon in Monitoring's top row: green while it runs, a click starts or shuts it down">Show in Monitoring</label></div></div>
     </div>`;
 
@@ -1195,9 +1198,11 @@ function appDetail(box, a) {
     else { L.entry = ""; L.command = [...words(prog), ...args]; L.args = []; }
     L.elevated = F("elevated").checked; L.cwd = F("cwd").value.trim(); L.process = F("process").value.trim();
     M.title = F("title").value.trim(); delete M.title_include; delete M.title_exclude;
-    d.startup = F("startup").checked;
+    d.startup = { ...(d.startup && typeof d.startup === "object" ? d.startup : {}), [osKey]: F("startup").checked };
     d.monitor = F("monitor").checked;
-    d.placement = (layout.apps.find((x) => x.name === a.name) || {}).placement || null;   // as the pad left it
+    // this OS's placement as the pad left it; the other OS's as saved
+    d.placement = { ...(d.placement && typeof d.placement === "object" && !d.placement.display_id ? d.placement : {}),
+                    [osKey]: (layout.apps.find((x) => x.name === a.name) || {}).placement || null };
     const name = F("name").value.trim() || a.name;
     if (L.elevated) toast(`${name}: saving (if its program is new or changed, the password registers it)`);
     act(async () => {

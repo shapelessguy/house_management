@@ -5,7 +5,7 @@ def test_capture_then_apply_puts_windows_back(cm):
     cm.app_from_window("w1")            # Firefox: maximized, screen 1, desktop 1
     cm.app_from_window("w2")            # Konsole: screen 2
     assert sorted(cm.capture_layout()) == ["Firefox", "Konsole"]
-    k = cm.store.get_app("Konsole").placement
+    k = cm.store.get_app("Konsole").placement_on("linux")
     assert k.display_id == "acme-a24-2" and k.rect == Rect(80, 100, 900, 600) and k.state == WindowState.NORMAL
 
     # moved around by hand...
@@ -20,7 +20,7 @@ def test_capture_then_apply_puts_windows_back(cm):
 def test_apply_creates_missing_desktops_and_skips_stopped_apps(cm):
     cm.app_from_window("w2")
     cm.set_placement("Konsole", AppPlacement("acme-a24-1", Rect(10, 20, 800, 500), desktops=(1, 4)))
-    cm.store.put_app(cm.store.get_app("Konsole").__class__("Stopped", placement=AppPlacement("x", Rect(0, 0, 9, 9))))
+    cm.store.put_app(cm.store.get_app("Konsole").__class__("Stopped", placements={"linux": AppPlacement("x", Rect(0, 0, 9, 9))}))
     report = cm.apply_layout()
     assert report["created_desktops"] == [3, 4] and report["moved"] == ["Konsole"]
     assert report["skipped"] == ["Stopped: not running"]
@@ -49,7 +49,7 @@ def test_capture_keeps_every_desktop_and_reads_old_single_desktop(cm):
     cm.app_from_window("w1")
     cm.send_to_desktop("w1", [1, 2])
     cm.capture_layout()
-    assert cm.store.get_app("Firefox").placement.desktops == (1, 2)
+    assert cm.store.get_app("Firefox").placement_on("linux").desktops == (1, 2)
     old = {"desktop": 3, "display_id": "a", "rect": {"x": 0, "y": 0, "width": 1, "height": 1}}
     assert AppPlacement.from_dict(old).desktops == (3,)
     assert AppPlacement.from_dict({**old, "desktop": None}).all_desktops
@@ -59,7 +59,7 @@ def test_on_top_is_captured_saved_and_applied(cm):
     cm.app_from_window("w2")
     cm.set_window("w2", on_top=True)
     cm.capture_layout(["Konsole"])
-    p = cm.store.get_app("Konsole").placement
+    p = cm.store.get_app("Konsole").placement_on("linux")
     assert p.on_top and AppPlacement.from_dict(p.to_dict()).on_top
     assert not AppPlacement.from_dict({"display_id": "x", "rect": {"x": 0, "y": 0, "width": 1, "height": 1}}).on_top
 
@@ -69,9 +69,9 @@ def test_on_top_is_captured_saved_and_applied(cm):
 
 
 def test_an_application_made_from_a_window_is_placed_where_the_window_is(cm):
-    p = cm.app_from_window("w2").placement
+    p = cm.app_from_window("w2").placement_on("linux")
     assert p is not None and p.display_id == "acme-a24-2" and p.rect == Rect(80, 100, 900, 600)
-    assert cm.store.get_app("Konsole").placement == p
+    assert cm.store.get_app("Konsole").placement_on("linux") == p
 
 
 def test_layout_sees_apps_known_only_by_their_installed_entry(cm):
@@ -81,7 +81,7 @@ def test_layout_sees_apps_known_only_by_their_installed_entry(cm):
     cm.platform.processes.process_list.append(ProcessInfo(400, "kcalc", "/usr/bin/kcalc", ("/usr/bin/kcalc",)))
     cm.platform.desktop.window_list.append(WindowInfo("w4", "KCalc", "kcalc", 400, Rect(5, 5, 300, 300), "DP-1"))
     cm.store.put_app(AppDefinition("KCalc", launch={"linux": LaunchSpec(entry="org.kde.kcalc")},
-                                   placement=AppPlacement("acme-a24-1", Rect(50, 60, 400, 400), desktops=())))
+                                   placements={"linux": AppPlacement("acme-a24-1", Rect(50, 60, 400, 400), desktops=())}))
     assert any(a.windows for a in cm.scan().apps if a.name == "KCalc")
     assert cm.apply_layout()["moved"] == ["KCalc"]
     assert cm.capture_layout(["KCalc"]) == ["KCalc"]
@@ -91,7 +91,7 @@ def test_a_closed_placement_closes_the_windows_when_applied(cm):
     from cyanmanager.core.models import WindowState
     cm.app_from_window("w2")
     cm.set_placement("Konsole", AppPlacement("acme-a24-1", Rect(10, 20, 800, 500), state=WindowState.CLOSED))
-    assert AppPlacement.from_dict(cm.store.get_app("Konsole").placement.to_dict()).state == WindowState.CLOSED
+    assert AppPlacement.from_dict(cm.store.get_app("Konsole").placement_on("linux").to_dict()).state == WindowState.CLOSED
     report = cm.apply_layout()
     assert report["closed"] == ["Konsole"] and report["moved"] == [] and report["failed"] == []
     assert all(w.id != "w2" for a in cm.scan().apps for w in a.windows)

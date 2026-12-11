@@ -86,3 +86,24 @@ def test_app_known_only_by_its_entry_is_set_up(cm):
     cm.store.put_app(AppDefinition("Nothing"))
     got = {a.name: a.configured for a in cm.scan().apps}
     assert got == {"Cyan House": True, "Nothing": False}
+
+
+def test_placement_and_startup_are_each_oses_own_and_old_profiles_give_each_os_a_copy():
+    from cyanmanager.core.models import AppDefinition
+    old = {"launch": {"linux": {"command": ["a"]}, "windows": {"command": ["a.exe"]}}, "startup": True,
+           "placement": {"display_id": "s1", "rect": {"x": 1, "y": 2, "width": 3, "height": 4}, "desktops": [2]}}
+    app = AppDefinition.from_dict("A", old)
+    assert app.startup_on("linux") and app.startup_on("windows")
+    assert app.placement_on("linux").desktops == (2,) and app.placement_on("windows").display_id == "s1"
+    # set apart from then on
+    app.set_startup("windows", False)
+    app.set_placement("linux", None)
+    again = AppDefinition.from_dict("A", app.to_dict())
+    assert again.startup_on("linux") and not again.startup_on("windows")
+    assert again.placement_on("linux") is None and again.placement_on("windows").rect.x == 1
+    assert again.to_dict()["startup"] == {"linux": True, "windows": False}
+    # no program for any OS yet: one for every OS ("*") until one gets its own
+    bare = AppDefinition.from_dict("B", {"placement": old["placement"]})
+    assert bare.placement_on("linux") is not None and bare.placement_on("windows") is not None
+    bare.set_placement("linux", None)
+    assert bare.placement_on("linux") is None and bare.placement_on("windows") is not None

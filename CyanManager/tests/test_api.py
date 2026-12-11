@@ -9,10 +9,10 @@ def test_api_flow(cm):
     assert len(c.get("/api/scan").json()["unmatched_windows"]) == 3
     assert "Konsole" in c.post("/api/applications/from_window", json={"window_id": "w2"}).json()
     body = c.get("/api/applications").json()["Konsole"]
-    body["startup"] = True
+    body["startup"] = {"linux": True}
     assert c.put("/api/applications/Konsole?rename_to=Terminal", json=body).status_code == 200
     apps = c.get("/api/applications").json()
-    assert list(apps) == ["Terminal"] and apps["Terminal"]["startup"] is True
+    assert list(apps) == ["Terminal"] and apps["Terminal"]["startup"] == {"linux": True}
     assert c.post("/api/applications/from_window", json={"window_id": "nope"}).status_code == 400
     assert c.delete("/api/applications/Terminal").status_code == 200
     assert c.delete("/api/applications/Terminal").status_code == 404

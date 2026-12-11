@@ -230,15 +230,16 @@ class AppPlacement:
 
 @dataclass
 class AppDefinition:
-    """An application of the profile. `match` and `launch` are per OS ("linux",
-    "windows"): the same profile serves both. Keys this version does not know
+    """An application of the profile. `match`, `launch`, where its window goes
+    (`placements`) and whether it starts with CyanManager (`startups`) are per OS ("linux",
+    "windows"): the same profile serves both, each OS set on its own. Keys this version does not know
     (window placement, added later) are kept in `extra` and saved back. `custom`: defined
     by hand (a script, a program not running), not taken from an open window."""
     name: str
     match: dict[str, Matcher] = field(default_factory=dict)
     launch: dict[str, LaunchSpec] = field(default_factory=dict)
-    startup: bool = False
-    placement: AppPlacement | None = None
+    startups: dict[str, bool] = field(default_factory=dict)
+    placements: dict[str, AppPlacement | None] = field(default_factory=dict)
     custom: bool = False
     icon: str = ""                   # its own icon: a PNG's file name in <config_dir>/configurations/icons
     monitor: bool = False            # its icon in Monitoring's top row: running or not, a click turns it on / off
@@ -250,13 +251,30 @@ class AppDefinition:
     def launcher(self, os_key: str) -> LaunchSpec:
         return self.launch.get(os_key) or LaunchSpec()
 
+    # "*": every OS without its own (a profile saved before these were per OS, for an
+    # application with no program for any OS yet)
+    def placement_on(self, os_key: str) -> AppPlacement | None:
+        return self.placements[os_key] if os_key in self.placements else self.placements.get("*")
+
+    def set_placement(self, os_key: str, placement: AppPlacement | None) -> None:
+        if placement is None and "*" not in self.placements:
+            self.placements.pop(os_key, None)
+        else:
+            self.placements[os_key] = placement     # None kept: not the "*" one either
+
+    def startup_on(self, os_key: str) -> bool:
+        return self.startups.get(os_key, self.startups.get("*", False))
+
+    def set_startup(self, os_key: str, on: bool) -> None:
+        self.startups[os_key] = bool(on)
+
     def to_dict(self) -> dict:
         return {
             **self.extra,
             "match": {k: m.to_dict() for k, m in sorted(self.match.items())},
             "launch": {k: l.to_dict() for k, l in sorted(self.launch.items())},
-            "startup": self.startup,
-            "placement": self.placement.to_dict() if self.placement else None,
+            "startup": {k: v for k, v in sorted(self.startups.items())},
+            "placement": {k: p.to_dict() if p else None for k, p in sorted(self.placements.items())},
             **({"custom": True} if self.custom else {}),
             **({"icon": self.icon} if self.icon else {}),
             **({"monitor": True} if self.monitor else {}),
@@ -266,12 +284,27 @@ class AppDefinition:
     def from_dict(cls, name: str, d: dict) -> "AppDefinition":
         known = {"match", "launch", "startup", "name", "placement", "custom", "icon", "monitor"}
         launch = {k: LaunchSpec.from_dict(v) for k, v in d.get("launch", {}).items()}
+        match = {k: Matcher.from_dict(v) for k, v in d.get("match", {}).items()}
+        # saved before they were per OS: one for all, each OS it has a program or matcher for
+        # given its own copy (from then on set apart)
+        oses = sorted(set(launch) | set(match)) or ["*"]
+        st, pl = d.get("startup", False), d.get("placement")
+        if isinstance(st, dict):
+            startups = {str(k): bool(v) for k, v in st.items()}
+        else:
+            startups = {k: True for k in oses} if st else {}
+        if not pl:
+            placements = {}
+        elif "display_id" in pl:
+            placements = {k: AppPlacement.from_dict(pl) for k in oses}
+        else:
+            placements = {str(k): AppPlacement.from_dict(v) if v else None for k, v in pl.items()}
         return cls(
             name=name,
-            match={k: Matcher.from_dict(v) for k, v in d.get("match", {}).items()},
+            match=match,
             launch=launch,
-            startup=bool(d.get("startup", False)),
-            placement=AppPlacement.from_dict(d["placement"]) if d.get("placement") else None,
+            startups=startups,
+            placements=placements,
             custom=bool(d.get("custom", False)),
             icon=str(d.get("icon") or ""),
             monitor=bool(d.get("monitor", False)),

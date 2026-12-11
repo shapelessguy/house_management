@@ -55,7 +55,7 @@ def test_a_started_application_goes_where_the_layout_says_once_its_window_shows(
     cm.place_timeout, cm.place_settle = 5.0, 0.0
     d2 = cm.platform.desktop.display_list[0]
     cm.store.put_app(AppDefinition("Calc", match={"linux": Matcher(app_id="org.kde.kcalc")},
-                                   placement=AppPlacement(d2.id, Rect(10, 20, 400, 300), desktops=(2,))))
+                                   placements={"linux": AppPlacement(d2.id, Rect(10, 20, 400, 300), desktops=(2,))}))
     cm.start_app("Calc")
     time.sleep(0.3)                     # the program takes a moment to show its window
     cm.platform.desktop.window_list.append(WindowInfo("w9", "KCalc", "org.kde.kcalc", 900, Rect(0, 0, 300, 200), "DP-1"))
@@ -76,7 +76,7 @@ def test_a_window_shown_after_a_splash_that_closes_is_placed_too(cm):
     d = cm.platform.desktop.display_list[0]
     want = Rect(d.rect.x + 10, 20, 400, 300)
     cm.store.put_app(AppDefinition("Calc", match={"linux": Matcher(app_id="org.kde.kcalc")},
-                                   placement=AppPlacement(d.id, Rect(10, 20, 400, 300), desktops=(2,))))
+                                   placements={"linux": AppPlacement(d.id, Rect(10, 20, 400, 300), desktops=(2,))}))
     wl = cm.platform.desktop.window_list
     cm.start_app("Calc")
     wl.append(WindowInfo("splash", "Updating", "org.kde.kcalc", 900, Rect(0, 0, 100, 50), "DP-1"))
