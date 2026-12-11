@@ -32,7 +32,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", key);
   }, [passwordOpen, onClose]);
 
-  const shellRows = inShell && phone && (
+  // The phone's own settings in two groups: the general ones (with the
+  // language), and the sync's and uploads' together.
+  const generalRows = inShell && phone && (
     <>
       <label className="settings-row">
         <span>{t("phone_alarms")}</span>
@@ -44,6 +46,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <input type="checkbox" checked={phone.weather}
                onChange={(e) => send("settings", { weather: e.target.checked })} />
       </label>
+    </>
+  );
+  const syncRows = inShell && (sync || share) && (
+    <>
       {sync && <SyncRows sync={sync} />}
       {sync?.wifiOnly !== undefined && (
         <label className="settings-row">
@@ -64,11 +70,17 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <span className="back-bar-name">{t("settings")}</span>
         </button>
         <div className="settings-full-body">
+          <h5 className="settings-group">{t("settings_general")}</h5>
           <label className="settings-row">
             <span>{t("language")}</span>
             <LanguageSelect />
           </label>
-          {shellRows}
+          {generalRows}
+          {syncRows && <>
+            <h5 className="settings-group">{t("settings_sync")}</h5>
+            {syncRows}
+          </>}
+          <h5 className="settings-group">{t("settings_account")}</h5>
           <button type="button" className="ghost settings-full-section" onClick={() => setPwShown(!pwShown)}>
             <span>{t("change_password")}</span>
             <Icon name="right" size={16} className={pwShown ? "open" : ""} />
@@ -100,7 +112,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <span>{t("password")}</span>
             <button type="button" onClick={() => setPasswordOpen(true)}>{t("change_password")}</button>
           </div>
-          {shellRows}
+          {generalRows}
+          {syncRows}
           <div className="row-actions">
             <button type="button" className="ghost" onClick={onClose}>{t("close")}</button>
           </div>

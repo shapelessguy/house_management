@@ -126,6 +126,9 @@ export const en = {
   // the rest
   language: "Language",
   settings: "Settings",
+  settings_general: "General",
+  settings_sync: "Sync and uploads",
+  settings_account: "Account",
   password: "Password",
   change_password: "Change password",
   balances: "Balances",

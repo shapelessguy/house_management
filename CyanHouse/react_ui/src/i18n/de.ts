@@ -124,6 +124,9 @@ export const de: Dict = {
   // the rest
   language: "Sprache",
   settings: "Einstellungen",
+  settings_general: "Allgemein",
+  settings_sync: "Synchronisierung und Uploads",
+  settings_account: "Konto",
   password: "Passwort",
   change_password: "Passwort ändern",
   balances: "Guthaben",

@@ -1779,8 +1779,8 @@ table.grid tr.today td.sticky-col { background: rgba(255, 90, 90, 0.28); color: 
 .settings-folder { display: flex; flex-direction: column; min-width: 0; }
 .settings-folder small { opacity: 0.7; overflow-wrap: anywhere; }
 .settings-row .error { color: var(--danger, #d33); }
-.settings-icons { display: inline-flex; gap: 6px; flex: none; }
-.settings-icons .icon-btn { padding: 6px; display: inline-flex; }
+.settings-row .icon-btn { padding: 6px; display: inline-grid; place-items: center; }
+.settings-row .icon-btn svg { display: block; }
 /* Personal's Balances tab (panels/BalancesView.tsx). */
 .bal-view { display: flex; flex-direction: column; gap: 10px; }
 .bal-presets { display: flex; gap: 4px; }
@@ -3707,7 +3707,13 @@ html.phone .settings-full-body .settings-row { min-height: 44px; font-size: 1rem
 html.phone .settings-full-body select { min-height: 40px; font-size: 1rem; }
 html.phone .settings-full-body input[type="checkbox"] { width: 22px; height: 22px; }
 html.phone .settings-full-section { display: flex; align-items: center; justify-content: space-between;
-            min-height: 44px; padding: 0; font-size: 1rem; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+            min-height: 44px; padding: 0; font-size: 1rem; border: 0; border-radius: 0; }
+/* The phone page's groups (General, Sync and uploads, Account): a line
+   and a small title over each, a little more room above. */
+html.phone .settings-group { margin: 12px 0 -6px; padding-top: 14px; border-top: 1px solid var(--line);
+            font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+html.phone .settings-group:first-child { margin-top: 0; padding-top: 4px; border-top: 0; }
+html.phone .settings-full-body .settings-row .icon-btn { width: 44px; height: 44px; padding: 0; }
 html.phone .settings-full-section svg { color: var(--muted); transition: transform 0.15s; }
 html.phone .settings-full-section svg.open { transform: rotate(90deg); }
 html.phone .settings-full-password { display: flex; flex-direction: column; gap: 10px; margin-top: -8px; }
