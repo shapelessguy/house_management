@@ -219,6 +219,13 @@ object Outbox {
                         f.put("done", true)
                         File(dir, f.getString("local")).delete()
                         sent++
+                    } catch (e: NoRoom) {
+                        // Left out, the rest goes on; the original is still on the phone.
+                        Log.w(TAG, "${f.optString("name")}: ${e.message}")
+                        f.put("done", true)
+                        File(dir, f.getString("local")).delete()
+                        failed++
+                        noRoom(app, f.optString("name"), e.message ?: "Not enough space")
                     } catch (e: Refused) {
                         // This batch cannot go where it was sent (no right to
                         // add there any more, the folder gone): what is left
@@ -253,6 +260,7 @@ object Outbox {
 
     /** The batch's folder is not one it may go to (refused, gone). */
     private class Refused(message: String) : Exception(message)
+    private class NoRoom(message: String) : Exception(message)
 
     /** One file up, from where the server has it to its end. */
     private fun send(app: Context, dir: File, b: JSONObject, f: JSONObject, n: Int, total: Int) {
@@ -336,6 +344,10 @@ object Outbox {
                         throw Refused(runCatching { JSONObject(r.body!!.string()).optString("detail") }.getOrNull()
                             ?.ifEmpty { null } ?: "HTTP ${r.code}")
                     r.code == 413 -> throw Refused("too large")
+                    // Not enough space (the user's allocation, or the disk):
+                    // this file only -- a smaller one may still fit.
+                    r.code == 507 -> throw NoRoom(runCatching { JSONObject(r.body!!.string()).optString("detail") }
+                        .getOrNull()?.ifEmpty { null } ?: "Not enough space")
                     else -> throw Stop("server")
                 }
             }
@@ -401,6 +413,19 @@ object Outbox {
             .apply { if (percent != null) setProgress(100, percent, false) }
             .build()
         runCatching { nm.notify(NOTE, n) }
+    }
+
+    /** A file left out for want of space, and the server's words for it. */
+    private fun noRoom(app: Context, name: String, why: String) {
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return
+        runCatching {
+            nm.notify(NOTE + 3, NotificationCompat.Builder(app, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle("Not uploaded: no space")
+                .setContentText("$name · $why")
+                .setStyle(NotificationCompat.BigTextStyle().bigText("$name\n$why"))
+                .setAutoCancel(true).build())
+        }
     }
 
     /** `count` files that could not go into `folder`, and why. */

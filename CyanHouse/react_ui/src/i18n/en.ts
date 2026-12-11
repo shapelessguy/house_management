@@ -95,6 +95,7 @@ export const en = {
   phone_sync_startover: "Start over",
   sync_s_wifi_only: "Waiting for Wi-Fi",
   sync_s_no_documents: "Your account had no space in Documents, so the sync was switched off",
+  sync_s_no_space: "Not enough space in your Documents: some files were not sent to the server",
   phone_wifi_only: "Sync and uploads only on Wi-Fi",
   share_title: "Send to CyanHouse",
   share_files_one: "1 file",

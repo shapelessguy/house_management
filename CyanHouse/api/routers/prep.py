@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from api.auth import has_permission, may_see_media, require_media_area, require_permission, require_user
-from api.services import folder_access, movie_prep, movies, remux_queue, tmdb, track_extract, zip_download
+from api.services import folder_access, movie_prep, movies, quota, remux_queue, tmdb, track_extract, zip_download
 
 router = APIRouter(prefix="/api/prep", tags=["prep"], dependencies=[Depends(require_media_area)])
 
@@ -607,6 +607,17 @@ async def make_folder(
         raise _wrap(e)
 
 
+async def _room(check) -> None:
+    """Run a quota check (api/services/quota.py) off the event loop: a 507
+    when what is moved does not fit in the space it would take."""
+    try:
+        await run_in_threadpool(check)
+    except quota.QuotaError as e:
+        raise HTTPException(e.status_code, str(e))
+    except movie_prep.PrepError as e:
+        raise _wrap(e)
+
+
 @router.post("/movepath")
 async def move_entry(
     area: str = Query(..., description="the area the thing is in now"),
@@ -623,6 +634,7 @@ async def move_entry(
     _not_home(area, path)
     _shared(user, to_area, to, "add")
     _same_vault(area, path, to_area, to)
+    await _room(lambda: quota.moving_in(user, area, path, to_area, to))
     try:
         done = await run_in_threadpool(movie_prep.move_entry, area, path, to_area, to)
     except movie_prep.PrepError as e:
@@ -654,6 +666,12 @@ async def resolve_conflict(
     _not_home(area, path)
     _shared(user, to_area, dest.rpartition("/")[0], "manage" if action == "replace" else "add")
     _same_vault(area, path, to_area, dest.rpartition("/")[0])
+
+    def room():
+        old = movie_prep.resolve_entry(to_area, dest, must_exist=False)
+        replacing = quota.tree_size(old) if action == "replace" and old.exists() else 0
+        quota.moving_in(user, area, path, to_area, dest.rpartition("/")[0], replacing)
+    await _room(room)
     try:
         return await run_in_threadpool(
             movie_prep.resolve_conflict, area, path, to_area, dest, action, upto)

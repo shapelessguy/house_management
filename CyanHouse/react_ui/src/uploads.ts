@@ -179,7 +179,8 @@ export function useUploads(onFinished: () => void) {
       // rate limit, a lock or the network going away is worth a retry.
       onShouldRetry: (err) => {
         const status = (err as tus.DetailedError).originalResponse?.getStatus() ?? 0;
-        return !(status >= 400 && status < 500 && ![408, 423, 429].includes(status));
+        // 507: no space for it (the allocation or the disk, quota.py) -- nor will there be on a retry.
+        return status !== 507 && !(status >= 400 && status < 500 && ![408, 423, 429].includes(status));
       },
       onProgress: (sent) => patch(id, { sent, status: "uploading" }),
       onError: (error) => {

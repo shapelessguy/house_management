@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from api.auth import require_user, require_media_area
 from api.routers.prep import _not_protected, _shared, may_change
-from api.services import folder_access, uploads
+from api.services import folder_access, quota, uploads
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"], dependencies=[Depends(require_media_area)])
 
@@ -98,6 +98,14 @@ async def create(request: Request, user: str = Depends(require_user)) -> Respons
             album = f"{folder}/{top}" if folder else top
             if await run_in_threadpool(lambda: (folder_access.LIBRARIES[area] / album).exists()):
                 album = None
+    # Room for it, in the space of whoever's folder it goes into (quota.py).
+    if quota.applies(area) and length >= 0:
+        sub, _, base = name.strip("/").rpartition("/")
+        into = "/".join(x for x in (folder.strip("/"), sub) if x)
+        try:
+            await run_in_threadpool(lambda: quota.check(user, area, into, length, name=base, hold=False))
+        except quota.QuotaError as e:
+            raise HTTPException(e.status_code, str(e))
     try:
         state = await run_in_threadpool(
             uploads.create, area, folder, name, length, modified)

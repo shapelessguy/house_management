@@ -157,7 +157,7 @@ const START_OVER = new Set(["phone_missing", "phone_empty", "server_empty", "too
 // The codes Sync.kt reports a sync's outcome with ("done" is plural, apart).
 const SYNC_CODES = new Set(["no_folder", "no_rclone", "need_access", "offline", "signed_out", "cannot_create",
   "keep_failed", "applied", "up_to_date", "too_long", "refused", "lost_track", "phone_empty", "server_empty", "phone_missing",
-  "too_many_deletes", "failed", "wifi_only", "no_documents"]);
+  "too_many_deletes", "failed", "wifi_only", "no_documents", "no_space"]);
 
 /** The phone's folder sync (the shell's Sync.kt): which folder (none
  *  until picked, and it cannot be on without one), on or off, and the last sync. What goes to the phone is chosen per folder

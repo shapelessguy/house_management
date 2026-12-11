@@ -33,7 +33,7 @@ from fastapi import HTTPException, status
 
 from api import auth
 from api.config import EARTH_DAV_SECRET_FILE
-from api.services import folder_access
+from api.services import folder_access, quota
 
 CACHE_SECONDS = 10 * 60
 
@@ -132,3 +132,40 @@ def check(header: str) -> str:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not permitted to see Documents")
     folder_access.ensure_home(user)
     return user
+
+
+def _rel(user: str, url: str) -> str | None:
+    """A path of the drive (/earth/..., or a full URL to it) as a path of
+    Documents: <user>/...; None for anything else."""
+    from urllib.parse import unquote, urlsplit
+    path = urlsplit(url).path if "://" in url else url.split("?", 1)[0]
+    if not path.startswith("/earth/") and path != "/earth":
+        return None
+    rel = unquote(path[len("/earth"):]).strip("/")
+    return f"{user}/{rel}" if rel else user
+
+
+def room(user: str, method: str, path: str, length: str, destination: str) -> None:
+    """Whether a write on the drive fits in the user's Documents: a PUT of
+    `length` bytes (in place of the file it overwrites), a COPY of what
+    `path` names to `destination`. QuotaError when it does not. Anything
+    else changes nothing it is counted by."""
+    method = method.upper()
+    if method == "PUT":
+        rel = _rel(user, path)
+        if rel is None:
+            return
+        size = int(length) if length.isdigit() else 0
+        old = folder_access.LIBRARIES[folder_access.PRIVATE] / rel
+        replacing = quota.tree_size(old) if old.is_file() else 0
+        folder, _, name = rel.rpartition("/")
+        quota.check(user, folder_access.PRIVATE, folder, size, name=name, replacing=replacing, charge=user)
+    elif method == "COPY":
+        src, dst = _rel(user, path), _rel(user, destination)
+        if src is None or dst is None:
+            return
+        size = quota.tree_size(folder_access.LIBRARIES[folder_access.PRIVATE] / src)
+        old = folder_access.LIBRARIES[folder_access.PRIVATE] / dst
+        replacing = quota.tree_size(old) if old.exists() else 0
+        folder, _, name = dst.rpartition("/")
+        quota.check(user, folder_access.PRIVATE, folder, size, name=name, replacing=replacing, charge=user)

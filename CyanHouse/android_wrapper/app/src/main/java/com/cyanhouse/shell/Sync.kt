@@ -627,6 +627,9 @@ object Sync {
         val why = when {
             !finished -> "too_long"
             "401" in log || "Unauthorized" in log -> "refused"
+            // The drive's space check (api/services/quota.py): a write that
+            // does not fit in the user's Documents is refused with a 403.
+            "403 Forbidden" in log || ("403" in log && "Forbidden" in log) -> "no_space"
             needResync -> "lost_track"
             // rclone's safety checks: nothing was deleted anywhere.
             "Empty current Path1 listing" in log -> "phone_empty"

@@ -285,6 +285,10 @@ ${SITE_ACCESS}
             proxy_pass_request_body off;
             proxy_set_header Content-Length "";
             proxy_set_header X-Original-Method $request_method;
+            # For the space check of a write (api/services/quota.py): what
+            # is written where, and how big it is.
+            proxy_set_header X-Earth-Path $request_uri;
+            proxy_set_header X-Upload-Length $http_content_length;
             proxy_set_header X-Real-IP $remote_addr;
         }
         location = /_earth_delete {

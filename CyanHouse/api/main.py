@@ -33,7 +33,7 @@ from api.auth import (USERS, granted, has_password, require_panel, require_user,
                       token_for_password, visible_panels, watch_users)
 from api.config import DEV_ORIGINS, FRONTEND_DIST
 from api.db import connect, diary_version_key, get_version, init_db
-from api.services import doc_bin, earth_dav, movie_prep
+from api.services import doc_bin, earth_dav, movie_prep, quota
 
 
 def _discover_router_modules() -> list:
@@ -262,6 +262,15 @@ def earth_auth(request: Request, response: Response):
         if exc.status_code == 401:
             exc.headers = {"WWW-Authenticate": 'Basic realm="Earth", charset="UTF-8"'}
         raise
+    # Room for what is written (a PUT, by its size) or copied (a COPY, by
+    # what it copies) in the user's Documents (api/services/quota.py).
+    # nginx passes on only a 401 or a 403 of this answer.
+    try:
+        earth_dav.room(user, request.headers.get("x-original-method", ""),
+                       request.headers.get("x-earth-path", ""), request.headers.get("x-upload-length", ""),
+                       request.headers.get("destination", ""))
+    except quota.QuotaError as e:
+        raise HTTPException(403, str(e))
     # For nginx to send rclone instead of the client's own login: rclone gives
     # each user their own folder (EARTH.md, "WebDAV").
     response.headers["X-Earth-Auth"] = earth_dav.rclone_auth(user)

@@ -93,6 +93,7 @@ export const it: Dict = {
   phone_sync_startover: "Ricomincia",
   sync_s_wifi_only: "In attesa del Wi-Fi",
   sync_s_no_documents: "Il tuo account non aveva spazio in Documenti, quindi la sincronizzazione è stata disattivata",
+  sync_s_no_space: "Spazio insufficiente nei tuoi Documenti: alcuni file non sono stati inviati al server",
   phone_wifi_only: "Sincronizza e carica solo con Wi-Fi",
   share_title: "Invia a CyanHouse",
   share_files_one: "1 file",
