@@ -413,7 +413,9 @@ class InternetPicker(QDialog):
     def __init__(self, parent, library: Path):
         super().__init__(parent)
         self.setWindowTitle("Choose from internet")
-        self.setWindowIcon(QIcon.fromTheme("internet-web-browser"))
+        icon = QIcon.fromTheme("internet-web-browser")
+        if not icon.isNull():       # none on Windows: the program's own stays
+            self.setWindowIcon(icon)
         self.resize(760, 560)
         self.net = Net(self)
         self.choice = None

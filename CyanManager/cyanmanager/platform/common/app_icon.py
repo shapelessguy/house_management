@@ -18,6 +18,8 @@ import threading
 from pathlib import Path
 
 SIZE = 256
+# CyanManager's own icon: the window's and its dialogs' (Windows has no icon theme to ask)
+APP_ICON = Path(__file__).resolve().parents[2] / "api" / "static" / "icon-256.png"
 _one = threading.Lock()     # one window at a time
 
 
@@ -56,7 +58,6 @@ class AppIconDialog(QDialog):
         super().__init__()
         self.icons_dir, self.app, self.saved = icons_dir, app, None
         self.setWindowTitle(f"Application icon — {app}")
-        self.setWindowIcon(QIcon.fromTheme("preferences-desktop-icons"))
         system = QCommandLinkButton("Choose from system", "An image on this computer")
         system.setIcon(QIcon.fromTheme("document-open"))
         system.clicked.connect(self.choose_from_system)
@@ -116,10 +117,14 @@ def main(argv: list[str]) -> int:
         return 2
     app = QApplication(argv)
     app.setApplicationName("Application icon")
+    app.setWindowIcon(QIcon(str(APP_ICON)))     # its dialogs and message boxes too
     dlg = AppIconDialog(Path(argv[1]), argv[2])
     dlg.show()
     dlg.raise_()
     dlg.activateWindow()
+    if sys.platform == "win32":     # started by CyanManager, in the background: Windows would
+        from ..windows.win32 import take_foreground     # only flash its taskbar button
+        take_foreground(int(dlg.winId()))
     dlg.exec()
     if not dlg.saved:
         return 1

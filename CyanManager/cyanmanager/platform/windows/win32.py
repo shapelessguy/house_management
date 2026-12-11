@@ -172,6 +172,32 @@ def allow_any_foreground() -> None:
     """Pass this process's right to take the focus (it has it right after its hotkey) to the
     next program that asks: a window of a helper process of ours."""
     AllowSetForegroundWindow(ASFW_ANY)
+
+
+BringWindowToTop = _proto(user32, "BringWindowToTop", W.BOOL, W.HWND)
+
+
+def take_foreground(hwnd: int) -> bool:
+    """Bring a window of ours to the front, with the focus, though another program has it
+    (the browser whose page asked for the window). Windows refuses that to a program in the
+    background, except while a key is down: Alt is held for the moment it takes, as Alt+Tab
+    does, and let go in our window."""
+    from .input import _key, _send
+    if GetForegroundWindow() == hwnd:
+        return True
+    VK_MENU = 0x12
+    try:
+        _send([_key(VK_MENU, False)])
+    except OSError:
+        pass        # an elevated program has the focus: it may still work
+    try:
+        BringWindowToTop(hwnd)
+        return bool(SetForegroundWindow(hwnd))
+    finally:
+        try:
+            _send([_key(VK_MENU, True)])
+        except OSError:
+            pass
 SetWindowPos = _proto(user32, "SetWindowPos", W.BOOL, W.HWND, W.HWND, ctypes.c_int, ctypes.c_int,
                       ctypes.c_int, ctypes.c_int, W.UINT)
 ShowWindow = _proto(user32, "ShowWindow", W.BOOL, W.HWND, ctypes.c_int)
