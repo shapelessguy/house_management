@@ -6,6 +6,7 @@ import { logout } from "./auth";
 import { usePhone } from "./narrow";
 import { Icon } from "./panels/icons";
 import { inShell, NativeShare, NativeSync, PhoneSettings, send, useNative } from "./native";
+import { size } from "./ShareTarget";
 
 /** The signed-in user's settings, behind the gear by their name: the
  *  app's language, and their password (its own dialog, over this one). In
@@ -141,7 +142,7 @@ function SyncRows({ sync }: { sync: NativeSync }) {
   // The last sync, in the user's language: when (the time; the date too if
   // not today) and how it went.
   const syncStatus = (s: NativeSync): string => {
-    if (s.running) return s.progress ? tn("phone_sync_running_n", s.progress) : t("phone_sync_running");
+    if (s.running) return t("phone_sync_running");
     if (s.code === "never" || !s.at) return t("sync_s_never");
     const at = new Date(s.at);
     const when = at.toDateString() === new Date().toDateString()
@@ -175,7 +176,22 @@ function SyncRows({ sync }: { sync: NativeSync }) {
           </div>
         )}
         <div className="settings-row">
-          <span className={sync.ok === false ? "error" : ""}>{syncStatus(sync)}</span>
+          {sync.running && sync.total ? (
+            // How far: the bar by size (what decides how long it takes),
+            // the files under it.
+            <span className="sync-progress">
+              <span className="sync-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+                    aria-valuenow={Math.round(100 * (sync.bytes ?? 0) / sync.total)}>
+                <span style={{ width: `${Math.min(100, 100 * (sync.bytes ?? 0) / sync.total)}%` }} />
+              </span>
+              <small>{t("phone_sync_progress", {
+                size: `${size(sync.bytes ?? 0)} / ${size(sync.total)}`,
+                files: `${sync.files ?? 0} / ${sync.filesTotal ?? 0}`,
+              })}</small>
+            </span>
+          ) : (
+            <span className={sync.ok === false ? "error" : ""}>{syncStatus(sync)}</span>
+          )}
           <span className="settings-icons">
             <button type="button" className="ghost icon-btn" disabled={sync.running}
                     title={t("phone_sync_now")} aria-label={t("phone_sync_now")}

@@ -307,7 +307,8 @@ function Sheet({ onClose, top, children }: { onClose: () => void; top: ReactNode
   );
 }
 
-function size(bytes: number): string {
+/** A size for people: "67 KB", "1.4 GB". */
+export function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB"];
   let v = bytes / 1024;

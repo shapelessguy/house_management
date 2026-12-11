@@ -4267,3 +4267,10 @@ html.phone .mv-bookfoot { grid-row: 2; grid-column: 2; align-items: center; }
   .share-sheet { border-radius: 14px; border-bottom: 1px solid var(--line); }
 }
 html.share-window, html.share-window body { background: transparent; }
+
+/* The phone sync's progress (SettingsDialog SyncRows): a bar by size, the
+   size and the files under it. */
+.sync-progress { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+.sync-bar { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.sync-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.6s ease-out; }
+.sync-progress small { color: var(--muted); font-variant-numeric: tabular-nums; }

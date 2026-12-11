@@ -85,9 +85,38 @@ object Sync {
     )
 
     private val _state = MutableStateFlow(State())
-    /** Files copied or deleted by the run under way. */
-    @Volatile private var progress = 0
+    /** How far the run under way is, as rclone's stats say (every second):
+     *  bytes and files sent either way, of how many it knows of so far. */
+    private data class Progress(val bytes: Long = 0, val total: Long = 0, val files: Int = 0, val filesTotal: Int = 0)
+    @Volatile private var progress = Progress()
     @Volatile private var toldAt = 0L
+    private val bytesLine = Regex("""^Transferred:\s+([\d.]+)\s*([KMGTP]?i?B)\s*/\s*([\d.]+)\s*([KMGTP]?i?B),""")
+    private val filesLine = Regex("""^Transferred:\s+(\d+)\s*/\s*(\d+),""")
+
+    private fun bytesOf(n: String, unit: String): Long {
+        val k = when (unit.firstOrNull()) { 'K' -> 1L shl 10; 'M' -> 1L shl 20; 'G' -> 1L shl 30; 'T' -> 1L shl 40; 'P' -> 1L shl 50; else -> 1L }
+        return ((n.toDoubleOrNull() ?: 0.0) * k).toLong()
+    }
+
+    /** A line of rclone's stats block, if it is one: taken into [progress].
+     *  True for every line of the block, which is kept out of the log. */
+    private fun stats(line: String): Boolean {
+        val t = line.trim()
+        bytesLine.find(t)?.let { m ->
+            val (b, bu, tot, tu) = m.destructured
+            progress = progress.copy(bytes = bytesOf(b, bu), total = bytesOf(tot, tu))
+            return true
+        }
+        filesLine.find(t)?.let { m ->
+            progress = progress.copy(files = m.groupValues[1].toInt(), filesTotal = m.groupValues[2].toInt())
+            return true
+        }
+        // The rest of the block, and nothing else (bisync's own messages are
+        // looked for in the log).
+        return t.isEmpty() || t.endsWith("INFO  :") || t.startsWith("* ") ||
+            listOf("Checks:", "Deleted:", "Renamed:", "Elapsed time:", "Transferring:", "Errors:", "Server Side")
+                .any { t.startsWith(it) }
+    }
     val state: StateFlow<State> = _state
     private val lock = Mutex()
     // Runs the screen starts: they go on when the screen is closed.
@@ -227,7 +256,10 @@ object Sync {
         Bridge.emit("sync", JSONObject()
             .put("enabled", enabled(app)).put("dir", dir(app) ?: JSONObject.NULL)
             .put("mayWrite", mayWrite(app)).put("running", s.running).put("wifiOnly", wifiOnly(app))
-            .put("progress", if (s.running) progress else 0)
+            .apply {
+                val p = progress
+                if (s.running) put("bytes", p.bytes).put("total", p.total).put("files", p.files).put("filesTotal", p.filesTotal)
+            }
             .put("ok", s.ok ?: JSONObject.NULL).put("at", s.lastAt)
             .put("code", s.message.substringBefore('|')).put("detail", s.message.substringAfter('|', "")))
     }
@@ -280,7 +312,7 @@ object Sync {
         if (!lock.tryLock()) return false
         try {
             dirty = false
-            progress = 0
+            progress = Progress()
             _state.value = _state.value.copy(running = true)
             publish(app)
             val (ok, message, log) = withContext(Dispatchers.IO) { runLocked(app, startOver) }
@@ -512,7 +544,8 @@ object Sync {
             "--modify-window", "1s",
             // Android's own leftovers in shared storage.
             "--exclude", ".trashed-*", "--exclude", ".pending-*", "--exclude", ".thumbnails/**",
-            "--stats", "0", "--log-level", "INFO", "--color", "NEVER",
+            // Stats every second, for the page's progress bar (stats()).
+            "--stats", "1s", "--log-level", "INFO", "--color", "NEVER",
         )
         // A merge keeps, of a file that differs, the newer copy -- not the
         // phone's whatever its age (rclone's default), which overwrote edits
@@ -543,14 +576,13 @@ object Sync {
             proc.inputStream.bufferedReader().forEachLine { line ->
                 // Never keep the login in the log.
                 val clean = line.replace(login, "***")
-                synchronized(lines) { lines.addLast(clean); if (lines.size > 200) lines.removeFirst() }
-                // Files copied or deleted so far, for the page ("Syncing… 312
-                // files"), told at most every 1.5 s.
-                if (": Copied" in clean || ": Deleted" in clean) {
-                    progress++
+                if (stats(clean)) {
+                    // Told the page at most every 1.5 s.
                     val now = System.currentTimeMillis()
                     if (now - toldAt > 1500) { toldAt = now; publish(app) }
+                    return@forEachLine
                 }
+                synchronized(lines) { lines.addLast(clean); if (lines.size > 200) lines.removeFirst() }
                 Log.d(TAG, clean)
             }
         }
