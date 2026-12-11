@@ -143,6 +143,9 @@ object Sync {
     }
 
     private const val SETTLE_MS = 10_000L
+    /** How long a folder must stay empty (marker gone too) to be taken as
+     *  emptied on purpose; see runLocked. */
+    private const val SETTLE_EMPTY_MS = 10_000L
     private val observers = mutableListOf<FileObserver>()
     private var pending: Job? = null
     // Something changed while a sync ran: one more once it is done. rclone's
@@ -280,8 +283,19 @@ object Sync {
         }
 
         // The folder may be emptied, only not removed (above): a side with no
-        // file at all makes rclone stop, so this one is always there.
-        runCatching { File(dir, MARKER).createNewFile() }
+        // file at all makes rclone stop, so MARKER is always there. A file
+        // manager's "delete all" leaves it (it is hidden). Gone along with
+        // every file, the folder may only look empty for a moment (a card or
+        // storage not ready): it must still be empty SETTLE_EMPTY_MS later
+        // for the sync to take it as emptied by the user and go on.
+        val marker = File(dir, MARKER)
+        if (!startOver && p.getString("syncedDir", null) == dir.path && !marker.exists() && noFiles(dir)) {
+            Log.i(TAG, "folder empty, marker gone: waiting before taking it as emptied")
+            delay(SETTLE_EMPTY_MS)
+            if (!dir.isDirectory) return Triple(false, "phone_missing|$dir", "")
+            if (noFiles(dir) && !marker.exists()) Log.i(TAG, "still empty: emptied on purpose")
+        }
+        runCatching { marker.createNewFile() }
 
         // Which way to the server: the same decision the page uses.
         Route.start(app)
@@ -319,6 +333,9 @@ object Sync {
             .putString("seenDirs", JSONArray(dirsHere(dir)).toString()).apply()
         return result
     }
+
+    /** Whether `dir` holds no file anywhere (folders aside). */
+    private fun noFiles(dir: File): Boolean = dir.walkTopDown().none { it.isFile }
 
     private fun list(json: String): List<String> = runCatching {
         val a = JSONArray(json)
@@ -443,7 +460,10 @@ object Sync {
             "--exclude", ".trashed-*", "--exclude", ".pending-*", "--exclude", ".thumbnails/**",
             "--stats", "0", "--log-level", "INFO", "--color", "NEVER",
         )
-        if (resync) args += "--resync"
+        // A merge keeps, of a file that differs, the newer copy -- not the
+        // phone's whatever its age (rclone's default), which overwrote edits
+        // made on the server since the last sync.
+        if (resync) args += listOf("--resync", "--resync-mode", "newer")
         // Rewritten only when it differs: bisync asks for --resync whenever
         // its filters change (runLocked runs one then).
         val filterFile = File(work, "filters.txt")
