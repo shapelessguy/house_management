@@ -61,14 +61,16 @@
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
 
-        <!-- "Send to CyanHouse" in the share sheet (ShareActivity.kt): no
-             window, just a copy of the files, then the app asks where. -->
+        <!-- "Send to CyanHouse" in the share sheet (ShareActivity.kt): a
+             see-through window over the sending app with only the folder
+             picker; in that app's task, so closing it goes back there. -->
         <activity
             android:name=".ShareActivity"
             android:exported="true"
             android:label="CyanHouse"
-            android:taskAffinity="com.cyanhouse.shell.share"
             android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.CyanShell.Share">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

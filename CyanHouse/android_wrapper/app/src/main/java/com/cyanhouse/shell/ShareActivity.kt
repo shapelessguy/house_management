@@ -1,56 +1,137 @@
 package com.cyanhouse.shell
 
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.lang.ref.WeakReference
+import java.util.UUID
 
 /** "Send to CyanHouse" in the phone's share sheet (My Files, Gallery, any
  *  app): one file (ACTION_SEND) or several (ACTION_SEND_MULTIPLE).
  *
+ *  A see-through window over the app the files come from, like the alarm's
+ *  (AlarmActivity), holding only the page's folder picker (/ui/?share=<id>,
+ *  ShareWindow in ShareTarget.tsx): pictures and videos into Images or
+ *  Documents, anything else into Documents. The app itself never comes up.
+ *
  *  What comes in is `content://` links, readable only while this window is
- *  open. So the files are copied into the app's outbox first (Outbox), and
- *  only then is the app brought up, where the page asks where they go
- *  (ShareTarget.tsx): pictures and videos into Images or Documents,
- *  anything else into Documents. The upload itself is the outbox's, in the
- *  background. No window of its own: a toast while it copies. */
+ *  open, so the files are copied into the app's outbox (Outbox) while the
+ *  picker loads. Once a folder is picked ("share.go") the window closes and
+ *  Outbox uploads them in the background, with its notification. "Later"
+ *  (or Back) closes it with the files kept: the app asks again when opened. */
 class ShareActivity : ComponentActivity() {
+    companion object {
+        private val main = Handler(Looper.getMainLooper())
+        private var current = WeakReference<ShareActivity>(null)
+
+        /** Close the window, if it is up. Any thread. */
+        fun close() = main.post { current.get()?.finish() }
+    }
+
+    private var web: WebView? = null
+    private var failedUrl: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState != null) return   // turned round mid-copy: the first one goes on
         val uris = links(intent)
         if (uris.isEmpty()) {
             Toast.makeText(this, "Nothing to send", Toast.LENGTH_SHORT).show()
             finish(); return
         }
-        Toast.makeText(this, if (uris.size == 1) "Getting the file ready…" else "Getting ${uris.size} files ready…",
-            Toast.LENGTH_SHORT).show()
+        current = WeakReference(this)
+        val id = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
+        show(id, uris.size)
         lifecycleScope.launch {
-            val id = withContext(Dispatchers.IO) {
-                runCatching { Outbox.receive(applicationContext, uris.mapNotNull { incoming(it) }) }
-                    .onFailure { Log.w("Share", "could not take the files", it) }.getOrNull()
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { Outbox.receive(applicationContext, uris.mapNotNull { incoming(it) }, id) }
+                    .onFailure { Log.w("Share", "could not take the files", it) }.getOrNull() != null
             }
-            if (id == null) {
+            if (!ok) {
                 Toast.makeText(this@ShareActivity, "Could not read those files", Toast.LENGTH_LONG).show()
-            } else {
-                // The page asks where they go as soon as it is up (ShareTarget).
-                startActivity(Intent(this@ShareActivity, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                finish()
             }
-            finish()
         }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun show(id: String, count: Int) {
+        Net.init()
+        val w = WebView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                    WebSetup.assets(this@ShareActivity).intercept(request)
+
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (!request.isForMainFrame) return
+                    Log.i("Share", "page load failed (${error.errorCode} ${error.description})")
+                    failedUrl = request.url.toString()
+                    Route.recheck(this@ShareActivity)
+                }
+            }
+        }
+        web = w
+        Bridge.attach(w, this)
+        setContentView(w)
+
+        // Back: the page's "Later" (its own back handling first, e.g. a new folder's name).
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                w.evaluateJavascript("window.cyanBack ? window.cyanBack() : false") { handled ->
+                    if (handled != "true") finish()
+                }
+            }
+        })
+
+        Route.start(this)
+        lifecycleScope.launch {
+            Route.decisions.drop(1).collect {
+                val url = failedUrl ?: return@collect
+                failedUrl = null
+                w.loadUrl(url)
+            }
+        }
+        WebSetup.proxyThen(this) {
+            lifecycleScope.launch {
+                Route.decisions.first { it > 0 }
+                w.loadUrl("https://${Route.PUBLIC_HOST}/ui/?share=$id&n=$count")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (current.get() === this) current = WeakReference(null)
+        web?.destroy()
+        super.onDestroy()
     }
 
     private fun links(i: Intent): List<Uri> = when (i.action) {

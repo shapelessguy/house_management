@@ -36,6 +36,35 @@ export function ShareTarget() {
   return <Picker key={batch.id} batch={batch} onLater={() => setLater(new Set([...later, batch.id]))} />;
 }
 
+const params = new URLSearchParams(window.location.search);
+/** /ui/?share=<id>&n=<count> is the Android shell's share window
+ *  (ShareActivity): only this picker, over the app the files come from. */
+export const isShareWindow = params.has("share");
+
+/** The share window's page: the picker for its one share, which the shell
+ *  is still copying at first (then "Getting N files ready…"). Every way
+ *  out closes the window (Bridge: share.go / share.cancel / share.close). */
+export function ShareWindow() {
+  const { t, tn } = useT();
+  const share = useNative<NativeShare>("share");
+  const id = params.get("share") ?? "";
+  const n = Number(params.get("n")) || 1;
+  const batch = share?.pending.find((p) => p.id === id);
+  const later = () => send("share.close");
+  if (!batch) return (
+    <div className="modal-backdrop share-target">
+      <div className="modal share-dialog">
+        <h4>{t("share_title")}</h4>
+        <p className="muted">{tn("share_preparing", n)}</p>
+        <div className="row-actions">
+          <button type="button" className="ghost" onClick={later}>{t("close")}</button>
+        </div>
+      </div>
+    </div>
+  );
+  return <Picker batch={batch} onLater={later} />;
+}
+
 /** Settings' way back to the shares put off with "Later". */
 export function showSharesAgain() {
   window.dispatchEvent(new Event("cyan-share-again"));

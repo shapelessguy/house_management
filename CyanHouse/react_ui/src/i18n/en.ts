@@ -110,6 +110,8 @@ export const en = {
   share_pending_one: "1 file waiting for a folder",
   share_pending_other: "{n} files waiting for a folder",
   share_choose: "Choose",
+  share_preparing_one: "Getting 1 file ready…",
+  share_preparing_other: "Getting {n} files ready…",
   share_queue_one: "Uploading 1 file to CyanHouse",
   share_queue_other: "Uploading {n} files to CyanHouse",
   share_q_wifi: "waiting for Wi-Fi",

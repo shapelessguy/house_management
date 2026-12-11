@@ -108,6 +108,8 @@ export const de: Dict = {
   share_pending_one: "1 Datei wartet auf einen Ordner",
   share_pending_other: "{n} Dateien warten auf einen Ordner",
   share_choose: "Wählen",
+  share_preparing_one: "1 Datei wird vorbereitet…",
+  share_preparing_other: "{n} Dateien werden vorbereitet…",
   share_queue_one: "1 Datei wird zu CyanHouse hochgeladen",
   share_queue_other: "{n} Dateien werden zu CyanHouse hochgeladen",
   share_q_wifi: "wartet auf WLAN",

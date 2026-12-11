@@ -86,10 +86,10 @@ object Outbox {
 
     /** ShareActivity's files, as a new batch waiting for its destination;
      *  its id. Any thread but the main one. */
-    fun receive(c: Context, files: List<Incoming>): String? {
+    fun receive(c: Context, files: List<Incoming>,
+                id: String = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"): String? {
         if (files.isEmpty()) return null
         val app = c.applicationContext
-        val id = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
         val dir = File(root(app), id).apply { mkdirs() }
         val list = JSONArray()
         files.forEachIndexed { i, f ->
