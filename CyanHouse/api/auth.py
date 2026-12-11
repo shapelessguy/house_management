@@ -29,10 +29,10 @@ Each user is `{"token": str, "permissions": dict}`:
       - `plex_libraries`: true gives the staging areas that are only a
         library -- no inbox, nothing processed into them ("TV Series",
         "Movies-GER"): PLEX_LIBRARIES.
-      - `media_editor`: true gives every other folder too -- the staging
-        areas that process (an inbox: "Downloads", "Audio"), with their
-        outputs, and "Extract tracks"'s (EXTRACT_TO) -- and the Torrents and
-        Downloads tabs (qBittorrent and pyLoad).
+      - `media_editor`: true gives the processing: the staging areas with
+        an inbox ("Downloads", "Audio") and their outputs, "Extract tracks"'s
+        folder (EXTRACT_TO), and the Torrents and Downloads tabs (qBittorrent
+        and pyLoad). Not the Plex libraries: those only `plex_libraries` gives.
   * other names, opt-in flags, off unless set true: `publish` (move things
     between the Media panel's folders). Albums and Documents folders (folder_access.py) and
     calendars (services/calendar.py) answer to their owners and whoever they
@@ -348,8 +348,8 @@ def may_see_media(user: str, area: str) -> bool:
         return has_permission(user, _LIBRARY_FLAG[name])
     if name in _LIBRARY_SPACE:
         return _allocation(user, _LIBRARY_SPACE[name]) > 0
-    if name in PLEX_LIBRARIES and has_permission(user, PLEX):
-        return True
+    if name in PLEX_LIBRARIES:
+        return has_permission(user, PLEX)
     return has_permission(user, MEDIA_EDITOR)
 
 
