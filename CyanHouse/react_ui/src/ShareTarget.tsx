@@ -52,13 +52,14 @@ export function ShareWindow() {
   const batch = share?.pending.find((p) => p.id === id);
   const later = () => send("share.close");
   if (!batch) return (
-    <div className="modal-backdrop share-target">
-      <div className="modal share-dialog">
-        <h4>{t("share_title")}</h4>
-        <p className="muted">{tn("share_preparing", n)}</p>
-        <div className="row-actions">
-          <button type="button" className="ghost" onClick={later}>{t("close")}</button>
-        </div>
+    <div className="modal-backdrop share-target" onClick={later}>
+      <div className="share-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="share-grip" aria-hidden="true" />
+        <header className="share-head">
+          <h4>{t("share_title")}</h4>
+          <p className="share-what">{tn("share_preparing", n)}</p>
+        </header>
+        <div className="share-wait"><span className="share-spinner" /></div>
       </div>
     </div>
   );
@@ -157,86 +158,98 @@ function Picker({ batch, onLater }: { batch: NativeShare["pending"][number]; onL
   };
 
   const libName = area === IMAGES ? t("share_images") : t("share_documents");
+  const hereName = crumbs.length ? crumbs[crumbs.length - 1] : libName;
   return (
-    <div className="modal-backdrop share-target">
-      <div className="modal share-dialog" onClick={(e) => e.stopPropagation()}>
-        <h4>{t("share_title")}</h4>
-        <p className="share-what">
-          <strong>{tn("share_files", batch.count)}</strong>
-          {" · "}{batch.names.join(", ")}{batch.count > batch.names.length ? ", …" : ""}
-          {" · "}{size(batch.bytes)}
-        </p>
-        {batch.error && <p className="error">{t("share_refused", { detail: batch.error })}</p>}
+    <div className="modal-backdrop share-target" onClick={onLater}>
+      <div className="share-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="share-grip" aria-hidden="true" />
+        <header className="share-head">
+          <h4>{t("share_title")}</h4>
+          <p className="share-what">
+            {tn("share_files", batch.count)} · {size(batch.bytes)}
+            <span>{batch.names.join(", ")}{batch.count > batch.names.length ? ", …" : ""}</span>
+          </p>
+        </header>
+        {batch.error && <p className="share-error">{t("share_refused", { detail: batch.error })}</p>}
 
         {imagesOk && (
-          <div className="share-libs" role="tablist">
+          <div className="share-seg" role="tablist">
             {([IMAGES, DOCUMENTS] as Area[]).map((a) => (
               <button key={a} type="button" role="tab" aria-selected={a === area}
-                      className={a === area ? "active" : "ghost"} onClick={() => switchTo(a)}>
+                      className={a === area ? "on" : ""} onClick={() => switchTo(a)}>
                 {a === IMAGES ? t("share_images") : t("share_documents")}
               </button>
             ))}
           </div>
         )}
 
-        <div className="share-crumbs">
-          <button type="button" className="ghost" onClick={() => setFolder("")}>{libName}</button>
-          {crumbs.map((c, i) => (
-            <span key={i}>
-              <span className="muted"> / </span>
-              <button type="button" className="ghost" onClick={() => setFolder(crumbs.slice(0, i + 1).join("/"))}>{c}</button>
-            </span>
-          ))}
-        </div>
+        <nav className="share-path">
+          <button type="button" className="share-back" disabled={!here} aria-label={t("share_up")}
+                  onClick={() => setFolder(crumbs.slice(0, -1).join("/"))}>
+            <Icon name="left" size={18} className="" />
+          </button>
+          <span className="share-crumbs">
+            <button type="button" onClick={() => setFolder("")}>{libName}</button>
+            {crumbs.map((c, i) => (
+              <span key={i}>
+                <Icon name="right" size={12} className="share-sep" />
+                <button type="button" className={i === crumbs.length - 1 ? "here" : ""}
+                        onClick={() => setFolder(crumbs.slice(0, i + 1).join("/"))}>{c}</button>
+              </span>
+            ))}
+          </span>
+        </nav>
 
         <ul className="share-folders">
-          {here && (
-            <li><button type="button" className="ghost" onClick={() => setFolder(crumbs.slice(0, -1).join("/"))}>
-              <Icon name="left" size={16} className="" /> {t("share_up")}
-            </button></li>
-          )}
-          {list === undefined && <li className="muted">…</li>}
-          {list && children.length === 0 && <li className="muted">{t("share_empty")}</li>}
+          {list === undefined && <li className="share-note">…</li>}
+          {list && children.length === 0 && <li className="share-note">{t("share_empty")}</li>}
           {children.map((c) => (
             <li key={c.path}>
-              <button type="button" className="ghost" onClick={() => setFolder(c.path)}>
+              <button type="button" onClick={() => setFolder(c.path)}>
+                <Icon name="folder" size={20} className="share-ico" />
                 <span className="share-name">{c.name}</span>
-                {!mayAdd(c.access?.level) && <Icon name="lock" size={14} className="muted" />}
-                <Icon name="right" size={16} className="" />
+                {!mayAdd(c.access?.level) && <Icon name="lock" size={14} className="share-lock" />}
+                <Icon name="right" size={16} className="share-chev" />
+              </button>
+            </li>
+          ))}
+          {mayAdd(level) && (naming !== null ? (
+            <li>
+              <form className="share-new" onSubmit={(e) => { e.preventDefault(); makeFolder(); }}>
+                <Icon name="folderPlus" size={20} className="share-ico" />
+                <input autoFocus value={naming} placeholder={t("share_folder_name")}
+                       onChange={(e) => setNaming(e.target.value)} />
+                <button type="submit" className="share-make" disabled={busy || !naming.trim()}>{t("share_make")}</button>
+                <button type="button" className="share-x" aria-label={t("close")} onClick={() => setNaming(null)}>
+                  <Icon name="close" size={16} className="" />
+                </button>
+              </form>
+            </li>
+          ) : (
+            <li>
+              <button type="button" className="share-add" onClick={() => setNaming("")}>
+                <Icon name="folderPlus" size={20} className="share-ico" />
+                <span className="share-name">{t("share_new_folder")}</span>
               </button>
             </li>
           ))}
         </ul>
 
-        {naming !== null ? (
-          <form className="share-new" onSubmit={(e) => { e.preventDefault(); makeFolder(); }}>
-            <input autoFocus value={naming} placeholder={t("share_folder_name")}
-                   onChange={(e) => setNaming(e.target.value)} />
-            <button type="submit" disabled={busy || !naming.trim()}>{t("share_make")}</button>
-            <button type="button" className="ghost" onClick={() => setNaming(null)}>
-              <Icon name="close" size={16} className="" />
-            </button>
-          </form>
-        ) : (
-          mayAdd(level) && (
-            <button type="button" className="ghost share-new-btn" onClick={() => setNaming("")}>
-              <Icon name="folderPlus" size={16} className="" /> {t("share_new_folder")}
-            </button>
-          )
-        )}
+        {list && !mayAdd(level) && <p className="share-note">{t("share_no_rights")}</p>}
+        {error && <p className="share-error">{error}</p>}
 
-        {list && !mayAdd(level) && <p className="muted">{t("share_no_rights")}</p>}
-        {error && <p className="error">{error}</p>}
-
-        <div className="row-actions">
-          <button type="button" className="ghost danger" onClick={() => send("share.cancel", { id: batch.id })}>
-            {t("share_cancel")}
+        <footer className="share-foot">
+          <button type="button" className="share-go" disabled={!list || folder === null || !mayAdd(level)} onClick={go}>
+            <Icon name="upload" size={18} className="" />
+            <span>{t("share_here_to", { folder: hereName })}</span>
           </button>
-          <button type="button" className="ghost" onClick={onLater}>{t("share_later")}</button>
-          <button type="button" disabled={!list || folder === null || !mayAdd(level)} onClick={go}>
-            {t("share_here")}
-          </button>
-        </div>
+          <div className="share-minor">
+            <button type="button" className="share-cancel" onClick={() => send("share.cancel", { id: batch.id })}>
+              {t("share_cancel")}
+            </button>
+            <button type="button" onClick={onLater}>{t("share_later")}</button>
+          </div>
+        </footer>
       </div>
     </div>
   );

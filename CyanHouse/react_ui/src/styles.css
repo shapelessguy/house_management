@@ -4198,23 +4198,70 @@ html.phone .mv-bookfoot { grid-row: 2; grid-column: 2; align-items: center; }
 .icon-pick .ip-list > button.active { background: var(--accent); border-color: var(--accent); }
 .ip-icon { display: inline-flex; width: 1.4em; justify-content: center; }
 
-/* The phone's "Send to CyanHouse" (ShareTarget): where shared files go. */
-.modal-backdrop.share-target { z-index: 120; }
-.share-dialog { display: flex; flex-direction: column; gap: 10px; width: min(460px, 100%); max-height: 90vh; }
-.share-what { margin: 0; overflow-wrap: anywhere; opacity: 0.85; }
-.share-libs { display: flex; gap: 6px; }
-.share-libs button { flex: 1; }
-.share-crumbs { display: flex; flex-wrap: wrap; align-items: center; }
-.share-crumbs button { padding: 2px 6px; }
-.share-folders { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 120px; flex: 1;
-  border: 1px solid var(--border, rgba(127, 127, 127, 0.3)); border-radius: 8px; }
-.share-folders li > button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; border-radius: 0; }
-.share-folders li.muted { padding: 10px 12px; }
+/* The phone's "Send to CyanHouse" (ShareTarget): a sheet from the bottom
+   of the screen, where shared files go. */
+.modal-backdrop.share-target { z-index: 120; align-items: flex-end; padding: 0; background: rgba(0, 0, 0, 0.45); }
+.share-sheet {
+  width: min(560px, 100%); max-height: 86vh; display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line); border-bottom: none;
+  border-radius: 18px 18px 0 0; padding: 6px 18px calc(16px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.45); animation: share-up 0.18s ease-out;
+}
+@keyframes share-up { from { transform: translateY(24px); opacity: 0; } }
+.share-grip { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 12px; flex: none; }
+.share-head h4 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+.share-what { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; display: flex; flex-direction: column; gap: 2px; }
+.share-what span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.85; }
+.share-error { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(255, 90, 90, 0.12);
+  color: #ff9b9b; font-size: 0.88rem; }
+.share-note { color: var(--muted); font-size: 0.88rem; padding: 10px 0 0; margin: 0; list-style: none; }
+.share-folders .share-note { padding: 16px 18px; }
+
+.share-seg { display: flex; margin-top: 14px; padding: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); flex: none; }
+.share-seg button { flex: 1; border: none; background: transparent; color: var(--muted); padding: 8px 0; border-radius: 8px; font-weight: 500; }
+.share-seg button.on { background: var(--panel-2); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+
+.share-path { display: flex; align-items: center; gap: 4px; margin: 12px 0 4px; min-height: 36px; flex: none; }
+.share-path button { border: none; background: transparent; padding: 4px 6px; color: var(--muted); border-radius: 6px; }
+.share-path button.share-back { display: inline-flex; color: var(--text); padding: 6px; }
+.share-path button.share-back:disabled { opacity: 0.25; }
+.share-crumbs { display: flex; align-items: center; flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.share-crumbs > span { display: inline-flex; align-items: center; white-space: nowrap; }
+.share-crumbs button { white-space: nowrap; }
+.share-crumbs button.here { color: var(--text); font-weight: 600; }
+.share-sep { color: var(--line); flex: none; }
+
+.share-folders { list-style: none; margin: 0 -18px; padding: 0; overflow-y: auto; flex: 1 1 auto; min-height: 140px;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overscroll-behavior: contain; }
+.share-folders li + li { border-top: 1px solid rgba(42, 47, 58, 0.6); }
+.share-folders li > button { width: 100%; display: flex; align-items: center; gap: 14px; padding: 13px 18px;
+  border: none; border-radius: 0; background: transparent; text-align: left; color: var(--text); font-size: 1rem; }
+.share-folders li > button:active { background: var(--panel-2); }
+.share-ico { color: #e8b84a; flex: none; }
+.share-add { color: var(--muted) !important; }
+.share-add .share-ico { color: var(--muted); }
 .share-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.share-new { display: flex; gap: 6px; }
+.share-lock { color: var(--muted); flex: none; }
+.share-chev { color: var(--muted); flex: none; opacity: 0.7; }
+.share-new { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 18px; }
 .share-new input { flex: 1; min-width: 0; }
-.share-new-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
-.share-dialog .error { color: var(--danger, #d33); margin: 0; }
-.share-dialog .row-actions { flex-wrap: wrap; }
+.share-new .share-make { flex: none; }
+.share-new .share-x { flex: none; border: none; background: transparent; padding: 6px; display: inline-flex; color: var(--muted); }
+
+.share-foot { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; flex: none; }
+.share-go { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 13px 16px;
+  border-radius: 12px; border: none; background: var(--accent); color: #fff; font-size: 1rem; font-weight: 600; }
+.share-go span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-go:disabled { background: var(--panel-2); color: var(--muted); opacity: 1; }
+.share-minor { display: flex; }
+.share-minor button { flex: 1; border: none; background: transparent; color: var(--muted); padding: 10px 0; }
+.share-minor button.share-cancel { color: #ff9b9b; }
+.share-wait { display: flex; justify-content: center; padding: 28px 0 18px; }
+.share-spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent);
+  animation: share-spin 0.8s linear infinite; }
+@keyframes share-spin { to { transform: rotate(360deg); } }
+@media (min-width: 700px) {
+  .modal-backdrop.share-target { align-items: center; }
+  .share-sheet { border-radius: 14px; border-bottom: 1px solid var(--line); }
+}
 html.share-window, html.share-window body { background: transparent; }
-html.share-window .share-dialog { max-height: 80vh; }

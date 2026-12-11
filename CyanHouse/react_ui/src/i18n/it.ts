@@ -97,6 +97,7 @@ export const it: Dict = {
   share_documents: "Documenti",
   share_up: "Su",
   share_here: "Carica qui",
+  share_here_to: "Carica in {folder}",
   share_cancel: "Non inviare",
   share_later: "Più tardi",
   share_new_folder: "Nuova cartella",

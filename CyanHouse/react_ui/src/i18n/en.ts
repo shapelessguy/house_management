@@ -99,6 +99,7 @@ export const en = {
   share_documents: "Documents",
   share_up: "Up",
   share_here: "Upload here",
+  share_here_to: "Upload to {folder}",
   share_cancel: "Don't send",
   share_later: "Later",
   share_new_folder: "New folder",

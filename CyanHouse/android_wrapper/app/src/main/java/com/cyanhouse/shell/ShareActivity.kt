@@ -5,8 +5,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -28,7 +26,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.lang.ref.WeakReference
 import java.util.UUID
 
 /** "Send to CyanHouse" in the phone's share sheet (My Files, Gallery, any
@@ -45,14 +42,6 @@ import java.util.UUID
  *  Outbox uploads them in the background, with its notification. "Later"
  *  (or Back) closes it with the files kept: the app asks again when opened. */
 class ShareActivity : ComponentActivity() {
-    companion object {
-        private val main = Handler(Looper.getMainLooper())
-        private var current = WeakReference<ShareActivity>(null)
-
-        /** Close the window, if it is up. Any thread. */
-        fun close() = main.post { current.get()?.finish() }
-    }
-
     private var web: WebView? = null
     private var failedUrl: String? = null
 
@@ -63,7 +52,6 @@ class ShareActivity : ComponentActivity() {
             Toast.makeText(this, "Nothing to send", Toast.LENGTH_SHORT).show()
             finish(); return
         }
-        current = WeakReference(this)
         val id = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}"
         show(id, uris.size)
         lifecycleScope.launch {
@@ -129,7 +117,6 @@ class ShareActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (current.get() === this) current = WeakReference(null)
         web?.destroy()
         super.onDestroy()
     }
