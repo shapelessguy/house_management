@@ -1974,7 +1974,7 @@ export function MoviesPanel() {
             the disk, always there. */}
         {narrow && tab !== INTRO && !external && searchBtn}
         {narrow && <span className="mv-rowgap" />}
-        {narrow && tab !== INTRO && !external && <>{sizeCtl}{!uploadInCrumbs && toolUpload}{viewPick}{binButton}<span className="mv-srcsep" aria-hidden /></>}
+        {narrow && tab !== INTRO && !external && <>{sizeCtl}{!uploadInCrumbs && toolUpload}{binButton}{viewPick}<span className="mv-srcsep" aria-hidden /></>}
         {/* The remux queue, at the far end of the tab row: visible from
             every tab whatever is selected, because it is happening on
             the server regardless. The running one is shown outright; it
@@ -2071,7 +2071,7 @@ export function MoviesPanel() {
               is the last icon everywhere, so moving between tabs and views
               moves none of them — only the search box gives way to the
               slider when a view has something to size. */}
-          {!narrow && <>{sizeCtl}{viewPick}{binButton}{diskRing}</>}
+          {!narrow && <>{sizeCtl}{binButton}{viewPick}{diskRing}</>}
         </div>
         )}
         {/* The film library's own error (api.movies): only on its tab. */}
