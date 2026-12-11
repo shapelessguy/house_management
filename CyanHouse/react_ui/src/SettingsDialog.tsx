@@ -5,7 +5,8 @@ import { PasswordDialog, PasswordForm } from "./PasswordDialog";
 import { logout } from "./auth";
 import { usePhone } from "./narrow";
 import { Icon } from "./panels/icons";
-import { inShell, NativeSync, PhoneSettings, send, useNative } from "./native";
+import { inShell, NativeShare, NativeSync, PhoneSettings, send, useNative } from "./native";
+import { showSharesAgain } from "./ShareTarget";
 
 /** The signed-in user's settings, behind the gear by their name: the
  *  app's language, and their password (its own dialog, over this one). In
@@ -18,6 +19,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const phone = useNative<PhoneSettings>("settings");
   const sync = useNative<NativeSync>("sync");
+  const share = useNative<NativeShare>("share");
   const narrow = usePhone();
   // The phone page's password section: a header row, the form under it once tapped.
   const [pwShown, setPwShown] = useState(false);
@@ -43,6 +45,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                onChange={(e) => send("settings", { weather: e.target.checked })} />
       </label>
       {sync && <SyncRows sync={sync} />}
+      {sync?.wifiOnly !== undefined && (
+        <label className="settings-row">
+          <span>{t("phone_wifi_only")}</span>
+          <input type="checkbox" checked={sync.wifiOnly}
+                 onChange={(e) => send("sync.set", { wifiOnly: e.target.checked })} />
+        </label>
+      )}
+      {share && <ShareRows share={share} onChoose={() => { onClose(); showSharesAgain(); }} />}
     </>
   );
 
@@ -101,10 +111,35 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** The share sheet's files (the shell's Outbox.kt): those still waiting
+ *  for a folder, and the uploads under way and why they wait. */
+function ShareRows({ share, onChoose }: { share: NativeShare; onChoose: () => void }) {
+  const { t, tn } = useT();
+  const pending = share.pending.reduce((n, p) => n + p.count, 0);
+  return (
+    <>
+      {pending > 0 && (
+        <div className="settings-row">
+          <span>{tn("share_pending", pending)}</span>
+          <button type="button" onClick={onChoose}>{t("share_choose")}</button>
+        </div>
+      )}
+      {share.files > 0 && (
+        <div className="settings-row">
+          <span>
+            {tn("share_queue", share.files)}
+            {share.waiting && <> · {t(`share_q_${share.waiting}` as Parameters<typeof t>[0])}</>}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
 // The codes Sync.kt reports a sync's outcome with ("done" is plural, apart).
 const SYNC_CODES = new Set(["no_folder", "no_rclone", "need_access", "offline", "signed_out", "cannot_create",
   "keep_failed", "applied", "up_to_date", "too_long", "refused", "lost_track", "phone_empty", "server_empty", "phone_missing",
-  "too_many_deletes", "failed"]);
+  "too_many_deletes", "failed", "wifi_only"]);
 
 /** The phone's folder sync (the shell's Sync.kt): which folder (none
  *  until picked, and it cannot be on without one), on or off, and the last sync. What goes to the phone is chosen per folder

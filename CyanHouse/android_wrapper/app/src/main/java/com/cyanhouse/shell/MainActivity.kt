@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
         shown = java.lang.ref.WeakReference(this)
         // Back from "All files access", maybe: the page's sync rows say so.
         Sync.publish(this)
+        Outbox.publish(this)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -133,6 +134,8 @@ class MainActivity : ComponentActivity() {
         AlarmService.start(this)
         // Earth sync: its schedule and live watcher, in case Android dropped them.
         Sync.apply(this)
+        // Files from the share sheet: on with what was left.
+        Outbox.start(this)
         askPermissions()
 
         chip = TextView(this).apply {

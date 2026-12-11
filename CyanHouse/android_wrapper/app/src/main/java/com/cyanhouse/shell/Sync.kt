@@ -96,6 +96,27 @@ object Sync {
     /** The phone folder, as picked in the page's Settings; none at first. */
     fun dir(c: Context): String? = prefs(c).getString("dir", null)
     fun needsStartOver(c: Context) = prefs(c).getBoolean("needsStartOver", false)
+    /** Whether this sync and the share sheet's uploads (Outbox) use only
+     *  Wi-Fi (or a cable), never mobile data. Off at first. */
+    fun wifiOnly(c: Context) = prefs(c).getBoolean("wifiOnly", false)
+
+    /** Whether the network now may be used for syncing and uploads. */
+    fun netAllowed(c: Context): Boolean {
+        val cm = c.getSystemService(ConnectivityManager::class.java) ?: return true
+        val net = cm.activeNetwork ?: return false
+        if (!wifiOnly(c)) return true
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    /** Outbox's network watch: the network may be used again. A sync held
+     *  back for it (or for no network) runs now. */
+    fun networkBack(c: Context) {
+        val app = c.applicationContext
+        load(app)
+        if (enabled(app) && _state.value.message in setOf("wifi_only", "offline")) runNow(app)
+    }
 
     fun configure(c: Context, enabled: Boolean, dir: String?) {
         val d = dir?.trim()?.trimEnd('/')?.ifEmpty { null }
@@ -123,10 +144,12 @@ object Sync {
         val app = c.applicationContext
         val wm = WorkManager.getInstance(app)
         if (enabled(app)) {
+            val net = if (wifiOnly(app)) NetworkType.UNMETERED else NetworkType.CONNECTED
             val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(net).build())
                 .build()
-            wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+            // UPDATE: a change of the Wi-Fi setting reaches the schedule.
+            wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, req)
         } else {
             wm.cancelUniqueWork(WORK)
         }
@@ -179,8 +202,13 @@ object Sync {
         pending = bg.launch { delay(SETTLE_MS); run(app) }
     }
 
-    /** The page's "sync.set": enabled and/or dir. Turning it on syncs at once. */
+    /** The page's "sync.set": enabled, dir and/or wifiOnly. Turning it on syncs at once. */
     fun set(c: Context, m: JSONObject) {
+        if (m.has("wifiOnly")) {
+            prefs(c).edit().putBoolean("wifiOnly", m.getBoolean("wifiOnly")).apply()
+            Outbox.kick(c)
+            networkBack(c)
+        }
         val was = enabled(c)
         configure(c,
             if (m.has("enabled")) m.getBoolean("enabled") else was,
@@ -194,7 +222,7 @@ object Sync {
         val s = stateNow(app)
         Bridge.emit("sync", JSONObject()
             .put("enabled", enabled(app)).put("dir", dir(app) ?: JSONObject.NULL)
-            .put("mayWrite", mayWrite(app)).put("running", s.running)
+            .put("mayWrite", mayWrite(app)).put("running", s.running).put("wifiOnly", wifiOnly(app))
             .put("ok", s.ok ?: JSONObject.NULL).put("at", s.lastAt)
             .put("code", s.message.substringBefore('|')).put("detail", s.message.substringAfter('|', "")))
     }
@@ -271,6 +299,7 @@ object Sync {
         if (!bin.exists()) return Triple(false, "no_rclone", "")
         if (!mayWrite(app)) return Triple(false, "need_access", "")
         if (!online(app)) return Triple(false, "offline", "")
+        if (!netAllowed(app)) return Triple(false, "wifi_only", "")
         val login = withContext(Dispatchers.Main) { rememberLogin(app) }
             ?: return Triple(false, "signed_out", "")
         // The one safety check of our own: the folder synced before is gone

@@ -92,6 +92,19 @@ export interface NativeSync {
   at: number;          // when it ended, ms; 0: never
   code: string;        // how it went: i18n sync_s_<code> (SettingsDialog)
   detail: string;      // what the code needs: a count, a path, rclone's words
+  wifiOnly?: boolean;  // sync and share uploads only on Wi-Fi (older apps: absent)
+}
+
+/** Files sent to CyanHouse from the phone's share sheet (the shell's
+ *  Outbox.kt): the shares still waiting for a folder (ShareTarget asks),
+ *  and the uploads under way. */
+export interface NativeShare {
+  type: "share";
+  pending: { id: string; media: boolean; count: number; names: string[]; bytes: number; error: string | null }[];
+  files: number;        // left to upload
+  bytes: number;
+  sending: boolean;
+  waiting: "wifi" | "offline" | "signed_out" | "server" | null;
 }
 
 /** The phone's PC-audio player (the shell's PcAudioService). */

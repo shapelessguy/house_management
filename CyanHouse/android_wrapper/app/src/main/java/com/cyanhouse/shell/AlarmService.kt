@@ -115,6 +115,8 @@ class AlarmService : Service() {
     override fun onCreate() {
         super.onCreate()
         Net.init()
+        // The share sheet's uploads go on with the app closed (Outbox.kt).
+        Outbox.start(this)
         Route.start(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_SERVICE, "Background watcher", NotificationManager.IMPORTANCE_LOW)

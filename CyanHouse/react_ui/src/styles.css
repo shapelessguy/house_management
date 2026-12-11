@@ -4197,3 +4197,22 @@ html.phone .mv-bookfoot { grid-row: 2; grid-column: 2; align-items: center; }
 }
 .icon-pick .ip-list > button.active { background: var(--accent); border-color: var(--accent); }
 .ip-icon { display: inline-flex; width: 1.4em; justify-content: center; }
+
+/* The phone's "Send to CyanHouse" (ShareTarget): where shared files go. */
+.modal-backdrop.share-target { z-index: 120; }
+.share-dialog { display: flex; flex-direction: column; gap: 10px; width: min(460px, 100%); max-height: 90vh; }
+.share-what { margin: 0; overflow-wrap: anywhere; opacity: 0.85; }
+.share-libs { display: flex; gap: 6px; }
+.share-libs button { flex: 1; }
+.share-crumbs { display: flex; flex-wrap: wrap; align-items: center; }
+.share-crumbs button { padding: 2px 6px; }
+.share-folders { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 120px; flex: 1;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.3)); border-radius: 8px; }
+.share-folders li > button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; border-radius: 0; }
+.share-folders li.muted { padding: 10px 12px; }
+.share-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-new { display: flex; gap: 6px; }
+.share-new input { flex: 1; min-width: 0; }
+.share-new-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.share-dialog .error { color: var(--danger, #d33); margin: 0; }
+.share-dialog .row-actions { flex-wrap: wrap; }

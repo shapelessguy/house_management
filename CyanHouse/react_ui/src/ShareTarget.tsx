@@ -1,0 +1,223 @@
+import { useEffect, useMemo, useState } from "react";
+import { api, PrepFolder, PrepFolders } from "./api";
+import { useBackToClose } from "./backClose";
+import { useT } from "./i18n";
+import { inShell, NativeShare, send, useNative } from "./native";
+import { Icon } from "./panels/icons";
+
+const IMAGES = ":images";
+const DOCUMENTS = ":documents";
+type Area = typeof IMAGES | typeof DOCUMENTS;
+const LAST = (area: Area) => `share_last${area}`;
+
+const mayAdd = (level: string | undefined) => level === "add" || level === "manage";
+
+/** Where the files sent from the phone's share sheet go (the shell's
+ *  Outbox.kt holds them until this says). Pictures and videos may go to
+ *  Images or Documents, anything else only to Documents; only into a folder
+ *  the user may add to (folder_access: the server checks it again on every
+ *  upload). Encrypted folders are left out: what goes in there is encrypted
+ *  by the browser first, and these files would go in plain.
+ *
+ *  "Later" puts the question away until the app is opened again (or
+ *  Settings' "Choose"); "Don't send" drops the files. */
+export function ShareTarget() {
+  const share = useNative<NativeShare>("share");
+  const [later, setLater] = useState<Set<string>>(new Set());
+  // Settings' "Choose": everything put away comes back.
+  useEffect(() => {
+    const again = () => setLater(new Set());
+    window.addEventListener("cyan-share-again", again);
+    return () => window.removeEventListener("cyan-share-again", again);
+  }, []);
+  if (!inShell || !share) return null;
+  const batch = share.pending.find((p) => !later.has(p.id));
+  if (!batch) return null;
+  return <Picker key={batch.id} batch={batch} onLater={() => setLater(new Set([...later, batch.id]))} />;
+}
+
+/** Settings' way back to the shares put off with "Later". */
+export function showSharesAgain() {
+  window.dispatchEvent(new Event("cyan-share-again"));
+}
+
+function Picker({ batch, onLater }: { batch: NativeShare["pending"][number]; onLater: () => void }) {
+  const { t, tn } = useT();
+  useBackToClose(onLater);
+  const [area, setArea] = useState<Area>(() =>
+    batch.media && localStorage.getItem("share_area") === IMAGES ? IMAGES : DOCUMENTS);
+  const [lists, setLists] = useState<Partial<Record<Area, PrepFolders | null>>>({});
+  const [folder, setFolder] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = (a: Area) =>
+    api.prepFolders(a).then((l) => { setLists((x) => ({ ...x, [a]: l })); return l; },
+      (e) => { setLists((x) => ({ ...x, [a]: null })); if (a === area) setError(String(e?.message ?? e)); return null; });
+
+  // Both libraries, once: Images may not be this user's at all (then it is not offered).
+  useEffect(() => {
+    load(DOCUMENTS);
+    if (batch.media) load(IMAGES);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const list = lists[area];
+  const imagesOk = batch.media && lists[IMAGES] !== null;
+
+  // Folders inside an encrypted one (or one itself): not offered.
+  const folders = useMemo(() => {
+    if (!list) return [];
+    const vaults = list.folders.filter((x) => x.vault).map((x) => x.path);
+    return list.folders.filter((x) => !vaults.some((v) => x.path === v || x.path.startsWith(v + "/")));
+  }, [list]);
+  const byPath = useMemo(() => new Map(folders.map((x) => [x.path, x])), [folders]);
+
+  // Where to start: the last folder used there, if still there and open to
+  // this user; in Documents else their own folder (the top is nobody's).
+  useEffect(() => {
+    if (!list || folder !== null) return;
+    const last = localStorage.getItem(LAST(area));
+    if (last !== null && (last === "" ? mayAdd(list.top?.level) : mayAdd(byPath.get(last)?.access?.level))) {
+      setFolder(last);
+    } else if (area === DOCUMENTS) {
+      setFolder(folders.find((x) => !x.path.includes("/") && x.access?.level === "manage")?.path ?? "");
+    } else {
+      setFolder("");
+    }
+  }, [list, area, folder, folders, byPath]);
+
+  const here = folder ?? "";
+  const level = here === "" ? list?.top?.level : byPath.get(here)?.access?.level;
+  const children: PrepFolder[] = folders
+    .filter((x) => x.path.slice(0, x.path.lastIndexOf("/") === -1 ? 0 : x.path.lastIndexOf("/")) === here
+      && x.path !== here)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const crumbs = here ? here.split("/") : [];
+
+  const switchTo = (a: Area) => {
+    if (a === area) return;
+    setArea(a);
+    setFolder(null);
+    setError(null);
+    setNaming(null);
+  };
+
+  const go = () => {
+    localStorage.setItem(LAST(area), here);
+    if (batch.media) localStorage.setItem("share_area", area);
+    send("share.go", { id: batch.id, area, folder: here });
+  };
+
+  const makeFolder = async () => {
+    const name = naming?.trim();
+    if (!name) return;
+    setBusy(true);
+    try {
+      const made = await api.prepMkdir(area, here, name);
+      await load(area);
+      setFolder(made.new_path);
+      setNaming(null);
+      setError(null);
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const libName = area === IMAGES ? t("share_images") : t("share_documents");
+  return (
+    <div className="modal-backdrop share-target">
+      <div className="modal share-dialog" onClick={(e) => e.stopPropagation()}>
+        <h4>{t("share_title")}</h4>
+        <p className="share-what">
+          <strong>{tn("share_files", batch.count)}</strong>
+          {" · "}{batch.names.join(", ")}{batch.count > batch.names.length ? ", …" : ""}
+          {" · "}{size(batch.bytes)}
+        </p>
+        {batch.error && <p className="error">{t("share_refused", { detail: batch.error })}</p>}
+
+        {imagesOk && (
+          <div className="share-libs" role="tablist">
+            {([IMAGES, DOCUMENTS] as Area[]).map((a) => (
+              <button key={a} type="button" role="tab" aria-selected={a === area}
+                      className={a === area ? "active" : "ghost"} onClick={() => switchTo(a)}>
+                {a === IMAGES ? t("share_images") : t("share_documents")}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="share-crumbs">
+          <button type="button" className="ghost" onClick={() => setFolder("")}>{libName}</button>
+          {crumbs.map((c, i) => (
+            <span key={i}>
+              <span className="muted"> / </span>
+              <button type="button" className="ghost" onClick={() => setFolder(crumbs.slice(0, i + 1).join("/"))}>{c}</button>
+            </span>
+          ))}
+        </div>
+
+        <ul className="share-folders">
+          {here && (
+            <li><button type="button" className="ghost" onClick={() => setFolder(crumbs.slice(0, -1).join("/"))}>
+              <Icon name="left" size={16} className="" /> {t("share_up")}
+            </button></li>
+          )}
+          {list === undefined && <li className="muted">…</li>}
+          {list && children.length === 0 && <li className="muted">{t("share_empty")}</li>}
+          {children.map((c) => (
+            <li key={c.path}>
+              <button type="button" className="ghost" onClick={() => setFolder(c.path)}>
+                <span className="share-name">{c.name}</span>
+                {!mayAdd(c.access?.level) && <Icon name="lock" size={14} className="muted" />}
+                <Icon name="right" size={16} className="" />
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {naming !== null ? (
+          <form className="share-new" onSubmit={(e) => { e.preventDefault(); makeFolder(); }}>
+            <input autoFocus value={naming} placeholder={t("share_folder_name")}
+                   onChange={(e) => setNaming(e.target.value)} />
+            <button type="submit" disabled={busy || !naming.trim()}>{t("share_make")}</button>
+            <button type="button" className="ghost" onClick={() => setNaming(null)}>
+              <Icon name="close" size={16} className="" />
+            </button>
+          </form>
+        ) : (
+          mayAdd(level) && (
+            <button type="button" className="ghost share-new-btn" onClick={() => setNaming("")}>
+              <Icon name="folderPlus" size={16} className="" /> {t("share_new_folder")}
+            </button>
+          )
+        )}
+
+        {list && !mayAdd(level) && <p className="muted">{t("share_no_rights")}</p>}
+        {error && <p className="error">{error}</p>}
+
+        <div className="row-actions">
+          <button type="button" className="ghost danger" onClick={() => send("share.cancel", { id: batch.id })}>
+            {t("share_cancel")}
+          </button>
+          <button type="button" className="ghost" onClick={onLater}>{t("share_later")}</button>
+          <button type="button" disabled={!list || folder === null || !mayAdd(level)} onClick={go}>
+            {t("share_here")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function size(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}

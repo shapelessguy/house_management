@@ -221,6 +221,15 @@ const JSON_HEADERS = { "content-type": "application/json" };
 const f = (url: string, init: RequestInit = {}) =>
   fetch(url, { cache: "no-store", ...init });
 
+/** A folder of a library, as the share picker sees it (folder_access). */
+export interface PrepFolder {
+  path: string;
+  name: string;
+  access?: { level: "none" | "see" | "add" | "manage"; mode: string; owner: string | null };
+  vault?: boolean;
+}
+export interface PrepFolders { area: string; top: PrepFolder["access"] | null; folders: PrepFolder[] }
+
 /** Documents' bin: batches of what was deleted together, newest first. */
 export interface DocBinItem { path: string; is_dir: boolean; files: number; size: number; back: boolean }
 export interface DocBinBatch { id: string; at: number; expires: number; files: number; size: number; items: DocBinItem[] }
@@ -1043,6 +1052,10 @@ export const api = {
     f("/api/phone-sync", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ path, keep }) })
       .then(j<{ paths: Record<string, boolean> }>),
 
+  /** The folders of Images or Documents this user may see, each with what
+   *  they may do there -- the phone's "Send to CyanHouse" picker. */
+  prepFolders: (area: string) =>
+    f("/api/prep/folders?" + new URLSearchParams({ area })).then(j<PrepFolders>),
   /** Create an empty folder inside `path` ("" being the area's root). */
   prepMkdir: (area: string, path: string, name: string) =>
     f("/api/prep/mkdir?" + new URLSearchParams({ area, path, name }), { method: "POST" })

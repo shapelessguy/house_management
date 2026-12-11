@@ -61,6 +61,27 @@
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
 
+        <!-- "Send to CyanHouse" in the share sheet (ShareActivity.kt): no
+             window, just a copy of the files, then the app asks where. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="CyanHouse"
+            android:taskAffinity="com.cyanhouse.shell.share"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.CyanShell.Share">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Calendar alarms with the app closed (AlarmService.kt). -->
         <service
             android:name=".AlarmService"

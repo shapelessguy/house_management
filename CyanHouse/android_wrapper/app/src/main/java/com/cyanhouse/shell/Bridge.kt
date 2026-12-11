@@ -59,6 +59,9 @@ object Bridge {
                     android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                         android.net.Uri.parse("package:${app.packageName}"))
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                // The share sheet's files (Outbox, ShareActivity): where they go, or not at all.
+                "share.go" -> Outbox.go(app, m)
+                "share.cancel" -> Outbox.cancel(app, m)
                 // The page went where "open" said: not again on its next load.
                 "open.done" -> last.remove("open")
                 else -> Log.w(TAG, "unknown command: ${message.data}")

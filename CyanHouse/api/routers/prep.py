@@ -275,6 +275,25 @@ async def list_files(request: Request, area: str = Query(...), user: str = Depen
         raise _wrap(e)
 
 
+@router.get("/folders")
+async def list_folders(area: str = Query(...), user: str = Depends(require_user)):
+    """Only the folders of a library this user may see, each with its
+    `access` (and `vault`) -- what a destination picker needs (the phone
+    app's "Send to CyanHouse"), without the megabytes of pictures /files
+    would send."""
+    try:
+        if area == DOCUMENTS:
+            await run_in_threadpool(folder_access.ensure_home, user)
+        folders = [f for f in await run_in_threadpool(movie_prep.browse, area) if f.get("kind") == "folder"]
+        if folder_access.shared(area):
+            folders = await run_in_threadpool(folder_access.filter_listing, user, area, folders)
+        top = await run_in_threadpool(folder_access.access, user, area, "") if folder_access.shared(area) else None
+        return {"area": area, "top": top,
+                "folders": [{k: f[k] for k in ("path", "name", "access", "vault") if k in f} for f in folders]}
+    except movie_prep.PrepError as e:
+        raise _wrap(e)
+
+
 @router.get("/text")
 async def read_text(area: str = Query(...), path: str = Query(...),
                     user: str = Depends(require_user)):
