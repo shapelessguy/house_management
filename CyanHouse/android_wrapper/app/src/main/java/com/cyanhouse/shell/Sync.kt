@@ -58,9 +58,9 @@ import kotlin.concurrent.thread
  *  Its settings are in the page's Settings (SettingsDialog's SyncRows): the
  *  page sends "sync.*" commands (Bridge) and gets the state as "sync".
  *
- *  Only the folders marked "keep on phone" are synced, plus the files
- *  loose at the top (api/routers/phone_sync.py: rules chosen in the page's
- *  Documents tab, passed to rclone as filters). A folder made on the phone
+ *  Only the folders marked "keep on phone" are synced, and the files loose
+ *  at the top only if they are marked too (rule "": api/routers/phone_sync.py,
+ *  rules chosen in the page's Documents tab, passed to rclone as filters). A folder made on the phone
  *  is marked kept by the app itself. When the rules change, a sync with the
  *  old ones runs first (so whatever the phone has is on the server), then
  *  the folders newly turned off are removed from the phone, then both sides
@@ -353,7 +353,8 @@ object Sync {
             // the phone has is on the server; only then remove what is now off.
             val (ok, message, log) = bisync(app, dir, bin, login, applied, startOver)
             if (!ok) return Triple(false, message, log)
-            val removed = dropped(dir, applied, wanted).mapNotNull { rel -> removeLocal(dir, rel) }
+            val removed = dropped(dir, applied, wanted).mapNotNull { rel -> removeLocal(dir, rel) } +
+                if (top(applied) && !top(wanted)) removeTopFiles(dir) else emptyList()
             val (ok2, message2, log2) = bisync(app, dir, bin, login, wanted, startOver = true)
             val note = if (removed.isEmpty()) "" else "removed from the phone: ${removed.joinToString(", ")}\n"
             Triple(ok2, if (ok2) "applied" else message2, log + "\n" + note + log2)
@@ -437,6 +438,18 @@ object Sync {
         return out
     }
 
+    /** Whether the files loose at the top are kept: their own rule, "". None
+     *  (rules from before it had one): kept, as they always were then. */
+    private fun top(rules: Map<String, Boolean>) = rules[""] ?: true
+
+    /** The files loose at the top (MARKER and hidden ones aside), deleted
+     *  from the phone only: no longer kept there. Their names. */
+    private fun removeTopFiles(dir: File): List<String> =
+        dir.listFiles()?.filter { it.isFile && !it.name.startsWith(".") }?.mapNotNull { f ->
+            Log.i(TAG, "files at the top not kept on the phone any more: ${f.name}")
+            if (f.delete()) f.name else null
+        }.orEmpty()
+
     /** Deletes `rel` (a folder inside `dir`) from the phone only; its name
      *  if something was deleted. */
     private fun removeLocal(dir: File, rel: String): String? {
@@ -448,14 +461,17 @@ object Sync {
     }
 
     /** rclone's filters for `rules`: the deepest rule first (rclone takes the
-     *  first that matches), then the files loose at the top, then nothing else. */
+     *  first that matches), then the files loose at the top if they are kept
+     *  (MARKER always: neither side may be empty), then nothing else. */
     private fun filters(rules: Map<String, Boolean>): String = buildString {
         val special = setOf('\\', '*', '?', '[', ']', '{', '}')
-        for ((rel, keep) in rules.entries.sortedByDescending { it.key.count { c -> c == '/' } }) {
+        for ((rel, keep) in rules.entries.filter { it.key.isNotEmpty() }.sortedByDescending { it.key.count { c -> c == '/' } }) {
             val esc = rel.map { if (it in special) "\\$it" else "$it" }.joinToString("")
             append(if (keep) "+ " else "- ").append("/$esc/**\n")
         }
-        append("+ /*\n- **\n")
+        append("+ /$MARKER\n")
+        if (top(rules)) append("+ /*\n")
+        append("- **\n")
     }
 
     /** One `rclone bisync` of `dir`, with the folders `rules` keep. */

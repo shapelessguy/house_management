@@ -10,8 +10,9 @@ API_DATA_DIR/phone_sync/<user>.json:
 A folder follows its own rule, or the nearest folder above it that has one;
 with none, it is not on the phone. So a folder made in the Documents tab or
 on the PC stays off the phone until it is turned on, and everything made
-later inside a kept folder is kept. Files loose at the top always go to the
-phone. A folder made on the phone is turned on by the app itself (it says
+later inside a kept folder is kept. The files loose at the top have a rule
+of their own, "" (off unless turned on in the Documents tab: none of the
+folders' rules reach them, nor they the folders). A folder made on the phone is turned on by the app itself (it says
 so here), so it reaches the server and stays.
 
 Paths are within the user's own folder (the WebDAV drive's root), with no
@@ -54,7 +55,7 @@ def _read(user: str) -> dict[str, bool]:
     except (OSError, ValueError):
         return {}
     rules = data.get("rules", {})
-    return {p: v for p, v in rules.items() if isinstance(p, str) and p and isinstance(v, bool)}
+    return {p: v for p, v in rules.items() if isinstance(p, str) and isinstance(v, bool)}
 
 
 def _write(user: str, rules: dict[str, bool]) -> None:
@@ -65,7 +66,8 @@ def _write(user: str, rules: dict[str, bool]) -> None:
 
 
 def kept(rules: dict[str, bool], rel: str) -> bool:
-    """Whether `rel` is on the phone: its own rule or the nearest above."""
+    """Whether folder `rel` is on the phone: its own rule or the nearest
+    above (the top's, "", is for the loose files only)."""
     parts = rel.split("/")
     for i in range(len(parts), 0, -1):
         rule = rules.get("/".join(parts[:i]))
@@ -91,7 +93,10 @@ class Keep(BaseModel):
 
 
 def _answer(user: str, rules: dict[str, bool]) -> dict:
-    return {"rules": rules, "paths": {f"{user}/{p}": v for p, v in rules.items()}}
+    # The top's rule always, so the app tells "off" from an older server
+    # that had none (the files at the top were always kept then).
+    rules = {**rules, "": rules.get("", False)}
+    return {"rules": rules, "paths": {(f"{user}/{p}" if p else user): v for p, v in rules.items()}}
 
 
 @router.get("")
@@ -104,12 +109,21 @@ def get_rules(user: str = Depends(require_user)):
 @router.put("")
 def put_keep(body: Keep, user: str = Depends(require_user)):
     """One folder kept on the phone or not, and with it everything under it
-    (their own rules go)."""
+    (their own rules go). The user's folder itself ("<user>", or "" from the
+    app): the files loose at the top, and nothing else."""
+    top = body.path.strip("/") == ("" if body.relative else user)
+    if top:
+        with _lock:
+            rules = _read(user)
+            rules[""] = body.keep
+            _write(user, rules)
+        phone_sync.bump(user)
+        return _answer(user, rules)
     rel = body.path.strip("/") if body.relative else _inside(user, body.path)
     if not rel or any(p in ("", ".", "..") for p in rel.split("/")):
         raise HTTPException(400, "not a folder in your Documents")
     with _lock:
-        rules = {p: v for p, v in _read(user).items() if p != rel and not p.startswith(rel + "/")}
+        rules = {p: v for p, v in _read(user).items() if not p or (p != rel and not p.startswith(rel + "/"))}
         # Only a rule that changes something: the same as above, none.
         if kept(rules, rel) != body.keep:
             rules[rel] = body.keep
