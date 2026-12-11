@@ -178,8 +178,8 @@ How it is wired:
 
 Both sides work on the same files through Linux (Samba and rclone), so the
 filesystem is safe; only the same file saved from two devices at once clashes,
-and the last save wins. rclone re-reads a folder after 2 s, so what the PC
-changes shows up almost at once.
+and the last save wins. rclone reads a folder from disk on every listing
+(`--dir-cache-time 0s`), so what the PC or the bin changes shows up at once.
 
 Clients: Android — Solid Explorer, CX File Explorer, Material Files, or
 FolderSync / Autosync for WebDAV to back up the camera roll. Windows —

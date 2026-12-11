@@ -160,8 +160,11 @@ services:
   # land on the internal disk under the bare mount point. As claudio, the
   # owner of everything on the NTFS mount, like Samba's `force user`.
   # The API's own files in a folder (a vault's key file) are left out, so a
-  # drive cannot break an encrypted folder. Folder listings are kept 2 s only: the PC changes the same folders
-  # through Samba, behind rclone's back.
+  # drive cannot break an encrypted folder. Folder listings are not kept at
+  # all (--dir-cache-time 0s): the PC changes the same folders through Samba,
+  # and the API moves what the drive deletes into the bin
+  # (api/services/doc_bin.py), both behind rclone's back; a listing kept even
+  # 2 s brought deleted folders back to the phone's next sync.
   earth-dav:
     image: rclone/rclone:latest
     container_name: cyanhouse-earth-dav
@@ -178,7 +181,7 @@ services:
         exec rclone serve webdav
         --auth-proxy /earth-dav/auth_proxy.sh
         --addr :8080 --baseurl /earth
-        --dir-cache-time 2s --vfs-cache-mode off
+        --dir-cache-time 0s --vfs-cache-mode off
         --exclude .cyanhouse.json --exclude .cyanhouse-vault.json --exclude '/.bin/**'
         --config /dev/null --log-level NOTICE
     ports:
