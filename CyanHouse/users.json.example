@@ -3,15 +3,11 @@
     "token": "replace-with-a-long-random-token",
     "permissions": {
       "publish": false,
+      "movies": true,
+      "music": true,
+      "image_allocation": 10,
       "doc_allocation": 10,
-      "media": [
-        "Movies",
-        "Music",
-        "Images",
-        "Downloads",
-        "Audio",
-        "downloaders"
-      ]
+      "media_editor": true
     }
   }
 }

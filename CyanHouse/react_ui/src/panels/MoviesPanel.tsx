@@ -489,7 +489,7 @@ export function MoviesPanel() {
   // while the film library's tab is open: the other tabs have nothing to do
   // with it, and must not wait on (or show the errors of) its drive.
   useEffect(() => {
-    // Only for someone who may see the film library (permissions.media).
+    // Only for someone who may see the film library (permissions.movies).
     if (tab !== MOVIES_KEY || !sources.some((x) => x.key === MOVIES_KEY)) return;
     api.movies().then((m) => { setMovies(m); setListError(""); }).catch((e) => setListError(String(e)));
   }, [prepVersion, tab, sources]);
