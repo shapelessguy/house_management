@@ -369,14 +369,21 @@ def filter_listing(user: str, area: str, files: list[dict]) -> list[dict]:
 
 
 def claim(area: str, folder: str, user: str) -> None:
-    """`user` made `folder`: it is theirs. Its visibility is left to follow
-    the folder it is in until the owner says otherwise."""
+    """`user` made `folder`: it is theirs. Private, where it would otherwise
+    have come out public (at the top, or in a public folder): what someone
+    adds is theirs to show, not everyone's from the start. In a shared or
+    private folder it follows that folder, so who shares the folder above
+    sees what is put in it."""
     if area == PRIVATE:
         return  # in Documents everything is its folder's owner's already
     side = _dir(area, folder) / SIDE
     if not folder or side.exists():
         return
-    side.write_text(json.dumps({"owner": user}, indent=2), encoding="utf-8")
+    parent = folder.rsplit("/", 1)[0] if "/" in folder else ""
+    rule = {"owner": user}
+    if access(user, area, parent)["mode"] == "public":
+        rule["visibility"] = "private"
+    side.write_text(json.dumps(rule, indent=2), encoding="utf-8")
 
 
 def rule_here(area: str, folder: str) -> dict:
