@@ -1,4 +1,4 @@
-"""Hardware Monitor: the PC's sensors (CPU, GPU, memory, network, disks, temperatures, fans,
+"""Monitoring: the PC's sensors (CPU, GPU, memory, network, disks, temperatures, fans,
 a game's FPS where the OS has them) read every few seconds and kept for a while, shown in
 graphs on a page of its own, on its own port (app.py), as MSI Afterburner shows them.
 
@@ -53,6 +53,8 @@ class HardwareMonitorService(BaseService):
         self.plugins: list[Plugin] = []
         self.plugin_errors: list[str] = []      # why those set that did not load did not
         self._clashes: set[tuple[str, str]] = set()   # (plugin's path, machine) said in the log
+        self._apps_lock = threading.Lock()
+        self._apps_cache: tuple[float, list[dict]] | None = None   # (when, apps())
 
     @property
     def available(self) -> str | None:
@@ -180,6 +182,49 @@ class HardwareMonitorService(BaseService):
         ids = {i for _, values in rows for i in values}
         return {"t": [t for t, _ in rows],
                 "values": {i: [values.get(i) for _, values in rows] for i in ids}}
+
+    # ------------------------------------------------------------ the top row: applications
+
+    APPS_FRESH = 1.5     # seconds a look at the applications is good for (one scan for every page open)
+
+    def apps(self) -> list[dict]:
+        """The profile's applications marked "Show in Monitoring", A-Z: running or not, and
+        what their icon is found by."""
+        with self._apps_lock:
+            now = time.monotonic()
+            if self._apps_cache is None or now - self._apps_cache[0] > self.APPS_FRESH:
+                marked = [a for a in self.cm.store.list_apps() if a.monitor]
+                status = {st.name: st for st in self.cm.scan().apps} if marked else {}
+                out = []
+                for a in marked:
+                    st = status.get(a.name)
+                    out.append({"name": a.name, "running": bool(st and st.running), "icon": a.icon,
+                                "app_id": st.app_id if st else "", "exe": st.exe if st else ""})
+                self._apps_cache = (now, out)
+            return self._apps_cache[1]
+
+    def app_icon(self, name: str, size: int = 64) -> tuple[bytes, str] | None:
+        """Its own icon (CyanManager's page sets it), else its program's."""
+        a = next((x for x in self.apps() if x["name"] == name), None)
+        if a is None:
+            return None
+        own = self.cm.icon_file(a["icon"]) if a["icon"] else None
+        if own is not None:
+            return own.read_bytes(), "image/png"
+        return self.cm.icon(a["app_id"], a["exe"], size)
+
+    def toggle_app(self, name: str) -> dict:
+        """Start it if it is down, shut it down if it runs. Only one marked for Monitoring."""
+        if not any(a.name == name and a.monitor for a in self.cm.store.list_apps()):
+            raise ValueError(f"no application {name!r} in Monitoring")
+        running = next((st.running for st in self.cm.scan().apps if st.name == name), False)
+        if running:
+            self.cm.stop_app(name)
+        else:
+            self.cm.start_app(name)
+        with self._apps_lock:
+            self._apps_cache = None
+        return {"name": name, "running": not running}
 
     def graphs(self) -> dict:
         return self.cm.store.section(SECTION, {}) or {}

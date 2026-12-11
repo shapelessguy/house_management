@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hardware Monitor · CyanManager</title>
+<title>Monitoring · CyanManager</title>
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
@@ -24,6 +24,18 @@
   body.with-panel header { margin-right: 380px; }
   #graphs { display: grid; gap: 18px 10px; padding: 20px 16px 40px; transition: margin-right .15s; min-height: 100%; align-content: start; }
   body.with-panel #graphs { margin-right: 380px; }
+  /* the top row: the applications marked "Show in Monitoring", their icons only; green while running */
+  #apps { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 16px 0; flex: none; user-select: none; -webkit-user-select: none; }
+  body.with-panel #apps { margin-right: 380px; }
+  #apps button { position: relative; width: 46px; height: 46px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; transition: border-color .15s, box-shadow .15s, opacity .15s; }
+  #apps button:hover { border-color: #3a4658; }
+  #apps button img { width: 30px; height: 30px; object-fit: contain; }
+  #apps button img:not([src]) { visibility: hidden; }
+  #apps button.on { border-color: #3ddc97; box-shadow: 0 0 10px rgba(61,220,151,.25); }
+  #apps button.on::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%;
+    background: #3ddc97; border: 2px solid var(--bg); }
+  #apps button.busy { opacity: .45; pointer-events: none; }
   .graph { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 10px 6px; min-width: 0; }
   /* the title sits on the top border, its background half page, half card */
   .graph > .title { position: absolute; top: 0; left: 12px; transform: translateY(-50%); max-width: calc(100% - 24px);
@@ -109,6 +121,7 @@
 </head>
 <body>
 <header id="notes"></header>
+<nav id="apps" hidden></nav>
 <main id="graphs"></main>
 <aside id="panel"></aside>
 <script>
@@ -626,6 +639,52 @@ async function pollSensors() {           // hardware plugged in or out: what a g
 
 addEventListener("resize", () => draw());
 
+// ------------------------------------------------------------------ the top row: applications
+
+let appsKey = "";
+function renderApps(list) {
+  const box = $("#apps");
+  const key = JSON.stringify(list);
+  if (key === appsKey) return;
+  const grew = (box.hidden) !== (list.length === 0);
+  appsKey = key;
+  box.hidden = !list.length;
+  const have = new Map([...box.children].map((b) => [b.dataset.name, b]));
+  box.replaceChildren(...list.map((a) => {
+    let b = have.get(a.name);
+    if (!b) {
+      b = document.createElement("button");
+      b.dataset.name = a.name;
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = `/api/apps/${encodeURIComponent(a.name)}/icon`;
+      img.onerror = () => img.removeAttribute("src");
+      b.append(img);
+      b.onclick = () => toggleApp(b);
+    }
+    b.classList.toggle("on", a.running);
+    b.classList.remove("busy");
+    b.title = `${a.name}: ${a.running ? "running · click to shut it down" : "down · click to start it"}`;
+    return b;
+  }));
+  if (grew) draw();          // the graphs below have less (or more) room
+}
+
+let appsTimer = null;
+async function pollApps(delay = 2000) {
+  clearTimeout(appsTimer);
+  try { renderApps(await api("GET", "/api/apps")); } catch (e) { console.error(e); }
+  appsTimer = setTimeout(pollApps, delay);
+}
+
+async function toggleApp(b) {
+  b.classList.add("busy");
+  try { await api("POST", `/api/apps/${encodeURIComponent(b.dataset.name)}/toggle`); }
+  catch (e) { console.error(e); b.classList.remove("busy"); }
+  appsKey = "";                // redrawn as it is now, even if the same
+  setTimeout(pollApps, 1200);  // a program takes a moment to show a window, or to end
+}
+
 (async () => {
   await loadSensors();
   const saved = await api("GET", "/api/graphs");
@@ -636,6 +695,7 @@ addEventListener("resize", () => draw());
   layout();
   setTimeout(pollReadings, interval * 1000);
   setTimeout(pollSensors, 10000);
+  pollApps();
 })();
 </script>
 </body>

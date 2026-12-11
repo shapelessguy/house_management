@@ -10,7 +10,7 @@ permissions (users.json, on the server). No SSH: nothing kept open, no key to to
 If the API does not answer (the server rebooting, the network), fetch() raises, and the
 sensors stop until it answers again.
 
-Add it to the Hardware Monitor's "Plugins": plugins/cyanserver.py.
+Add it to Monitoring's "Plugins": plugins/cyanserver.py.
 """
 from pathlib import Path
 

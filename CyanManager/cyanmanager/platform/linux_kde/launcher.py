@@ -1,6 +1,7 @@
 """Starting programs on Linux: a desktop entry as the menu starts it, or a command line.
 
-Started detached (a session of their own, output discarded), so they outlive CyanManager.
+Started detached (a session and a systemd scope of their own, output discarded), so they
+outlive CyanManager, and a restart of its unit does not take them along.
 As administrator only through the admin launcher (admin.py, admin_run.py): this launcher
 does not elevate anything itself, it only says what would run (resolve, admin_run's).
 """
@@ -32,8 +33,18 @@ def entry_path(entry_id: str) -> Path | None:
     return None
 
 
+def _scoped(cmd: list[str]) -> list[str]:
+    """cmd run in a systemd scope of its own (app.slice), as the menu's launcher does: not in
+    CyanManager's cgroup, so stopping or restarting CyanManager's unit leaves it running."""
+    if not shutil.which("systemd-run"):
+        return cmd
+    name = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(cmd[0]).name)[:40] or "app"
+    return ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--slice=app.slice",
+            f"--unit=app-cyanmanager-{name}-{os.urandom(4).hex()}", "--", *cmd]
+
+
 def _spawn(cmd: list[str], cwd: str | None = None) -> None:
-    subprocess.Popen(cmd, cwd=cwd or None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    subprocess.Popen(_scoped(cmd), cwd=cwd or None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
 
 

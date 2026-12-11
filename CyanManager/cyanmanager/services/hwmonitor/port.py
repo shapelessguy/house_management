@@ -1,10 +1,10 @@
 """What the hardware monitor needs from the OS: each platform provides it as its
-"Hardware Monitor" backend."""
+"Monitoring" backend."""
 from __future__ import annotations
 
 from typing import Protocol
 
-NAME = "Hardware Monitor"
+NAME = "Monitoring"
 
 
 class SensorsBackend(Protocol):

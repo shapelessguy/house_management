@@ -1,6 +1,6 @@
 {
-  "name": "Hardware Monitor · CyanManager",
-  "short_name": "Hardware Monitor",
+  "name": "Monitoring · CyanManager",
+  "short_name": "Monitoring",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

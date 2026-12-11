@@ -5,7 +5,7 @@ It plays a machine on a poor link: connecting takes CONNECT seconds (the first f
 it stays connected UP seconds and drops for DOWN seconds, over and over; while it is down,
 fetch() raises, as a lost SSH session would.
 
-Set it as the Hardware Monitor's "Plugin": plugins/loopback.py (from the config folder).
+Set it as Monitoring's "Plugins": plugins/loopback.py (from the config folder).
 A real one would read another machine here: over SSH (paramiko, or `ssh host cat
 /proc/loadavg`), an HTTP API, a serial port...
 """

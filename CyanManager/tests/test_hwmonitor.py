@@ -57,7 +57,7 @@ def test_readings_kept_and_served_on_its_own_port(cm):
         assert later["t"][0] == h["t"][-1]
 
         with urllib.request.urlopen(base, timeout=5) as r:
-            assert b"Hardware Monitor" in r.read()
+            assert b"Monitoring" in r.read()
         graphs = {"window": 60, "graphs": [{"title": "CPU", "sensors": [{"id": "cpu:load", "color": "#22d3ee"}]}]}
         req = urllib.request.Request(base + "api/graphs", data=json.dumps(graphs).encode(), method="PUT",
                                      headers={"Content-Type": "application/json"})

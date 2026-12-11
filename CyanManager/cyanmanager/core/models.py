@@ -241,6 +241,7 @@ class AppDefinition:
     placement: AppPlacement | None = None
     custom: bool = False
     icon: str = ""                   # its own icon: a PNG's file name in <config_dir>/configurations/icons
+    monitor: bool = False            # its icon in Monitoring's top row: running or not, a click turns it on / off
     extra: dict[str, Any] = field(default_factory=dict)
 
     def matcher(self, os_key: str) -> Matcher:
@@ -258,11 +259,12 @@ class AppDefinition:
             "placement": self.placement.to_dict() if self.placement else None,
             **({"custom": True} if self.custom else {}),
             **({"icon": self.icon} if self.icon else {}),
+            **({"monitor": True} if self.monitor else {}),
         }
 
     @classmethod
     def from_dict(cls, name: str, d: dict) -> "AppDefinition":
-        known = {"match", "launch", "startup", "name", "placement", "custom", "icon"}
+        known = {"match", "launch", "startup", "name", "placement", "custom", "icon", "monitor"}
         launch = {k: LaunchSpec.from_dict(v) for k, v in d.get("launch", {}).items()}
         return cls(
             name=name,
@@ -272,6 +274,7 @@ class AppDefinition:
             placement=AppPlacement.from_dict(d["placement"]) if d.get("placement") else None,
             custom=bool(d.get("custom", False)),
             icon=str(d.get("icon") or ""),
+            monitor=bool(d.get("monitor", False)),
             extra={k: v for k, v in d.items() if k not in known},
         )
 

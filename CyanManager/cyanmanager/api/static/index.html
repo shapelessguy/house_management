@@ -1142,7 +1142,8 @@ function appDetail(box, a) {
       <div class="row2">${ifield("Folder", input('data-f="cwd"', l.cwd, "mono"))}
       ${ifield("Process", input('data-f="process"', l.process, "mono", "if not the program's"))}</div>
       <div class="chks"><label class="chk"><input type="checkbox" data-f="elevated" ${l.elevated ? "checked" : ""} title="Saving a new or changed program to run as administrator asks for the password, to register it">Run as administrator</label>
-      <label class="chk"><input type="checkbox" data-f="startup" ${def.startup ? "checked" : ""}>Start with CyanManager</label></div></div>
+      <label class="chk"><input type="checkbox" data-f="startup" ${def.startup ? "checked" : ""}>Start with CyanManager</label>
+      <label class="chk"><input type="checkbox" data-f="monitor" ${def.monitor ? "checked" : ""} title="Its icon in Monitoring's top row: green while it runs, a click starts or shuts it down">Show in Monitoring</label></div></div>
     </div>`;
 
   // edits stay here (the page does not redraw this panel meanwhile) until Save;
@@ -1193,6 +1194,7 @@ function appDetail(box, a) {
     L.elevated = F("elevated").checked; L.cwd = F("cwd").value.trim(); L.process = F("process").value.trim();
     M.title = F("title").value.trim(); delete M.title_include; delete M.title_exclude;
     d.startup = F("startup").checked;
+    d.monitor = F("monitor").checked;
     d.placement = (layout.apps.find((x) => x.name === a.name) || {}).placement || null;   // as the pad left it
     const name = F("name").value.trim() || a.name;
     if (L.elevated) toast(`${name}: saving (if its program is new or changed, the password registers it)`);
