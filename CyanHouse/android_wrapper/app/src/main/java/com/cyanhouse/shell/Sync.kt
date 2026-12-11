@@ -69,6 +69,9 @@ object Sync {
     private const val TAG = "Sync"
     private const val PREFS = "sync"
     private const val WORK = "earth-sync"
+    /** Kept in the synced folder (and so on the server) so neither side is
+     *  ever empty; hidden by the Documents tab (movie_prep.SERVER_FILES). */
+    private const val MARKER = ".cyansync"
 
     data class State(
         val running: Boolean = false,
@@ -276,6 +279,10 @@ object Sync {
             if (!dir.mkdirs()) return Triple(false, "cannot_create|$dir", "")
         }
 
+        // The folder may be emptied, only not removed (above): a side with no
+        // file at all makes rclone stop, so this one is always there.
+        runCatching { File(dir, MARKER).createNewFile() }
+
         // Which way to the server: the same decision the page uses.
         Route.start(app)
         withTimeoutOrNull(5000) { Route.decisions.first { it > 0 } }
@@ -426,11 +433,11 @@ object Sync {
             "--create-empty-src-dirs",
             "--resilient", "--recover", "--max-lock", "5m",
             "--conflict-resolve", "newer", "--conflict-loser", "num",
-            // No cap on how much one sync deletes: what goes from the server
-            // goes to the user's bin (api/services/doc_bin.py). rclone still
-            // stops if a whole side is empty ("Empty current Path"), the one
-            // case that is never a choice.
-            "--max-delete", "100",
+            // None of rclone's safety stops (too many deletes, all files
+            // changed): what goes from the server goes to the user's bin
+            // (api/services/doc_bin.py). Its empty-side stop has no switch:
+            // MARKER keeps a side from ever being empty.
+            "--force",
             "--modify-window", "1s",
             // Android's own leftovers in shared storage.
             "--exclude", ".trashed-*", "--exclude", ".pending-*", "--exclude", ".thumbnails/**",

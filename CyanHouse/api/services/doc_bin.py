@@ -31,6 +31,8 @@ from api.config import DOCUMENTS_DIR
 
 BIN = ".bin"
 MANIFEST = ".cyanbin.json"
+# The phone sync's marker (android_wrapper Sync.kt): nothing to keep.
+MARKER = ".cyansync"
 KEEP_DAYS = 90
 # Deletes this close together go to the same batch.
 BATCH_GAP = 60
@@ -168,7 +170,7 @@ def to_bin(user: str, rel: str) -> dict:
             pass
     answer = {"removed": path.name, "path": rel, "is_dir": is_dir, "files": len(files), "size": size}
 
-    if rel.split("/")[0] == BIN or not _has_files(path):
+    if rel.split("/")[0] == BIN or rel == MARKER or not _has_files(path):
         if is_dir:
             shutil.rmtree(path)
         else:

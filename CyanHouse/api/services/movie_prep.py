@@ -68,8 +68,8 @@ SUB_EXT = movies.SUB_EXT | {".idx"}
 FOLDER_META = {"desktop.ini", ".directory", ".dir_info.ico", ".hidden"}
 # The server's own files among the user's: sharing rules and encrypted
 # folders' keys (folder_access), the bins (.trash here, Documents' .bin:
-# services/doc_bin.py).
-SERVER_FILES = {".cyanhouse.json", ".cyanhouse-vault.json", ".trash", ".bin"}
+# services/doc_bin.py), the phone sync's marker (Sync.kt MARKER).
+SERVER_FILES = {".cyanhouse.json", ".cyanhouse-vault.json", ".trash", ".bin", ".cyansync"}
 # ...and its work in progress: uploads arriving (uploads.py), remuxes
 # (.X.muxing.mkv), subtitles copied in for one (.X.uploaded-ID.srt,
 # .X.gen-LANG.srt), MP3 conversions and track extractions.

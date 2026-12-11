@@ -218,9 +218,11 @@ for good.
 * Batches older than 90 days (`KEEP_DAYS`) are deleted by the API every six
   hours.
 
-The phone's sync stops only when a whole side is gone: rclone's
-`--max-delete` is 100, rclone still refuses an empty side, and the app
-refuses a synced folder that has disappeared (`phone_missing`).
+The phone's sync stops only when the synced folder itself is gone
+(`phone_missing`), never for what was deleted in it: rclone runs with
+`--force`, and its one stop with no switch, a side with no file at all, never
+happens because the app keeps a hidden `.cyansync` in the folder (and so on
+the server; the Documents tab hides it, and deleting it skips the bin).
 
 ## Plex registration safety net (from Pangea, still installed)
 
