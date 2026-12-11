@@ -26,10 +26,13 @@ Each user is `{"token": str, "permissions": dict}`:
         own folder as a WebDAV drive (services/earth_dav.py, the phone's
         folder sync) and the phone's Send to. (What may be put there is not
         yet held to them.)
-      - `media_editor`: true gives every other folder -- the staging areas
-        and their outputs (config.json's STAGING: "Downloads", "Audio",
-        "TV Series", ...) -- and the Torrents and Downloads tabs
-        (qBittorrent and pyLoad).
+      - `plex_libraries`: true gives the staging areas that are only a
+        library -- no inbox, nothing processed into them ("TV Series",
+        "Movies-GER"): PLEX_LIBRARIES.
+      - `media_editor`: true gives every other folder too -- the staging
+        areas that process (an inbox: "Downloads", "Audio"), with their
+        outputs, and "Extract tracks"'s (EXTRACT_TO) -- and the Torrents and
+        Downloads tabs (qBittorrent and pyLoad).
   * other names, opt-in flags, off unless set true: `publish` (move things
     between the Media panel's folders). Albums and Documents folders (folder_access.py) and
     calendars (services/calendar.py) answer to their owners and whoever they
@@ -54,7 +57,7 @@ from urllib.parse import unquote
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.requests import HTTPConnection
 
-from api.config import API_DATA_DIR, MOVIES_KEY, STAGING, USERS_DATA, USERS_PATH
+from api.config import API_DATA_DIR, EXTRACT_TO, MOVIES_KEY, STAGING, USERS_DATA, USERS_PATH
 from api.passwords import hash_password, password_matches, password_problem
 
 
@@ -303,11 +306,14 @@ def granted(user: str) -> dict[str, bool]:
 # Area keys as the panel and movie_prep use them: ":movies" the films, ":music",
 # ":images", ":documents"; a staging area by its name, its output as "<name>:library".
 LIBRARIES = {MOVIES_KEY: "Movies", ":music": "Music", ":images": "Images", ":documents": "Documents"}
-MOVIES, MUSIC, MEDIA_EDITOR = "movies", "music", "media_editor"
+MOVIES, MUSIC, PLEX, MEDIA_EDITOR = "movies", "music", "plex_libraries", "media_editor"
 IMAGE_ALLOCATION, DOC_ALLOCATION = "image_allocation", "doc_allocation"
 # Library -> the flag or the space (GB) that gives it.
 _LIBRARY_FLAG = {MOVIES_KEY: MOVIES, ":music": MUSIC}
 _LIBRARY_SPACE = {":images": IMAGE_ALLOCATION, ":documents": DOC_ALLOCATION}
+# The staging areas that are only a library: no inbox (nothing lands there to
+# be processed) and not where "Extract tracks" puts what it pulls out.
+PLEX_LIBRARIES = {n for n, c in STAGING.items() if not c.get("inbox") and n != EXTRACT_TO}
 
 
 def _allocation(user: str, key: str) -> float:
@@ -330,7 +336,7 @@ def image_allocation(user: str) -> float:
 
 def _has_media(user: str) -> bool:
     """Whether the user may see at least one of the Media panel's folders."""
-    return any(has_permission(user, f) for f in (MOVIES, MUSIC, MEDIA_EDITOR)) \
+    return any(has_permission(user, f) for f in (MOVIES, MUSIC, PLEX, MEDIA_EDITOR)) \
         or any(_allocation(user, k) > 0 for k in _LIBRARY_SPACE.values())
 
 
@@ -342,6 +348,8 @@ def may_see_media(user: str, area: str) -> bool:
         return has_permission(user, _LIBRARY_FLAG[name])
     if name in _LIBRARY_SPACE:
         return _allocation(user, _LIBRARY_SPACE[name]) > 0
+    if name in PLEX_LIBRARIES and has_permission(user, PLEX):
+        return True
     return has_permission(user, MEDIA_EDITOR)
 
 
