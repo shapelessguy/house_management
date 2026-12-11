@@ -129,6 +129,9 @@ function ShareRows({ share }: { share: NativeShare }) {
   );
 }
 
+// The outcomes whose message says to tap Start over.
+const START_OVER = new Set(["phone_missing", "phone_empty", "server_empty", "too_many_deletes"]);
+
 // The codes Sync.kt reports a sync's outcome with ("done" is plural, apart).
 const SYNC_CODES = new Set(["no_folder", "no_rclone", "need_access", "offline", "signed_out", "cannot_create",
   "keep_failed", "applied", "up_to_date", "too_long", "refused", "lost_track", "phone_empty", "server_empty", "phone_missing",
@@ -153,6 +156,11 @@ function SyncRows({ sync }: { sync: NativeSync }) {
       : s.code;  // from an older app: its own words
     return `${when} · ${how}`;
   };
+  const syncButton = (
+    <button type="button" className="ghost icon-btn" disabled={sync.running}
+            title={t("phone_sync_now")} aria-label={t("phone_sync_now")}
+            onClick={() => send("sync.now")}><Icon name="sync" size={18} className="" /></button>
+  );
   return (
     <>
       <label className="settings-row">
@@ -175,32 +183,35 @@ function SyncRows({ sync }: { sync: NativeSync }) {
             <button type="button" onClick={() => send("sync.access")}>{t("phone_sync_access")}</button>
           </div>
         )}
-        <div className="settings-row">
-          {sync.running && sync.total ? (
-            // How far: the bar by size (what decides how long it takes),
-            // the files under it.
-            <span className="sync-progress">
-              <span className="sync-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
-                    aria-valuenow={Math.round(100 * (sync.bytes ?? 0) / sync.total)}>
-                <span style={{ width: `${Math.min(100, 100 * (sync.bytes ?? 0) / sync.total)}%` }} />
-              </span>
-              <small>{t("phone_sync_progress", {
-                size: `${size(sync.bytes ?? 0)} / ${size(sync.total)}`,
-                files: `${sync.files ?? 0} / ${sync.filesTotal ?? 0}`,
-              })}</small>
+        {sync.running && sync.total ? (
+          // How far: the bar by size (what decides how long it takes), level
+          // with the button, the size and the files under both.
+          <div className="settings-row sync-running">
+            <span className="sync-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+                  aria-valuenow={Math.round(100 * (sync.bytes ?? 0) / sync.total)}>
+              <span style={{ width: `${Math.min(100, 100 * (sync.bytes ?? 0) / sync.total)}%` }} />
             </span>
-          ) : (
+            {syncButton}
+            <small className="sync-detail">{t("phone_sync_progress", {
+              size: `${size(sync.bytes ?? 0)} / ${size(sync.total)}`,
+              files: `${sync.files ?? 0} / ${sync.filesTotal ?? 0}`,
+            })}</small>
+          </div>
+        ) : (
+          <div className="settings-row">
             <span className={sync.ok === false ? "error" : ""}>{syncStatus(sync)}</span>
-          )}
-          <span className="settings-icons">
-            <button type="button" className="ghost icon-btn" disabled={sync.running}
-                    title={t("phone_sync_now")} aria-label={t("phone_sync_now")}
-                    onClick={() => send("sync.now")}><Icon name="sync" size={18} className="" /></button>
-            <button type="button" className="ghost icon-btn" disabled={sync.running}
-                    title={t("phone_sync_startover")} aria-label={t("phone_sync_startover")}
-                    onClick={() => send("sync.now", { startOver: true })}><Icon name="restart" size={18} className="" /></button>
-          </span>
-        </div>
+            {syncButton}
+          </div>
+        )}
+        {/* Start over (a merge of both sides that deletes nothing) only when
+            the last sync stopped and says to use it. */}
+        {!sync.running && START_OVER.has(sync.code) && (
+          <div className="settings-row sync-startover">
+            <button type="button" onClick={() => send("sync.now", { startOver: true })}>
+              <Icon name="restart" size={16} className="" /> {t("phone_sync_startover")}
+            </button>
+          </div>
+        )}
       </>}
     </>
   );

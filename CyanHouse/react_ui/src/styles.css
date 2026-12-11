@@ -4270,10 +4270,12 @@ html.share-window, html.share-window body { background: transparent; }
 
 /* The phone sync's progress (SettingsDialog SyncRows): a bar by size, the
    size and the files under it. */
-.sync-progress { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+.settings-row.sync-running { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; row-gap: 4px; }
+.sync-detail { grid-column: 1 / -1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sync-startover { justify-content: flex-end; }
+.sync-startover button { display: inline-flex; align-items: center; gap: 6px; }
 .sync-bar { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .sync-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.6s ease-out; }
-.sync-progress small { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* A settings row never gets wider than the screen: a long word (a path in
    a sync error) breaks instead of pushing the controls off the right. */
