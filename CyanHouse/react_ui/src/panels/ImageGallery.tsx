@@ -808,7 +808,7 @@ function GalleryMenu({ items }: { items: MenuItem[] }) {
 
 /** A file's type, as the short tag on its tile ("PDF", "DOCX") and the
  *  colour family it is drawn in. */
-function docType(name: string): { ext: string; tone: string } {
+export function docType(name: string): { ext: string; tone: string } {
   const m = /\.([a-z0-9]{1,5})$/i.exec(name);
   const ext = m ? m[1].toLowerCase() : "";
   const tone = ext === "pdf" ? "pdf"
