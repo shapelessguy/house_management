@@ -169,6 +169,12 @@ def access(user: str, area: str, folder: str) -> dict:
         return {"mode": "private", "owner": None, "level": "none", "from": None,
                 "can_share": False, "home": False}
     home = _home(folder)
+    if home is not None and home.startswith("."):
+        # The server's own (the bin, .bin): nobody's to open by path -- a
+        # deleted folder's rule goes into the bin with it, and must not keep
+        # showing it to whoever it was shared with.
+        return {"mode": "private", "owner": None, "level": "none", "from": None,
+                "can_share": False, "home": False}
     if home is None:
         # The top: everyone sees it (the folders in it say what they show),
         # nobody changes it.
@@ -343,7 +349,20 @@ def filter_listing(user: str, area: str, files: list[dict]) -> list[dict]:
             if area == VAULT_AREA and (_dir(area, f["path"]) / VAULT).is_file():
                 f["vault"] = True
         out.append(f)
-    return out
+    # A folder's size and count are what this user sees of it: what is in a
+    # folder hidden from them is not even counted.
+    sizes: dict[str, int] = {}
+    children: dict[str, int] = {}
+    for f in out:
+        parent = f["path"].rpartition("/")[0]
+        children[parent] = children.get(parent, 0) + 1
+        if f.get("kind") != "folder":
+            walk = parent
+            while walk:
+                sizes[walk] = sizes.get(walk, 0) + (f.get("size") or 0)
+                walk = walk.rpartition("/")[0]
+    return [{**f, "size": sizes.get(f["path"], 0), "children": children.get(f["path"], 0)}
+            if f.get("kind") == "folder" else f for f in out]
 
 
 def rule_here(area: str, folder: str) -> dict:
