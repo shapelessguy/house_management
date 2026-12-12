@@ -939,7 +939,7 @@ export const it: Dict = {
   mv_subtitles: "Sottotitoli",
   mv_off: "spenti",
   bin_note: "Eliminati qui, dal drive o dalla sincronizzazione del telefono. Spariscono per sempre dopo {days} giorni.",
-  bin_note_images: "Foto e video eliminati, solo i tuoi. Spariscono per sempre dopo {days} giorni.",
+  bin_note_images: "Foto e video eliminati dalla tua cartella, da te o da chi hai autorizzato. Spariscono per sempre dopo {days} giorni.",
   bin_today: "Oggi",
   bin_yesterday: "Ieri",
   bin_days_left_one: "{n} giorno rimasto",

@@ -152,6 +152,8 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   const setKeep = (path: string, keep: boolean) =>
     api.phoneKeep(path, keep).then((r) => setPhoneRules(r.paths)).catch((e) => window.alert(String(e)));
   // Each folder's access, from the listing (the server attaches it).
+  // Inside this user's own folder of Images (its top folder is theirs).
+  const ownTop = (path: string) => !!accessOf.get(path.split("/")[0])?.can_share;
   const accessOf = useMemo(() => {
     const m = new Map<string, FolderAccess>();
     for (const f of files) if (f.kind === "folder" && f.access) m.set(f.path, f.access);
@@ -650,6 +652,7 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   // The path bar's menu: what can be done here, each only where it may be.
   // Not the top: in Documents that is the user's own folder, which stays.
   const deletable = !!at && at !== top && !!onRemove && pickable.has(at);
+  const inMine = !!at && ownTop(at);
   // Earth sync: this folder kept on the phone or not, and with it all that
   // is in it -- the user's own folder too (then the whole of it).
   const hereOnPhone = !!docs && !!at && onPhone(at);
@@ -679,7 +682,8 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
       if (!name || name === was) return;
       onRenameFolder(at, name).then((to) => { if (to) go(to); });
     } },
-    !!(docs?.onBin ?? onBin) && { key: "bin", icon: "trash", label: t("bin_title"), run: (docs?.onBin ?? onBin)! },
+    // Images' bin is each user's own: only in their own folder.
+    !!(docs?.onBin ?? (inMine && onBin)) && { key: "bin", icon: "trash", label: t("bin_title"), run: (docs?.onBin ?? onBin)! },
   ].filter(Boolean) as MenuItem[];
 
   return (

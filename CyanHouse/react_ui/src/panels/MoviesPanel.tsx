@@ -1886,9 +1886,9 @@ export function MoviesPanel() {
     </span>
   );
   // Documents' bin (BinDialog): a button in the folder view; the gallery
-  // has it in its ⋮ menu instead.
-  const binKind: BinKind | null = tab === ":documents" && docsView === "folders" && canEditArea(":documents") ? "documents"
-    : tab === ":images" && imagesView === "folders" && canEditArea(":images") ? "images" : null;
+  // has it in its ⋮ menu instead. Images' is each user's own: on their own
+  // folder (its right-click menu, the gallery's ⋮ inside it).
+  const binKind: BinKind | null = tab === ":documents" && docsView === "folders" && canEditArea(":documents") ? "documents" : null;
   const binButton = binKind && (
     <button className="ghost mv-binbtn" title={tr("bin_open")} aria-label={tr("bin_open")} onClick={() => setBinOpen(binKind)}>
       <Icon name="trash" size={16} className="" />
@@ -2243,6 +2243,7 @@ export function MoviesPanel() {
                     activeMovieId={selected?.id ?? null}
                     canEdit={canEditArea(pane.key)}
                     onShare={SHARED.has(pane.key) ? (path) => setSharing({ area: pane.key, path }) : undefined}
+                    onBin={pane.key === ":images" && canEditArea(":images") ? () => setBinOpen("images") : undefined}
                     rootLevel={SHARED.has(pane.key) ? "see" : undefined}
                     onPick={(f) => pickFile(f, pane.key)}
                     onPlay={(f) => {

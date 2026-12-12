@@ -9,8 +9,7 @@ Whose space a file takes:
   * Documents: the user whose folder it is in (Documents/<user>), the bin
     (.bin) and uploads under way included.
   * Images: the same, the user whose folder it is in (Images/<user>,
-    folder_access.py), whoever put it there -- and in the bin, the user
-    whose folder it was deleted from (.bin/<batch>/<user>/...).
+    folder_access.py), whoever put it there, their bin included.
 
 What each user has is counted by walking the library -- a second or so for
 twenty thousand pictures -- again after any change this process makes
@@ -86,14 +85,6 @@ def _walk(area: str) -> dict[str | None, int]:
 
     for top in os.scandir(root):
         if not top.is_dir(follow_symlinks=False):
-            continue
-        if area != folder_access.PRIVATE and top.name == ".bin":
-            # Images' bin: each batch holds things at their old paths.
-            for batch in os.scandir(top.path):
-                if batch.is_dir(follow_symlinks=False):
-                    for home in os.scandir(batch.path):
-                        if home.is_dir(follow_symlinks=False):
-                            add(home.name, tree(home.path))
             continue
         add(top.name, tree(top.path))
     return out

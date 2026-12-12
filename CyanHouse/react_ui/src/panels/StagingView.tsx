@@ -519,7 +519,7 @@ const OPEN_MAX = 20;
 
 export function FileTree({
   area, files, query, activePath, activeMovieId, canEdit, onPick, marks, onPlay, actions,
-  picked, onPicked, destinations, acceptsFrom, pickOnMove = true, loading = false, onShare, rootLevel, onNewVault,
+  picked, onPicked, destinations, acceptsFrom, pickOnMove = true, loading = false, onShare, rootLevel, onNewVault, onBin,
   onDropOnVault, rootFolder, renameReq,
 }: {
   /** The selection bar's Rename (a phone has no right-click menu): put this
@@ -543,6 +543,8 @@ export function FileTree({
   /** Open an album's sharing (Images library): offered on folders whose
    *  `access` says this user may change it. */
   onShare?: (folder: string) => void;
+  /** The user's own bin, offered on their own folder (Images). */
+  onBin?: () => void;
   /** What this user may do at the top of the tree, where folders carry an
    *  `access` of their own (Images): everyone may start an album there, only
    *  admins manage loose files. Without it, `canEdit` decides everywhere. */
@@ -1234,6 +1236,9 @@ export function FileTree({
                   <button onClick={() => { onShare(file.path); setMenu(null); }}>
                     {t("st_sharing")} <span className="muted">{ACCESS_ICON[file.access.mode]}</span>
                   </button>
+                )}
+                {!many && file.access?.home && file.access.can_share && onBin && (
+                  <button onClick={() => { onBin(); setMenu(null); }}>{t("bin_title")}</button>
                 )}
                 <button
                   disabled={!mayManage || many}

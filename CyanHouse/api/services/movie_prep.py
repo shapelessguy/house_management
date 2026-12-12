@@ -2025,8 +2025,8 @@ def resolve_conflict(from_area: str, rel: str, to_area: str, dest_rel: str,
 
 def delete_entry(area_name: str, rel: str, user: str | None = None) -> dict:
     """Delete a file, or a folder and everything in it. For good -- but in
-    Documents, to the user's bin (services/doc_bin.py), and in Images, to
-    the bin of `user`, who deletes (services/images_bin.py).
+    Documents and Images, to the bin of the user whose folder it is in
+    (services/doc_bin.py, services/images_bin.py).
 
     Not moved to `.trash` like `execute` does with the sources it replaces:
     that exists because a remux can go wrong in ways you only notice later,
@@ -2048,10 +2048,12 @@ def delete_entry(area_name: str, rel: str, user: str | None = None) -> dict:
             raise PrepError(str(e), e.status)
         _bump(path.parent)
         return {**done, "path": rel}
-    if area_name == ":images" and user:
+    if area_name == ":images":
+        # To the bin of whoever's folder it is in (services/images_bin.py).
+        owner, _, inner = rel.strip().strip("/").partition("/")
         from api.services import images_bin
         try:
-            done = images_bin.to_bin(user, rel.strip().strip("/"))
+            done = images_bin.to_bin(owner, inner)
         except images_bin.BinError as e:
             raise PrepError(str(e), e.status)
         _bump()

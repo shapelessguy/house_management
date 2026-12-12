@@ -169,10 +169,10 @@ def access(user: str, area: str, folder: str) -> dict:
         return {"mode": "private", "owner": None, "level": "none", "from": None,
                 "can_share": False, "home": False}
     home = _home(folder)
-    if home is not None and home.startswith("."):
-        # The server's own (the bin, .bin): nobody's to open by path -- a
-        # deleted folder's rule goes into the bin with it, and must not keep
-        # showing it to whoever it was shared with.
+    if home is not None and (home.startswith(".") or ".bin" in folder.split("/")):
+        # The server's own, and a user's bin (.bin): nobody's to open by
+        # path -- a deleted folder's rule goes into the bin with it, and must
+        # not keep showing it to whoever it was shared with.
         return {"mode": "private", "owner": None, "level": "none", "from": None,
                 "can_share": False, "home": False}
     if home is None:

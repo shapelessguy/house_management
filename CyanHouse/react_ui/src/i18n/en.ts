@@ -948,7 +948,7 @@ export const en = {
   mv_subtitles: "Subtitles",
   mv_off: "off",
   bin_note: "Deleted here, on the drive or by the phone’s sync. Gone for good after {days} days.",
-  bin_note_images: "Deleted pictures and videos, only yours. Gone for good after {days} days.",
+  bin_note_images: "Pictures and videos deleted from your folder, by you or by someone you let manage it. Gone for good after {days} days.",
   bin_today: "Today",
   bin_yesterday: "Yesterday",
   bin_days_left_one: "{n} day left",

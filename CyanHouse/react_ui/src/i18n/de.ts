@@ -939,7 +939,7 @@ export const de: Dict = {
   mv_subtitles: "Untertitel",
   mv_off: "aus",
   bin_note: "Hier, über das Laufwerk oder durch die Synchronisierung des Handys gelöscht. Nach {days} Tagen endgültig weg.",
-  bin_note_images: "Gelöschte Fotos und Videos, nur deine. Nach {days} Tagen endgültig weg.",
+  bin_note_images: "Aus deinem Ordner gelöschte Fotos und Videos, von dir oder von jemandem, dem du es erlaubt hast. Nach {days} Tagen endgültig weg.",
   bin_today: "Heute",
   bin_yesterday: "Gestern",
   bin_days_left_one: "noch {n} Tag",
