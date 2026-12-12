@@ -936,6 +936,29 @@ function MovePicker({ folders, onPick, onClose }: {
   }, [onClose]);
   const f = filter.trim().toLowerCase();
   const list = f ? folders.filter((p) => p.toLowerCase().includes(f)) : folders;
+  // Unfiltered, as a tree: the folders a destination is in come above it,
+  // greyed and not clickable (a folder shared deep inside someone else's,
+  // such as one in webe_m2/Family, still shows where it is). Sorted folder
+  // by folder, so a child sits under its own parent ("a/x" after "a", not
+  // after "a b").
+  const rows = useMemo(() => {
+    if (f) return list.map((p) => ({ p, parent: false }));
+    const can = new Set(folders);
+    const all = new Set(folders);
+    for (const p of folders) {
+      const parts = p.split("/");
+      for (let i = 1; i < parts.length; i++) all.add(parts.slice(0, i).join("/"));
+    }
+    const cmp = (a: string, b: string) => {
+      const x = a ? a.split("/") : [], y = b ? b.split("/") : [];
+      for (let i = 0; i < Math.min(x.length, y.length); i++) {
+        const c = byName(x[i], y[i]);
+        if (c) return c;
+      }
+      return x.length - y.length;
+    };
+    return [...all].sort(cmp).map((p) => ({ p, parent: !can.has(p) }));
+  }, [folders, f]);
   return (
     <div ref={box} className="ig-picker">
       <input autoFocus placeholder={t("ig_filter_folders")} value={filter} onChange={(e) => setFilter(e.target.value)}
@@ -944,8 +967,13 @@ function MovePicker({ folders, onPick, onClose }: {
                if (e.key === "Enter" && list.length === 1) onPick(list[0]);
              }} />
       <div className="ig-pickerlist">
-        {list.map((p) => {
+        {rows.map(({ p, parent }) => {
           const depth = p ? p.split("/").length - 1 : 0;
+          if (parent) return (
+            <span key={p} className="ig-pickparent" title={p} style={{ paddingLeft: 10 + depth * 14 }}>
+              {p.split("/").pop()}
+            </span>
+          );
           return (
             <button key={p || "/"} onClick={() => onPick(p)} title={p || t("ig_top_title")}
                     style={{ paddingLeft: 10 + (f ? 0 : depth * 14) }}>

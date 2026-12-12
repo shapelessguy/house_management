@@ -3656,6 +3656,8 @@ html.phone .ig-scroll { user-select: none; -webkit-user-select: none; -webkit-to
 }
 .ig-pickerlist button:hover { background: var(--panel-2); }
 .ig-pickpath, .ig-picknone { color: var(--muted); font-size: 0.72rem; }
+/* A folder above a destination, shown for the tree only: not a place to move to. */
+.ig-pickparent { padding: 5px 10px; font-size: 0.82rem; color: var(--muted); opacity: 0.7; cursor: default; user-select: none; }
 .ig-picknone { padding: 6px 10px; }
 .ig-selbar .danger.armed { background: #7a1f1f; color: #fff; font-weight: 600; }
 /* A phone's selection: the whole path bar, one row -- ✕ and the count, then

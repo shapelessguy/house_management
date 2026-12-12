@@ -1,9 +1,10 @@
-"""How big each picture is — so a gallery can draw every tile at its final
-shape before a single thumbnail has arrived, instead of tiles growing and
-the page jumping as they load.
+"""How big each picture and video is — so a gallery can draw every tile at
+its final shape before a single thumbnail has arrived, instead of tiles
+growing and the page jumping as they load, and so a thumbnail fills its tile
+(a tile of a guessed shape leaves strips round the picture inside it).
 
 Kept in a small SQLite database (path, size, time, width, height), in step
-with the Images folder however things got there — the panel, a copy over
+with the Images and Documents folders however things got there — the panel, a copy over
 the network, a script, a drive plugged back in:
 
   * the kernel says when something in the folder changes (inotify, one watch
@@ -25,19 +26,26 @@ Sizes are read from the files' headers (a few KB each, no decoding, no
 Pillow): JPEG, PNG, GIF, WebP and BMP. A JPEG's EXIF orientation is
 honoured — a phone photo taken upright is stored sideways with a flag
 saying so, and is shown (and thumbnailed) upright, so its width and height
-are swapped here.
+are swapped here. A video's size comes from ffprobe (about 0.07 s each, once
+per file), and so does its rotation: a phone video filmed upright is stored
+sideways with a rotation of ±90, and is swapped the same way.
 """
+import json
 import os
 import sqlite3
+import subprocess
 import time
 import struct
 import threading
 from pathlib import Path
 
-from api.config import API_DATA_DIR, IMAGE_DIR
+from api.config import API_DATA_DIR, DOCUMENTS_DIR, IMAGE_DIR
 from api.services import fs_watch
+from api.services.movies import VIDEO_EXT
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+# The libraries whose galleries draw tiles: each kept in step on its own.
+ROOTS = [d for d in (IMAGE_DIR, DOCUMENTS_DIR) if d is not None]
 SETTLE = 2.0          # seconds of quiet after a change before scanning
 SAFETY = 15 * 60      # a scan at least this often, flag or not
 
@@ -125,6 +133,29 @@ def _read(path: Path) -> tuple[int, int] | None:
     return None
 
 
+def _video(path: Path) -> tuple[int, int] | None:
+    """A video's width and height as it is shown: its first video stream's,
+    swapped when the file says to turn it a quarter turn."""
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height:stream_side_data=rotation:stream_tags=rotate", "-of", "json", str(path)],
+            capture_output=True, text=True, timeout=30)
+        st = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    w, h = st.get("width"), st.get("height")
+    if not w or not h:
+        return None
+    rot = next((d.get("rotation") for d in st.get("side_data_list") or [] if "rotation" in d),
+               (st.get("tags") or {}).get("rotate", 0))
+    try:
+        rot = int(float(rot))
+    except (TypeError, ValueError):
+        rot = 0
+    return (h, w) if rot % 180 == 90 else (w, h)
+
+
 def _db() -> sqlite3.Connection:
     global _conn
     if _conn is None:
@@ -146,8 +177,8 @@ def known(root: Path) -> dict[str, tuple[int, int, int, int]]:
 
 
 def sync(root: Path) -> int:
-    """Bring the database in step with the pictures under `root`: read the
-    new and changed ones, forget the gone ones. How many rows changed."""
+    """Bring the database in step with the pictures and videos under `root`:
+    read the new and changed ones, forget the gone ones. How many rows changed."""
     if not root.is_dir():
         return 0   # the drive is away: keep what is known until it is back
     have = known(root)
@@ -157,7 +188,8 @@ def sync(root: Path) -> int:
         # A set: the ntfs3 driver repeats names in a folder being written to.
         dirnames[:] = sorted({d for d in dirnames if not d.startswith(".") and d != ".trash"})
         for name in set(filenames):
-            if name.startswith(".") or os.path.splitext(name)[1].lower() not in IMAGE_EXT:
+            ext = os.path.splitext(name)[1].lower()
+            if name.startswith(".") or (ext not in IMAGE_EXT and ext not in VIDEO_EXT):
                 continue
             path = os.path.join(dirpath, name)
             try:
@@ -169,7 +201,7 @@ def sync(root: Path) -> int:
             if row and row[0] == st.st_size and row[1] == int(st.st_mtime):
                 continue
             try:
-                wh = _read(Path(path)) or (0, 0)
+                wh = (_video(Path(path)) if ext in VIDEO_EXT else _read(Path(path))) or (0, 0)
             except OSError:
                 wh = (0, 0)
             fresh.append((path, st.st_size, int(st.st_mtime), wh[0], wh[1]))
@@ -199,17 +231,17 @@ def _is_changed() -> bool:
 _wake = threading.Event()
 
 
-def _watch_loop() -> None:
-    """Arm inotify on the Images folder, and set the flag on every change.
+def _watch_loop(root: Path) -> None:
+    """Arm inotify on a library's folder, and set the flag on every change.
     When the folder goes away (the drive), wait for it and arm again."""
     while True:
-        if not IMAGE_DIR.is_dir():
+        if not root.is_dir():
             time.sleep(10)
             continue
         try:
-            w = fs_watch.Watch(IMAGE_DIR)
+            w = fs_watch.Watch(root)
         except OSError as e:
-            print(f"image_dims: cannot watch {IMAGE_DIR} ({e}); scanning on a timer only")
+            print(f"image_dims: cannot watch {root} ({e}); scanning on a timer only")
             return
         # Whatever happened while nothing was watching.
         _set_changed(True)
@@ -220,7 +252,7 @@ def _watch_loop() -> None:
                 if changed:
                     _set_changed(True)
                     _wake.set()
-                if lost or not IMAGE_DIR.is_dir():
+                if lost or not root.is_dir():
                     break
         finally:
             w.close()
@@ -240,7 +272,7 @@ def _scan_loop() -> None:
             continue
         _set_changed(False)   # before the walk: a change during it sets it again
         try:
-            if sync(IMAGE_DIR):
+            if sum(sync(root) for root in ROOTS):
                 movie_prep._bump()   # the panel lists the folder again, sizes and all
         except Exception as e:   # tried again at the next change, or the next safety scan
             print(f"image_dims: scan failed ({e})")
@@ -249,7 +281,7 @@ def _scan_loop() -> None:
 
 
 def nudge() -> None:
-    """A listing met a picture the database does not know: scan soon."""
+    """A listing met a picture or video the database does not know: scan soon."""
     _set_changed(True)
     _wake.set()
 
@@ -258,12 +290,15 @@ _threads: list[threading.Thread] = []
 
 
 def start() -> None:
-    """Watch the Images folder and keep the sizes in step, in the background."""
-    if IMAGE_DIR is None or any(t.is_alive() for t in _threads):
+    """Watch the Images and Documents folders and keep the sizes in step, in
+    the background."""
+    if not ROOTS or any(t.is_alive() for t in _threads):
         return
     _set_changed(True)   # the first scan, for what changed while nothing watched
     _wake.set()
-    for target, name in ((_watch_loop, "image-dims-watch"), (_scan_loop, "image-dims-scan")):
-        t = threading.Thread(target=target, name=name, daemon=True)
+    jobs = [(_watch_loop, (root,), f"image-dims-watch-{root.name}") for root in ROOTS]
+    jobs.append((_scan_loop, (), "image-dims-scan"))
+    for target, args, name in jobs:
+        t = threading.Thread(target=target, args=args, name=name, daemon=True)
         t.start()
         _threads.append(t)

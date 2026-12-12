@@ -1586,12 +1586,12 @@ def _browse(area_name: str) -> list[dict]:
     trust."""
     root, _ = area(area_name)
     out: list[dict] = []
-    # Pictures carry their width and height when they are known, so a
-    # gallery can draw each tile at its shape before the thumbnail arrives.
+    # Pictures and videos carry their width and height when they are known,
+    # so a gallery can draw each tile at its shape before the thumbnail arrives.
     # Known = in the database a background scan keeps (image_dims); one it
     # has not seen yet wakes the scan, and the next listing has it.
     from api.services import image_dims
-    dims = image_dims.known(root) if area_name == ":images" else {}
+    dims = image_dims.known(root) if area_name in (":images", ":documents") else {}
     unknown_picture = False
     # Folder sizes are the sum of what is under them, accumulated as the
     # walk goes rather than re-walked per folder.
@@ -1665,7 +1665,7 @@ def _browse(area_name: str) -> list[dict]:
                 "kind": kind,
                 "readable": kind in ("text", "subtitle") and st.st_size <= TEXT_MAX_BYTES,
             }
-            if kind == "image" and area_name == ":images":
+            if kind in ("image", "video") and area_name in (":images", ":documents"):
                 row = dims.get(str(path))
                 if row and row[0] == st.st_size and row[1] == int(st.st_mtime):
                     if row[2] and row[3]:
