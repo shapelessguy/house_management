@@ -26,6 +26,16 @@ _MASK = (_IN["CLOSE_WRITE"] | _IN["MOVED_FROM"] | _IN["MOVED_TO"] | _IN["CREATE"
 _libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
 
 
+def _skipped(name: str) -> bool:
+    """A name a change to which is no change to anyone: what the listings
+    never show (movie_prep.listed -- the server's own files and work in
+    progress, a folder's settings for Windows and KDE). Other names that
+    start with a dot are shown like any other, so they count too. Except
+    a folder's icon for KDE, which the gallery shows (folder_icon)."""
+    from api.services.movie_prep import listed
+    return not listed(name) and name not in (".directory", ".dir_info.ico")
+
+
 class Watch:
     """inotify on a folder and every folder in it."""
 
@@ -38,7 +48,7 @@ class Watch:
         # Each folder's `.directory` icon line as last seen (see events()).
         self.icons: dict[str, str | None] = {}
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in set(dirnames) if not d.startswith(".")]
+            dirnames[:] = [d for d in set(dirnames) if not _skipped(d)]
             self.add(dirpath)
             if ".directory" in filenames:
                 self._icon_changed(os.path.join(dirpath, ".directory"))
@@ -85,9 +95,7 @@ class Watch:
                 if gone == str(self.root):
                     lost = True
                 continue
-            # Dot files are the server's own bookkeeping -- except a folder's
-            # icon for KDE (movie_prep.folder_icon), which the listing shows.
-            if name.startswith(".") and name not in (".directory", ".dir_info.ico"):
+            if _skipped(name):
                 continue
             # Dolphin also keeps each folder's view (mode, sorting) in
             # .directory: only a change to its icon line is a change here,
@@ -99,7 +107,7 @@ class Watch:
             # everything already inside it.
             if mask & _IN["ISDIR"] and mask & (_IN["CREATE"] | _IN["MOVED_TO"]) and wd in self.dirs:
                 for dirpath, dirnames, _ in os.walk(os.path.join(self.dirs[wd], name)):
-                    dirnames[:] = [d for d in set(dirnames) if not d.startswith(".")]
+                    dirnames[:] = [d for d in set(dirnames) if not _skipped(d)]
                     self.add(dirpath)
         return changed, lost
 

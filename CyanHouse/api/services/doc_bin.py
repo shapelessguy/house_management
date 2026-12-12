@@ -167,9 +167,9 @@ def _free_name(p: Path) -> Path:
 
 
 def _changed(path: Path) -> None:
-    """Tell the listings that something under `path` came or went. The
-    file watcher (fs_watch) would usually notice, but it skips names
-    starting with a dot -- a restored .Trash-1000 stayed out of sight."""
+    """Tell the listings that something under `path` came or went, at once
+    rather than when the file watcher (fs_watch) has let the burst of
+    changes settle -- and whatever it may miss."""
     from api.services import movie_prep
     movie_prep._bump(path)
 
