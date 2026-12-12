@@ -428,7 +428,7 @@ async def thumb(area: str = Query(...), path: str = Query(...), w: int = Query(4
 
 
 @router.put("/folder-icon")
-async def set_folder_icon(area: str = Query(...), path: str = Query(...),
+async def set_folder_icon(request: Request, area: str = Query(...), path: str = Query(...),
                           folder: str | None = Query(None),
                           x: float | None = Query(None, ge=0, le=1), y: float | None = Query(None, ge=0, le=1),
                           user: str = Depends(require_user)):
@@ -436,8 +436,9 @@ async def set_folder_icon(area: str = Query(...), path: str = Query(...),
     `folder` (by default the folder `path` is in), for Dolphin, Windows and
     the gallery (api/services/folder_icons.py). A picture gives its middle
     square, or with `x` and `y` the square the viewer placed on it (where
-    along its width and height, 0 to 1). Only someone who may see `path`
-    and manages `folder` may."""
+    along its width and height, 0 to 1). A video gives its thumbnail, or
+    the JPEG in the body: the frame the viewer showed. Only someone who
+    may see `path` and manages `folder` may."""
     _shared_area(area)
     path = path.strip("/")
     target = path.rpartition("/")[0] if folder is None else folder.strip("/")
@@ -450,7 +451,8 @@ async def set_folder_icon(area: str = Query(...), path: str = Query(...),
     from api.services import folder_icons
     try:
         at = (x if x is not None else 0.5, y if y is not None else 0.5) if (x, y) != (None, None) else None
-        return await run_in_threadpool(folder_icons.set_icon, area, path, target, at)
+        frame = await request.body() or None
+        return await run_in_threadpool(folder_icons.set_icon, area, path, target, at, frame)
     except movie_prep.PrepError as e:
         raise _wrap(e)
 

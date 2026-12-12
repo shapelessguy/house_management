@@ -2709,8 +2709,8 @@ export function MoviesPanel() {
           // The picture's folder's icon: whoever manages that folder.
           mayFolderIcon={(f) => !!f.folder && (listings[viewing.area] ?? [])
             .some((x) => x.kind === "folder" && x.path === f.folder && x.access?.level === "manage")}
-          onFolderIcon={async (f, at) => {
-            await api.prepSetFolderIcon(viewing.area, f.path, undefined, at);
+          onFolderIcon={async (f, at, frame) => {
+            await api.prepSetFolderIcon(viewing.area, f.path, undefined, at, frame);
             refreshListing();
           }}
         />

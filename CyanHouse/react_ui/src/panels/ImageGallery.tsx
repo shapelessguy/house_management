@@ -170,14 +170,14 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     return m;
   }, [files]);
   // What the open folder's card shows, for the menu's Use as parent
-  // folder's icon: its own icon, or the picture on its cover (as albums
-  // pick it: the first of the shallowest folder in it).
+  // folder's icon: its own icon, or the picture or video on its cover (as
+  // albums pick it: the first of the shallowest folder in it).
   const hereCover = useMemo(() => {
     if (!at) return null;
     if (iconOf.has(at)) return at;
     let best: StagedFile | null = null, bestDepth = Infinity;
     for (const f of files) {
-      if (f.kind !== "image" || !(f.folder === at || f.folder.startsWith(at + "/"))) continue;
+      if (!(f.kind === "image" || isVideo(f)) || !(f.folder === at || f.folder.startsWith(at + "/"))) continue;
       const depth = f.folder === at ? 0 : f.folder.slice(at.length + 1).split("/").length;
       if (depth < bestDepth || (depth === bestDepth && best && byName(f.path, best.path) < 0)) { best = f; bestDepth = depth; }
     }
@@ -1065,8 +1065,9 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
    *  manage it); `onFolderIcon` makes the picture that icon. */
   mayFolderIcon?: (file: StagedFile) => boolean;
   /** `at`: where the square picked on the picture is (0-1 along its
-   *  width and height; see api/services/folder_icons.py). */
-  onFolderIcon?: (file: StagedFile, at: { x: number; y: number }) => Promise<void>;
+   *  width and height; see api/services/folder_icons.py); `frame`, for a
+   *  video, the frame on screen (a JPEG). */
+  onFolderIcon?: (file: StagedFile, at: { x: number; y: number }, frame?: Blob) => Promise<void>;
 }) {
   const { t } = useT();
   useBackToClose(onClose);
@@ -1102,14 +1103,16 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   const [cropSaving, setCropSaving] = useState(false);
   useEffect(() => {
     if (!crop) return;
-    // The picture as drawn: the <img> box, less what object-fit: contain
-    // leaves empty around it.
+    // The picture (or the video's frame) as drawn: its element's box,
+    // less what object-fit: contain leaves empty around it.
     const measure = () => {
-      const el = imgRef.current;
-      if (!el || !el.naturalWidth) return;
+      const v = videoRef.current, i = imgRef.current;
+      const el = v ?? i;
+      const nw = v ? v.videoWidth : i?.naturalWidth ?? 0, nh = v ? v.videoHeight : i?.naturalHeight ?? 0;
+      if (!el || !nw || !nh) return;
       const r = el.getBoundingClientRect();
-      const k = Math.min(r.width / el.naturalWidth, r.height / el.naturalHeight);
-      const w = el.naturalWidth * k, h = el.naturalHeight * k;
+      const k = Math.min(r.width / nw, r.height / nh);
+      const w = nw * k, h = nh * k;
       setCropBox({ left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, w, h });
     };
     measure();
@@ -1144,11 +1147,12 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
     return () => window.removeEventListener("resize", place);
   }, [paused, file?.path]);
   useEffect(() => { setLoaded(false); setMenu(null); setActions(null); setIconNote(null); setCrop(null); setPaused(false); setPosterNote(""); setZoom({ s: 1, x: 0, y: 0 }); }, [file?.path]);
-  const usePoster = async () => {
+  /** The video's frame exactly as shown, no wider than 1920 (thumbnails
+   *  are at most 960), and under the 1 MB the site takes in one request
+   *  (nginx): a JPEG, or null. */
+  const grabFrame = async (): Promise<Blob | null> => {
     const v = videoRef.current;
-    if (!v || !onPoster || !v.videoWidth) return;
-    // The frame exactly as shown, no wider than 1920 (thumbnails are at most
-    // 960), and under the 1 MB the site takes in one request (nginx).
+    if (!v || !v.videoWidth) return null;
     const scale = Math.min(1, 1920 / v.videoWidth);
     const c = document.createElement("canvas");
     c.width = Math.round(v.videoWidth * scale);
@@ -1159,6 +1163,11 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
       jpeg = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", quality));
       if (!jpeg || jpeg.size < 950_000) break;
     }
+    return jpeg;
+  };
+  const usePoster = async () => {
+    if (!videoRef.current || !onPoster) return;
+    const jpeg = await grabFrame();
     if (!jpeg) { setPosterNote(t("ig_no_frame")); return; }
     setPosterNote(t("saving"));
     try {
@@ -1287,19 +1296,26 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
 
   if (!file) return null;
   const mayRemove = !!onDelete && !!mayDelete?.(file);
-  const mayIcon = file.kind === "image" && !!file.folder && !!onFolderIcon && !!mayFolderIcon?.(file);
+  const mayIcon = (file.kind === "image" || isVideo(file)) && !!file.folder && !!onFolderIcon && !!mayFolderIcon?.(file);
   // Use as folder icon: first the square, on the picture.
   const makeIcon = () => {
     setActions(null);
     setIconNote(null);
     setZoom({ s: 1, x: 0, y: 0 });
+    // A video holds still on the frame the square is placed on.
+    videoRef.current?.pause();
     setCrop({ x: 0.5, y: 0.5 });
   };
   async function saveCrop() {
     if (!crop || cropSaving) return;
     setCropSaving(true);
     try {
-      await onFolderIcon!(file, crop);
+      let frame: Blob | undefined;
+      if (isVideo(file)) {
+        frame = (await grabFrame()) ?? undefined;
+        if (!frame) throw new Error(t("ig_no_frame"));
+      }
+      await onFolderIcon!(file, crop, frame);
       setCrop(null);
       setIconNote({ text: t("ig_folder_icon_set") });
     } catch (e) {
@@ -1402,9 +1418,9 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
              className={"iv-img" + (loaded ? " in" : "") + (zoomed ? " zoomed" : "") + (gesturing ? " gesturing" : "")}
              style={zoomed ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` } : undefined}
              alt={file.name} onLoad={() => setLoaded(true)} draggable={false}
-             onClick={(e) => { e.stopPropagation(); setMenu(null); if (crop) cropTo(e.clientX, e.clientY); }} onContextMenu={openMenu} />
+             onClick={(e) => { e.stopPropagation(); setMenu(null); }} onContextMenu={openMenu} />
       )}
-      {isVideo(file) && paused && onPoster && mayOwn?.(file) && (
+      {isVideo(file) && paused && !crop && onPoster && mayOwn?.(file) && (
         <div className="iv-poster" style={posterTop === null ? undefined : { top: posterTop, bottom: "auto" }}
              onClick={(e) => e.stopPropagation()}>
           <button onClick={usePoster} disabled={posterNote === t("saving")}
@@ -1424,6 +1440,12 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
             {deleting ? t("ig_deleting") : menu.armed ? t("ig_delete_name_confirm", { name: file.name }) : `🗑 ${t("delete")}`}
           </button>
         </div>
+      )}
+      {/* While the square is picked, a tap anywhere moves it there: the
+          picture (or the video, which would play) under it gets none. */}
+      {crop && (
+        <div className="iv-cropcatch" onClick={(e) => { e.stopPropagation(); cropTo(e.clientX, e.clientY); }}
+             onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()} />
       )}
       {square && (
         <div className={"iv-crop" + (cropDrag.current ? " dragging" : "")}

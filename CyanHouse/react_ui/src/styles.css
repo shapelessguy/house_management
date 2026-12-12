@@ -3703,6 +3703,7 @@ html.phone .mv-intro { padding: 18px 16px 24px; }
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
 .iv-crop.dragging { cursor: grabbing; }
+.iv-cropcatch { position: fixed; inset: 0; z-index: 2; cursor: crosshair; touch-action: none; }
 .iv-cropbar { z-index: 4; }
 /* ── phone ───────────────────────────────────────────────── */
 /* Phone mode: every rule here and elsewhere starting `html.phone` -- see

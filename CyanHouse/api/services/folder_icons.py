@@ -48,8 +48,11 @@ def _png(src: Path | bytes, size: int, at: tuple[float, float] | None = None) ->
         vf = (f"crop=w='{side}':h='{side}':x='(iw-{side})*{fx:.4f}':y='(ih-{side})*{fy:.4f}',"
               f"scale={size}:{size}:flags=lanczos,format=rgba")
     piped = isinstance(src, bytes)
+    # In memory: a PNG (the 256 one, made here) or a JPEG (a video's frame
+    # as the viewer showed it).
+    fmt = "png_pipe" if piped and src[:8] == b"\x89PNG\r\n\x1a\n" else "jpeg_pipe"
     r = subprocess.run([FFMPEG, *([] if piped else ["-nostdin"]), "-v", "error",
-                        *(["-f", "png_pipe", "-i", "pipe:0"] if piped else ["-i", str(src)]),
+                        *(["-f", fmt, "-i", "pipe:0"] if piped else ["-i", str(src)]),
                         "-frames:v", "1", "-vf", vf, "-f", "image2pipe", "-c:v", "png", "pipe:1"],
                        input=src if piped else None, capture_output=True, timeout=60)
     if r.returncode or not r.stdout:
@@ -121,12 +124,14 @@ def _find(folder: Path, name: str) -> Path:
 
 
 def set_icon(area_name: str, rel: str, folder_rel: str | None = None,
-             at: tuple[float, float] | None = None) -> dict:
+             at: tuple[float, float] | None = None, frame: bytes | None = None) -> dict:
     """Make `rel` the icon of the folder `folder_rel` (by default, the one
     `rel` is in). `rel` is a picture -- its middle square, or the one at
-    `at` (see _png) -- or a folder with an icon of its own
-    (movie_prep.folder_icon), whose icon is then taken as it is. The
-    caller has checked that the user may see `rel` and manages the folder."""
+    `at` (see _png) -- a video -- the frame its owner picked as its
+    thumbnail, or its first, or `frame` (a JPEG of the one the viewer
+    showed) -- or a folder with an icon of its own (movie_prep.folder_icon),
+    whose icon is then taken as it is. The caller has checked that the
+    user may see `rel` and manages the folder."""
     src = movie_prep.resolve_entry(area_name, rel)
     root = Path(movie_prep.area(area_name)[0]).resolve()
     folder = movie_prep.resolve_entry(area_name, folder_rel) if folder_rel is not None else src.parent
@@ -137,19 +142,34 @@ def set_icon(area_name: str, rel: str, folder_rel: str | None = None,
     if src == folder:
         raise PrepError("a folder cannot be its own icon", 400)
 
+    kind = None if src.is_dir() else movie_prep.file_kind(src)
+    picture: Path | bytes = src
+    if frame is not None and kind != "video":
+        raise PrepError("a frame comes from a video", 400)
     if src.is_dir():
         icon = movie_prep.folder_icon(src)
         if not icon:
             raise PrepError("that folder has no icon of its own", 400)
         # An .ico as it is, all its sizes; another picture made into one.
         data = icon.read_bytes() if icon.suffix.lower() == ".ico" else None
-        src = icon
-    elif movie_prep.file_kind(src) != "image":
-        raise PrepError("only a picture can be a folder's icon", 400)
+        picture = icon
+    elif kind == "video":
+        data = None
+        if frame is not None:
+            picture = frame
+        else:
+            # The frame its owner picked (as thumbs.thumbnail shows it), or
+            # ffmpeg's first one.
+            from api.services import folder_access
+            pid = folder_access.video_poster(area_name, rel) if folder_access.shared(area_name) else None
+            if pid and folder_access.poster_path(pid).is_file():
+                picture = folder_access.poster_path(pid)
+    elif kind != "image":
+        raise PrepError("only a picture or a video can be a folder's icon", 400)
     else:
         data = None
     if data is None:
-        big = _png(src, 256, at)
+        big = _png(picture, 256, at)
         # The smaller sizes from the 256 one: quick, rather than seven
         # reads of a 20-megapixel photo.
         data = _ico([(s, _png(big, s)) for s in SIZES if s != 256] + [(256, big)])
