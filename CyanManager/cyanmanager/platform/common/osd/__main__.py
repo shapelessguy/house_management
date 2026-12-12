@@ -1,5 +1,6 @@
-"""The volume symbol's program: reads {"level": 0..1, "muted": bool, "text": "7"} lines on its
-input (text: the number shown, by default the level in %) and
+"""The volume symbol's program: reads {"level": 0..1, "muted": bool, "text": "7", "caption": "..."}
+lines on its input (text: the number shown, by default the level in %; caption: a line in a
+pill just below the symbol, such as the output just switched to, none if left out) and
 shows the symbol at the bottom of every screen, then fades it out; it quits when its input
 ends, or when the screens change (OsdProcess starts it again). Never takes focus nor clicks.
 """
@@ -12,7 +13,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, QVariantAnimation, Qt, Signal
-from PySide6.QtGui import QGuiApplication, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
 
 HERE = Path(__file__).parent
@@ -23,6 +24,11 @@ UNITS = 16          # squares of the meter
 METER_X, METER_Y = 33, 165
 NUMBER_X, NUMBER_Y = 84, 15      # the volume in %, right-aligned in a box of 3 digits
 SETTLE_MS = 1000    # the screens changed this long ago, and no more since: start anew
+CAPTION_GAP = 20    # px between the symbol and the caption below it
+CAPTION_PAD = (14, 7)            # px around the caption's text, across and down
+CAPTION_PT = 11
+CAPTION_BG = QColor(32, 35, 38, 235)
+CAPTION_FG = QColor(232, 232, 232)
 
 
 class Symbol(QWidget):
@@ -66,14 +72,47 @@ class Symbol(QWidget):
             x += w
 
 
+class Caption(QWidget):
+    """One line in a dark pill, under the symbol: the output just switched to."""
+
+    def __init__(self):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                         | Qt.X11BypassWindowManagerHint | Qt.WindowTransparentForInput
+                         | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.font_ = QFont()
+        self.font_.setPointSize(CAPTION_PT)
+        self.text, self.alpha = "", 1.0
+
+    def set_text(self, text: str) -> None:
+        self.text = text
+        fm = QFontMetrics(self.font_)
+        self.setFixedSize(fm.horizontalAdvance(text) + 2 * CAPTION_PAD[0], fm.height() + 2 * CAPTION_PAD[1])
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setOpacity(self.alpha)
+        p.setPen(Qt.NoPen)
+        p.setBrush(CAPTION_BG)
+        r = self.rect()
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        p.setFont(self.font_)
+        p.setPen(CAPTION_FG)
+        p.drawText(r, Qt.AlignCenter, self.text)
+        p.end()
+
+
 class Osd(QObject):
-    got = Signal(float, bool, object)
+    got = Signal(float, bool, object, object)
     done = Signal()
 
     def __init__(self):
         super().__init__()
         self.art = {k: QPixmap(str(HERE / f"{k}.png")) for k in ("volume", "mute", "meter", "numbers")}
         self.symbols: dict[str, Symbol] = {}
+        self.captions: dict[str, Caption] = {}
         self.hold = QTimer(singleShot=True, interval=HOLD_MS)
         self.hold.timeout.connect(self._fade)
         self.fade = QVariantAnimation(startValue=1.0, endValue=0.0, duration=FADE_MS)
@@ -81,38 +120,49 @@ class Osd(QObject):
         self.fade.finished.connect(self._hide)
         self.got.connect(self.show)
 
-    def _windows(self) -> list[Symbol]:
+    def _windows(self) -> list[tuple[Symbol, Caption]]:
         screens = {s.name(): s for s in QGuiApplication.screens()}
         for name in list(self.symbols):
             if name not in screens:
                 self.symbols.pop(name).deleteLater()
+                self.captions.pop(name).deleteLater()
         out = []
         for name, screen in screens.items():
             w = self.symbols.get(name) or self.symbols.setdefault(name, Symbol(self.art))
+            c = self.captions.get(name) or self.captions.setdefault(name, Caption())
             g = screen.availableGeometry()
             w.move(g.x() + (g.width() - w.width()) // 2, g.y() + g.height() - EDGE - w.height())
-            out.append(w)
+            out.append((w, c))
         return out
 
-    def show(self, level: float, muted: bool, text=None) -> None:
+    def show(self, level: float, muted: bool, text=None, caption=None) -> None:
         self.fade.stop()
-        for w in self._windows():
+        for w, c in self._windows():
             w.level, w.muted, w.alpha, w.text = level, muted, 1.0, text
             w.show()
             w.raise_()
             w.update()
+            if caption:
+                c.set_text(caption)
+                c.alpha = 1.0
+                c.move(w.x() + (w.width() - c.width()) // 2, w.y() + w.height() + CAPTION_GAP)
+                c.show()
+                c.raise_()
+                c.update()
+            else:
+                c.hide()
         self.hold.start()
 
     def _fade(self):
         self.fade.start()
 
     def _alpha(self, a):
-        for w in self.symbols.values():
+        for w in (*self.symbols.values(), *self.captions.values()):
             w.alpha = float(a)
             w.update()
 
     def _hide(self):
-        for w in self.symbols.values():
+        for w in (*self.symbols.values(), *self.captions.values()):
             w.hide()
 
 
@@ -149,9 +199,10 @@ def main() -> None:
         for line in sys.stdin:
             try:
                 d = json.loads(line)
-                text = d.get("text")
+                text, caption = d.get("text"), d.get("caption")
                 osd.got.emit(float(d.get("level", 0)), bool(d.get("muted", False)),
-                             str(text) if text is not None else None)
+                             str(text) if text is not None else None,
+                             str(caption) if caption else None)
             except (ValueError, TypeError):
                 continue
         osd.done.emit()                         # input ended: CyanManager is gone

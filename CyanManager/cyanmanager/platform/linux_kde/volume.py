@@ -15,6 +15,7 @@ import math
 import re
 import subprocess
 import threading
+import time
 
 from ..common.osd import OsdProcess
 from .borrowed import Borrowed
@@ -22,7 +23,10 @@ from .borrowed import Borrowed
 log = logging.getLogger(__name__)
 SINK = "@DEFAULT_SINK@"
 NORM = 65536          # pactl's raw volume at 100%
-PLASMA_OSD = ("VolumeOsd", "MuteOsd")
+# Plasma's own symbols, off while ours shows: the volume, the mute, and the output switched to
+# (that one with ALSA's whole chip list for a name; ours says it short, below the symbol)
+PLASMA_OSD = ("VolumeOsd", "MuteOsd", "DefaultOutputDeviceOsd")
+CAPTION_S = 2.0      # an output's name not shown this long after the switch: dropped
 PLASMA_AUDIO = "audioshortcutsservice"      # kded's module that shows Plasma's symbol
 
 
@@ -98,6 +102,8 @@ class KdeVolume:
         self.borrowed = borrowed or Borrowed()
         self._watch: subprocess.Popen | None = None
         self._last: tuple | None = None
+        # the output just switched to, and when: said below the next symbol, if that comes soon
+        self._caption: tuple[str | None, float] = (None, 0.0)
         # a change made elsewhere (OS level, muted): the Volume service shows it on its own scale
         self.on_change = None
         self.give_back()          # left by a run that crashed
@@ -142,6 +148,10 @@ class KdeVolume:
 
     def set_output(self, output_id: str) -> None:
         _pactl("set-default-sink", output_id)
+        self._caption = (self._name_of(output_id), time.monotonic())
+
+    def _name_of(self, output_id: str) -> str | None:
+        return next((o["name"] for o in self.outputs() if o["id"] == output_id), None)
 
     # ------------------------------------------------------------ the symbol
 
@@ -171,7 +181,10 @@ class KdeVolume:
             _reload_plasma_audio()
 
     def show(self, level: float, muted: bool, text: str | None = None) -> None:
-        self.osd.show(level, muted, text)
+        (caption, at), self._caption = self._caption, (None, 0.0)
+        if time.monotonic() - at > CAPTION_S:
+            caption = None
+        self.osd.show(level, muted, text, caption)
 
     def _read(self) -> tuple | None:
         try:
@@ -190,5 +203,7 @@ class KdeVolume:
             now = self._read()
             if now is None or now == self._last:
                 continue
+            if self._last is not None and now[0] != self._last[0]:      # another output: say which
+                self._caption = (self._name_of(now[0]), time.monotonic())
             self._last = now
-            (self.on_change or self.osd.show)(now[1], now[2])
+            (self.on_change or self.show)(now[1], now[2])

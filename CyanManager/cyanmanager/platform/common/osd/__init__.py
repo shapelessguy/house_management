@@ -89,10 +89,12 @@ class OsdProcess:
             if old is not None:
                 old.terminate()
 
-    def show(self, level: float, muted: bool, text: str | None = None) -> None:
-        """`level` fills the meter (0..1); `text` is the number (by default, the level in %)."""
+    def show(self, level: float, muted: bool, text: str | None = None, caption: str | None = None) -> None:
+        """`level` fills the meter (0..1); `text` is the number (by default, the level in %);
+        `caption` a line just below the symbol (the output just switched to), none if left out."""
         self.start()        # again, if it died
-        msg = {"level": level, "muted": muted, **({"text": text} if text is not None else {})}
+        msg = {"level": level, "muted": muted, **({"text": text} if text is not None else {}),
+               **({"caption": caption} if caption else {})}
         with self._lock:
             try:
                 self._proc.stdin.write(json.dumps(msg) + "\n")
