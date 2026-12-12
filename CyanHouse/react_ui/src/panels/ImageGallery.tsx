@@ -1025,7 +1025,7 @@ function fmtLength(sec: number): string {
  *  neighbouring pictures are loaded ahead, so stepping is instant.
  *  Right-click on the picture offers Delete to whoever may manage its
  *  folder (`mayDelete`); it deletes for good, so it asks a second click. */
-export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, onDelete, mayOwn, onPoster }: {
+export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, onDelete, mayOwn, onPoster, mayFolderIcon, onFolderIcon }: {
   area: string;
   list: StagedFile[];
   index: number;
@@ -1037,6 +1037,10 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
    *  thumbnail; `onPoster` hands the picked frame (a JPEG) on. */
   mayOwn?: (file: StagedFile) => boolean;
   onPoster?: (file: StagedFile, jpeg: Blob) => Promise<void>;
+  /** Whether this user may set the icon of the picture's folder (they
+   *  manage it); `onFolderIcon` makes the picture that icon. */
+  mayFolderIcon?: (file: StagedFile) => boolean;
+  onFolderIcon?: (file: StagedFile) => Promise<void>;
 }) {
   const { t } = useT();
   useBackToClose(onClose);
@@ -1059,6 +1063,10 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   // The right-click menu: where it opened, and whether Delete is armed.
   const [menu, setMenu] = useState<{ x: number; y: number; armed: boolean } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // The top bar's ⋮: what can be done with this file (Delete armed or not),
+  // and the last word on a folder icon being set.
+  const [actions, setActions] = useState<{ armed: boolean } | null>(null);
+  const [iconNote, setIconNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const go = (d: number) => {
     const i = index + d;
     if (i >= 0 && i < list.length) onIndex(i);
@@ -1084,7 +1092,7 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [paused, file?.path]);
-  useEffect(() => { setLoaded(false); setMenu(null); setPaused(false); setPosterNote(""); setZoom({ s: 1, x: 0, y: 0 }); }, [file?.path]);
+  useEffect(() => { setLoaded(false); setMenu(null); setActions(null); setIconNote(null); setPaused(false); setPosterNote(""); setZoom({ s: 1, x: 0, y: 0 }); }, [file?.path]);
   const usePoster = async () => {
     const v = videoRef.current;
     if (!v || !onPoster || !v.videoWidth) return;
@@ -1111,7 +1119,7 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { if (menu) setMenu(null); else onClose(); }
+      if (e.key === "Escape") { if (menu) setMenu(null); else if (actions) setActions(null); else onClose(); }
       else if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "ArrowRight") go(1);
       else return;
@@ -1216,16 +1224,28 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   const busy = media.state.kind === "loading" ? media.state.op : null;
 
   if (!file) return null;
+  const mayRemove = !!onDelete && !!mayDelete?.(file);
+  const mayIcon = file.kind === "image" && !!file.folder && !!onFolderIcon && !!mayFolderIcon?.(file);
+  const makeIcon = async () => {
+    setActions(null);
+    setIconNote({ text: t("saving") });
+    try {
+      await onFolderIcon!(file);
+      setIconNote({ text: t("ig_folder_icon_set") });
+    } catch (e) {
+      setIconNote({ text: String(e).replace(/^Error:\s*/, ""), bad: true });
+    }
+  };
   const openMenu = (e: React.MouseEvent) => {
     // Without the right to delete, the browser's own menu stays.
-    if (!onDelete || !mayDelete?.(file)) return;
+    if (!mayRemove) return;
     e.preventDefault();
     e.stopPropagation();
     setMenu({ x: e.clientX, y: e.clientY, armed: false });
   };
   return (
     <div className="iv-overlay" {...touchProps}
-         onClick={() => { if (moved.current) { moved.current = false; return; } if (menu) setMenu(null); else onClose(); }}>
+         onClick={() => { if (moved.current) { moved.current = false; return; } if (menu) setMenu(null); else if (actions) setActions(null); else onClose(); }}>
       <div className="iv-top" onClick={(e) => e.stopPropagation()}>
         <button className="iv-btn iv-back" onClick={onClose} title={t("ig_back_esc")}>
           <Icon name="left" size={20} className="" />
@@ -1236,19 +1256,46 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
         </span>
         {media.state.kind === "note" &&
           <span className={"iv-note" + (media.state.bad ? " bad" : "")}>{media.state.text}</span>}
-        <a className={"iv-btn" + (busy === "save" ? " busy" : "")} href={api.prepRawUrl(area, file.path, true)} download={file.name}
-           title={t("ig_download")} onClick={(e) => { if (media.download()) e.preventDefault(); }}>
-          {busy === "save" ? <span className="mv-ring" aria-hidden /> : <Icon name="download" size={18} className="" />}
-        </a>
-        {media.canShare && (media.state.kind === "ready" ? (
+        {iconNote && <span className={"iv-note" + (iconNote.bad ? " bad" : "")}>{iconNote.text}</span>}
+        {/* Browser share after a slow download: the second tap stays out of
+            the menu, where it can be seen. */}
+        {media.canShare && media.state.kind === "ready" && (
           <button className="iv-btn iv-ready" onClick={media.share}>
             <Icon name="share" size={18} className="" /> {t("ig_share_ready")}
           </button>
-        ) : (
-          <button className={"iv-btn" + (busy === "share" ? " busy" : "")} onClick={media.share} title={t("ig_share")}>
-            {busy === "share" ? <span className="mv-ring" aria-hidden /> : <Icon name="share" size={18} className="" />}
-          </button>
-        ))}
+        )}
+        <button className={"iv-btn" + (busy ? " busy" : "") + (actions ? " open" : "")} title={t("more")} aria-label={t("more")}
+                aria-expanded={!!actions} onClick={() => setActions(actions ? null : { armed: false })}>
+          {busy ? <span className="mv-ring" aria-hidden /> : <Icon name="more" size={18} className="" />}
+        </button>
+        {actions && (
+          <div className="mv-menu iv-actions" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+            <a href={api.prepRawUrl(area, file.path, true)} download={file.name}
+               onClick={(e) => { if (media.download()) e.preventDefault(); setActions(null); }}>
+              <Icon name="download" size={16} className="" /> {t("ig_download")}
+            </a>
+            {media.canShare && (
+              <button disabled={!!busy} onClick={() => { setActions(null); media.share(); }}>
+                <Icon name="share" size={16} className="" /> {t("ig_share")}
+              </button>
+            )}
+            {mayIcon && (
+              <button onClick={makeIcon} title={t("ig_folder_icon_title", { folder: file.folder.split("/").pop() ?? file.folder })}>
+                <Icon name="folder" size={16} className="" /> {t("ig_folder_icon")}
+              </button>
+            )}
+            {mayRemove && (
+              <button className={"danger" + (actions.armed ? " armed" : "")} disabled={deleting}
+                      onClick={async () => {
+                        if (!actions.armed) { setActions({ armed: true }); return; }
+                        setDeleting(true);
+                        try { await onDelete!(file); } finally { setDeleting(false); setActions(null); }
+                      }}>
+                {deleting ? t("ig_deleting") : actions.armed ? t("ig_delete_name_confirm", { name: file.name }) : `🗑 ${t("delete")}`}
+              </button>
+            )}
+          </div>
+        )}
         {media.state.kind === "loading" &&
           <span className={"iv-progress" + (media.state.p === null ? " unknown" : "")}
                 style={{ width: media.state.p === null ? undefined : `${Math.round(media.state.p * 100)}%` }} />}

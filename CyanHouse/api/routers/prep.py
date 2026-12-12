@@ -427,6 +427,25 @@ async def thumb(area: str = Query(...), path: str = Query(...), w: int = Query(4
                         headers={"Cache-Control": "private, max-age=86400"})
 
 
+@router.put("/folder-icon")
+async def set_folder_icon(area: str = Query(...), path: str = Query(...),
+                          user: str = Depends(require_user)):
+    """Make the picture at `path` its folder's icon, for Dolphin, Windows
+    and the gallery (api/services/folder_icons.py). Only someone who
+    manages that folder may."""
+    _shared_area(area)
+    _not_encrypted(area, path)
+    folder = path.strip("/").rpartition("/")[0]
+    if not folder:
+        raise HTTPException(400, "a picture at the top has no folder of its own")
+    _shared(user, area, folder, "manage")
+    from api.services import folder_icons
+    try:
+        return await run_in_threadpool(folder_icons.set_from_picture, area, path)
+    except movie_prep.PrepError as e:
+        raise _wrap(e)
+
+
 @router.put("/poster")
 async def set_poster(request: Request, area: str = Query(...), path: str = Query(...),
                      user: str = Depends(require_user)):

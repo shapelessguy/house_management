@@ -760,6 +760,9 @@ export const en = {
   ig_share_too_big: "Too big to share from the browser: use Download, or CyanShell",
   ig_thumb_title: "Use the frame on screen as this video's thumbnail",
   ig_use_thumb: "Use as thumbnail",
+  ig_folder_icon: "Use as folder icon",
+  ig_folder_icon_set: "Folder icon set ✓",
+  ig_folder_icon_title: "The icon of “{folder}”, for this page, Dolphin and Windows",
   ig_prev: "Previous (←)",
   ig_next: "Next (→)",
 
