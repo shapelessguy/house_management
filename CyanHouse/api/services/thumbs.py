@@ -29,7 +29,16 @@ _working = threading.BoundedSemaphore(3)
 
 def thumbnail(area_name: str, rel: str, width: int) -> Path:
     """A JPEG of a picture in a browsable folder, at least `width` pixels
-    wide (or as it is, when it is smaller). A video's is its first frame."""
+    wide (or as it is, when it is smaller). A video's is its first frame;
+    a folder's is its own icon, when it has one (a PNG)."""
+    entry = movie_prep.resolve_entry(area_name, rel)
+    if entry.is_dir():
+        # A folder's own icon (movie_prep.folder_icon), as a PNG: icons
+        # are see-through around their shape, which a JPEG would fill black.
+        icon = movie_prep.folder_icon(entry)
+        if not icon:
+            raise PrepError("no icon", 404)
+        return scaled(icon, width, png=True)
     path = movie_prep.resolve_in_area(area_name, rel)
     kind = movie_prep.file_kind(path)
     if kind not in ("image", "video") or not path.is_file():
@@ -43,13 +52,16 @@ def thumbnail(area_name: str, rel: str, width: int) -> Path:
     return scaled(path, width)
 
 
-def scaled(path: Path, width: int) -> Path:
-    """A JPEG copy of the picture at `path`, made the first time it is
-    asked for. The caller has checked the path is one it may show."""
+def scaled(path: Path, width: int, png: bool = False) -> Path:
+    """A JPEG copy of the picture at `path` (a PNG, keeping what is
+    see-through, with `png`), made the first time it is asked for. The
+    caller has checked the path is one it may show. From an .ico ffmpeg
+    takes the largest of the sizes in it."""
     w = next((x for x in WIDTHS if x >= width), WIDTHS[-1])
     st = path.stat()
-    key = hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}|{w}".encode()).hexdigest()
-    out = THUMB_DIR / key[:2] / f"{key}.jpg"
+    ext = ".png" if png else ".jpg"
+    key = hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}|{w}{ext if png else ''}".encode()).hexdigest()
+    out = THUMB_DIR / key[:2] / f"{key}{ext}"
     if out.is_file():
         return out
     with _locks_lock:
@@ -58,12 +70,12 @@ def scaled(path: Path, width: int) -> Path:
         if out.is_file():
             return out
         out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".tmp.jpg")
+        tmp = out.with_suffix(".tmp" + ext)
         with _working:
             r = subprocess.run(
                 [FFMPEG, "-nostdin", "-v", "error", "-y", "-i", str(path), "-frames:v", "1",
                  # Never larger than the picture; keeps its shape.
-                 "-vf", f"scale='min({w},iw)':-2", "-q:v", "4", str(tmp)],
+                 "-vf", f"scale='min({w},iw)':-2", *([] if png else ["-q:v", "4"]), str(tmp)],
                 capture_output=True, text=True, timeout=60)
         if r.returncode or not tmp.is_file():
             tmp.unlink(missing_ok=True)

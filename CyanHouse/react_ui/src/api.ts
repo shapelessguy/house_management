@@ -607,6 +607,9 @@ export interface StagedFile {
   readable: boolean;
   /** Folders only: how many entries are directly inside. */
   children?: number;
+  /** Folders only: the folder has its own icon (.directory or desktop.ini),
+   *  served by prepThumbUrl on the folder's path; this is the icon's time. */
+  icon?: number;
   /** Videos only: streamable through the normal player. */
   movie_id?: string;
   /** Pictures in the Images folder, once the server knows them: their size

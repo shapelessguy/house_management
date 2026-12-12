@@ -83,6 +83,62 @@ def listed(name: str) -> bool:
     return not (name.lower() in FOLDER_META or name in SERVER_FILES or SERVER_TEMP.search(name))
 
 
+# What a folder's own icon may be: a picture ffmpeg reads (thumbs.py).
+ICON_EXT = {".ico", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
+
+
+def _ini_value(path: Path, section: str, keys: tuple[str, ...]) -> str | None:
+    """The first of `keys` in `section` of an INI-style file, or None.
+    By hand rather than configparser, which refuses the duplicate keys
+    and stray lines these files are known to have. Windows may write
+    desktop.ini as UTF-16 (with its byte-order mark)."""
+    try:
+        data = path.read_bytes()[:64 * 1024]
+    except OSError:
+        return None
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = data.decode("utf-16", errors="replace")
+    else:
+        text = data.decode("utf-8-sig", errors="replace")
+    inside = False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("["):
+            inside = s.lower() == section.lower()
+        elif inside and "=" in s:
+            key, value = s.split("=", 1)
+            if key.strip().lower() in keys and value.strip():
+                return value.strip()
+    return None
+
+
+def folder_icon(folder: Path) -> Path | None:
+    """The picture a folder has chosen as its icon: KDE's `.directory`
+    (Icon=) or Windows' desktop.ini (IconResource= or IconFile=), as the
+    folder-icon tool writes them. Only a picture file inside the folder
+    counts -- not an icon of the desktop's theme (Icon=folder-music), nor
+    one somewhere else on another computer (C:\\...)."""
+    here = folder.resolve()
+    for meta, section, keys in ((".directory", "[Desktop Entry]", ("icon",)),
+                                ("desktop.ini", "[.ShellClassInfo]", ("iconresource", "iconfile"))):
+        value = _ini_value(folder / meta, section, keys)
+        if not value:
+            continue
+        if meta == "desktop.ini":
+            value = value.rsplit(",", 1)[0] if re.search(r",\s*-?\d+$", value) else value
+            value = value.strip().strip('"').replace("\\", "/")
+            if re.match(r"^[A-Za-z]:|^//", value):
+                continue
+        try:
+            icon = (folder / value).resolve()
+        except (OSError, ValueError):
+            continue
+        if icon.parent == here or here in icon.parents:
+            if icon.suffix.lower() in ICON_EXT and icon.is_file():
+                return icon
+    return None
+
+
 JUNK_NAMES = {"rarbg.txt", "downloaded_from.txt", "readme.txt", "desktop.ini", "thumbs.db"}
 JUNK_EXT = {".nfo", ".txt", ".url", ".sfv", ".md5", ".jpg", ".png", ".exe"}
 
@@ -1540,9 +1596,22 @@ def _browse(area_name: str) -> list[dict]:
     sizes: dict[str, int] = {}
     counts: dict[str, int] = {}
     truncated = False
+    # Each folder's entry by its path, so that once the walk reaches the
+    # folder itself it can say whether it has an icon of its own.
+    folder_entries: dict[str, dict] = {}
 
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
+        # A folder with its own icon (folder_icon) carries the icon's time,
+        # which the gallery puts in the URL it asks for it with.
+        own = folder_entries.get(str(here.relative_to(root)))
+        if own is not None and {n.lower() for n in filenames} & {".directory", "desktop.ini"}:
+            icon = folder_icon(here)
+            if icon:
+                try:
+                    own["icon"] = int(icon.stat().st_mtime)
+                except OSError:
+                    pass
         # Pruned in place, which is what stops os.walk descending into them.
         # Through a set: the ntfs3 driver hands the same names back over and
         # over when a folder changes while it is being read — an upload
@@ -1570,6 +1639,7 @@ def _browse(area_name: str) -> list[dict]:
                 "readable": False,
                 "children": 0,
             })
+            folder_entries[str(rel)] = out[-1]
 
         for name in sorted(set(filenames)):
             if not listed(name):

@@ -412,7 +412,8 @@ async def download(area: str = Form(...), paths: str = Form(...),
 @router.get("/thumb")
 async def thumb(area: str = Query(...), path: str = Query(...), w: int = Query(400, ge=32, le=2000),
                 user: str = Depends(require_user)):
-    """A small JPEG of a picture, for galleries (api/services/thumbs.py)."""
+    """A small JPEG of a picture, for galleries (api/services/thumbs.py) --
+    or, for a folder, its own icon as a PNG."""
     _shared(user, area, path, "see")
     _not_encrypted(area, path)
     from api.services import thumbs
@@ -422,7 +423,8 @@ async def thumb(area: str = Query(...), path: str = Query(...), w: int = Query(4
         raise _wrap(e)
     # The page puts the picture's time in the URL (`v`), so a browser may
     # keep this: a changed picture is asked for under a new URL.
-    return FileResponse(out, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+    return FileResponse(out, media_type="image/png" if out.suffix == ".png" else "image/jpeg",
+                        headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.put("/poster")

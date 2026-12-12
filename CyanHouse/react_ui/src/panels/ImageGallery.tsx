@@ -159,6 +159,13 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     for (const f of files) if (f.kind === "folder" && f.access) m.set(f.path, f.access);
     return m;
   }, [files]);
+  // Folders with an icon of their own (its time): their card shows it
+  // rather than a picture from inside.
+  const iconOf = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of files) if (f.kind === "folder" && f.icon) m.set(f.path, f.icon);
+    return m;
+  }, [files]);
   const mayAdd = (folder: string) => {
     // The top holds only each user's folder: nothing is added there.
     if (!folder) return false;
@@ -566,7 +573,9 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
                     <AccessBadge access={accessOf.get(a.path)!} className="ig-albumaccess"
                                  onShare={onShare ? () => onShare(a.path) : undefined} />
                   )}
-                  {a.cover
+                  {iconOf.has(a.path)
+                    ? <AlbumCover icon src={api.prepThumbUrl(area, a.path, Math.round(size * 1.5 * dpr), `icon-${iconOf.get(a.path)}`)} />
+                    : a.cover
                     ? <AlbumCover src={api.prepThumbUrl(area, a.cover.path, Math.round(size * 1.5 * dpr), thumbVersion(a.cover))} />
                     : <span className="ig-broken ig-emptyalbum">📁</span>}
                 </span>
@@ -866,10 +875,12 @@ function DocTile({ file, picked, onPick, onClick }: {
   );
 }
 
-function AlbumCover({ src }: { src: string }) {
+/** A folder card's cover: a picture from inside it, or (`icon`) the
+ *  folder's own icon, shown whole and never stretched past its size. */
+function AlbumCover({ src, icon }: { src: string; icon?: boolean }) {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
-  return state === "error" ? <span className="ig-broken">🖼️</span> : (
-    <img className={state} src={src} alt="" loading="lazy" decoding="async" draggable={false}
+  return state === "error" ? <span className="ig-broken">{icon ? "📁" : "🖼️"}</span> : (
+    <img className={state + (icon ? " ig-icon" : "")} src={src} alt="" loading="lazy" decoding="async" draggable={false}
          onLoad={() => setState("ok")} onError={() => setState("error")} />
   );
 }

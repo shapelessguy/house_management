@@ -3212,6 +3212,11 @@ html.phone .mp-side { justify-content: space-between; }
   opacity: 0; transition: opacity 0.35s ease;
 }
 .ig-cover img.ok { opacity: 1; }
+/* A folder's own icon: whole, in the middle, no larger than it was drawn
+   (at most 256 px) -- stretched to the card, an icon goes soft. */
+.ig-cover img.ig-icon {
+  inset: 12%; width: 76%; height: 76%; object-fit: scale-down; border-radius: 0;
+}
 .ig-cover .ig-broken { position: absolute; inset: 0; height: auto; font-size: 1.6rem; }
 .ig-album:focus-visible { outline: none; }
 .ig-album:focus-visible .ig-cover { outline: 2px solid var(--accent); outline-offset: 3px; }

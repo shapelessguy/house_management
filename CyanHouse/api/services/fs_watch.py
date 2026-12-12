@@ -70,7 +70,9 @@ class Watch:
                 if gone == str(self.root):
                     lost = True
                 continue
-            if name.startswith("."):
+            # Dot files are the server's own bookkeeping -- except a folder's
+            # icon for KDE (movie_prep.folder_icon), which the listing shows.
+            if name.startswith(".") and name not in (".directory", ".dir_info.ico"):
                 continue
             changed = True
             # A new folder (made, or moved in) is watched too, and so is
