@@ -46,3 +46,26 @@ class FolderOps(Protocol):
 def run(ops: FolderOps, argv: list[str]) -> int:
     from .app import main
     return main(ops, argv)
+
+
+def os_ops() -> FolderOps:
+    """This OS's FolderOps."""
+    import sys
+    if sys.platform == "win32":
+        from cyanmanager.platform.windows.folder_icon import WindowsFolderOps
+        return WindowsFolderOps()
+    from cyanmanager.platform.linux_kde.folder_icon import KdeFolderOps
+    return KdeFolderOps()
+
+
+def apply_icon(folder: Path, image: Path, target: str | None = None, ops: FolderOps | None = None) -> str:
+    """The window's "Choose from system", without the window: `image` (any picture Qt reads,
+    a multi-size .ico's largest frame) becomes `folder`'s icon, for `target` ("linux", "both",
+    "windows"; None: what the window's slider was last set to). Returns the target used.
+    Needs no QApplication: only QImage, which works off the GUI thread too."""
+    from . import files as F
+    target = target or F.default_target()
+    if target not in F.TARGETS:
+        raise ValueError(f"target must be one of {F.TARGETS}, not {target!r}")
+    F.set_icon(Path(folder), Path(image), target, ops or os_ops())
+    return target
