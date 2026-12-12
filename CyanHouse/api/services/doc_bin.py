@@ -166,6 +166,14 @@ def _free_name(p: Path) -> Path:
         n += 1
 
 
+def _changed(path: Path) -> None:
+    """Tell the listings that something under `path` came or went. The
+    file watcher (fs_watch) would usually notice, but it skips names
+    starting with a dot -- a restored .Trash-1000 stayed out of sight."""
+    from api.services import movie_prep
+    movie_prep._bump(path)
+
+
 class Bin:
     """The bins of one library: each user's in their own folder of it."""
 
@@ -235,6 +243,7 @@ class Bin:
             dest = batch / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             os.rename(path, dest)
+            _changed(path.parent)
             data = _manifest(batch)
             data["items"].append(rel)
             _write_manifest(batch, data)
@@ -303,6 +312,7 @@ class Bin:
                 dest = _free_name(_inside(root, item))
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 os.rename(src, dest)
+                _changed(dest.parent)
                 self._forget(user, b, item)
                 done.append({"path": item, "to": str(dest.relative_to(root.resolve()))})
             return done
