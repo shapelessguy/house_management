@@ -3182,12 +3182,13 @@ html.phone .mp-side { justify-content: space-between; }
 /* Inside a folder the path is what stays at the top; section names scroll. */
 .ig-scroll.nested .ig-head { position: static; }
 .ig-cover {
-  /* 4:3 by padding rather than aspect-ratio, which a photo inside can
+  /* Square, as a folder's icon is (picked as a square), and closer than 4:3
+     to a phone's upright photos. By padding rather than aspect-ratio, which a photo inside can
      still stretch. */
   /* The gap under it grows with the card: the prints behind are turned by
      a fixed angle, so their corners reach further down on a bigger card
      (about 5% of its width at 3°). */
-  position: relative; display: block; height: 0; padding-bottom: 75%; margin-bottom: calc(6px + 5%);
+  position: relative; display: block; height: 0; padding-bottom: 100%; margin-bottom: calc(6px + 5%);
   border-radius: 10px; background: var(--panel-2);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -3205,11 +3206,11 @@ html.phone .mp-side { justify-content: space-between; }
 }
 .ig-album:hover .ig-cover::before { transform: rotate(-6deg) translate(-8px, 3px); }
 .ig-album:hover .ig-cover::after { transform: rotate(5deg) translate(8px, 2px); }
-/* Absolute, so a tall photo cannot stretch the card past 4:3. */
+/* Absolute, so a tall photo cannot stretch the card past its square. */
 .ig-cover img {
   position: absolute; inset: 0;
   /* contain, as the tiles: a folder's square icon or a photo is shown whole,
-     one side filling the 4:3 card and the other filling it or short. */
+     one side filling the square card and the other filling it or short. */
   display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 10px;
   opacity: 0; transition: opacity 0.35s ease;
 }
