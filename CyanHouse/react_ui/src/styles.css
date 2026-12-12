@@ -3704,7 +3704,15 @@ html.phone .mv-intro { padding: 18px 16px 24px; }
 }
 .iv-crop.dragging { cursor: grabbing; }
 .iv-cropcatch { position: fixed; inset: 0; z-index: 2; cursor: crosshair; touch-action: none; }
-.iv-cropbar { z-index: 4; }
+.iv-cropbar { z-index: 4; gap: 14px; padding: 8px 12px; border-radius: 30px; }
+.iv-cropbtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 46px; height: 46px; padding: 0; border-radius: 50%; border: none; color: #fff; cursor: pointer;
+}
+.iv-cropbtn.yes { background: #2e9e4f; }
+.iv-cropbtn.no { background: #c0392b; }
+.iv-cropbtn:hover:not(:disabled) { filter: brightness(1.15); }
+.iv-cropbtn .mv-ring { width: 20px; height: 20px; }
 /* ── phone ───────────────────────────────────────────────── */
 /* Phone mode: every rule here and elsewhere starting `html.phone` -- see
  * the PHONE MODE note at the top of this file. */

@@ -1469,10 +1469,13 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
       )}
       {crop && (
         <div className="iv-poster iv-cropbar" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-          <span className="iv-posternote">{t("ig_crop_hint")}</span>
-          <button onClick={() => setCrop(null)} disabled={cropSaving}>{t("cancel")}</button>
-          <button className="primary" onClick={saveCrop} disabled={cropSaving || !square}>
-            {cropSaving ? t("saving") : t("ig_crop_use")}
+          <button className="iv-cropbtn yes" onClick={saveCrop} disabled={cropSaving || !square}
+                  title={t("save")} aria-label={t("save")}>
+            {cropSaving ? <span className="mv-ring" aria-hidden /> : <Icon name="tick" size={22} className="" />}
+          </button>
+          <button className="iv-cropbtn no" onClick={() => setCrop(null)} disabled={cropSaving}
+                  title={t("cancel")} aria-label={t("cancel")}>
+            <Icon name="close" size={22} className="" />
           </button>
         </div>
       )}
