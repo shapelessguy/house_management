@@ -745,6 +745,15 @@ export function MoviesPanel() {
     } catch (e) { failed(e); return null; }
   };
 
+  // The gallery menu's Use as parent folder's icon.
+  const setFolderIcon = async (area: string, source: string, folder: string) => {
+    try {
+      await api.prepSetFolderIcon(area, source, folder);
+      say(tr("ig_folder_icon_set"));
+      refreshListing();
+    } catch (e) { failed(e); }
+  };
+
   const afterRearrange = async (
     was: string, now: string | null, fromArea: string, toArea: string,
   ) => {
@@ -2129,6 +2138,7 @@ export function MoviesPanel() {
             onMove={(paths, to) => actionsFor(":images").move(paths, to, ":images")}
             onRemove={(paths) => deletePaths(":images", paths)}
             onRenameFolder={(path, name) => renameFolder(":images", path, name)}
+            onFolderIcon={(source, folder) => setFolderIcon(":images", source, folder)}
             onUploadFiles={canEditArea(":images") ? (files, folder) => actionsFor(":images").uploadFiles(files, folder) : undefined}
             onBin={canEditArea(":images") ? () => setBinOpen("images") : undefined}
           />
@@ -2147,6 +2157,7 @@ export function MoviesPanel() {
             onMove={(paths, to) => actionsFor(":documents").move(paths, to, ":documents")}
             onRemove={(paths) => deletePaths(":documents", paths)}
             onRenameFolder={(path, name) => renameFolder(":documents", path, name)}
+            onFolderIcon={(source, folder) => setFolderIcon(":documents", source, folder)}
             onUploadFiles={canEditArea(":documents") ? (files, folder) => actionsFor(":documents").uploadFiles(files, folder) : undefined}
             docs={{
               rootLabel: sources.find((y) => y.key === ":documents")?.label ?? "Documents",

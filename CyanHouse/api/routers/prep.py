@@ -429,19 +429,24 @@ async def thumb(area: str = Query(...), path: str = Query(...), w: int = Query(4
 
 @router.put("/folder-icon")
 async def set_folder_icon(area: str = Query(...), path: str = Query(...),
+                          folder: str | None = Query(None),
                           user: str = Depends(require_user)):
-    """Make the picture at `path` its folder's icon, for Dolphin, Windows
-    and the gallery (api/services/folder_icons.py). Only someone who
-    manages that folder may."""
+    """Make `path` -- a picture, or a folder with an icon -- the icon of
+    `folder` (by default the folder `path` is in), for Dolphin, Windows and
+    the gallery (api/services/folder_icons.py). Only someone who may see
+    `path` and manages `folder` may."""
     _shared_area(area)
+    path = path.strip("/")
+    target = path.rpartition("/")[0] if folder is None else folder.strip("/")
+    if not target:
+        raise HTTPException(400, "the top has no icon of its own")
     _not_encrypted(area, path)
-    folder = path.strip("/").rpartition("/")[0]
-    if not folder:
-        raise HTTPException(400, "a picture at the top has no folder of its own")
-    _shared(user, area, folder, "manage")
+    _not_encrypted(area, target)
+    _shared(user, area, path, "see")
+    _shared(user, area, target, "manage")
     from api.services import folder_icons
     try:
-        return await run_in_threadpool(folder_icons.set_from_picture, area, path)
+        return await run_in_threadpool(folder_icons.set_icon, area, path, target)
     except movie_prep.PrepError as e:
         raise _wrap(e)
 

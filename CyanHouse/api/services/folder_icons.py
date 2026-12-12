@@ -3,9 +3,10 @@
 The same three files the folder-icon tool (codebase/folder-icon) writes, so
 Dolphin, Windows and the gallery (movie_prep.folder_icon) all show it:
 
-  .dir_info.ico  the icon: the picture centred on a transparent square,
-                 at 16 to 256 pixels (PNG images in an ICO, read by
-                 Windows since Vista, by KDE and by ffmpeg)
+  .dir_info.ico  the icon: the middle square of the picture, at 16 to
+                 256 pixels (PNG images in an ICO, read by Windows since
+                 Vista, by KDE and by ffmpeg) -- cropped rather than fitted
+                 in with see-through bands, so it fills a card edge to edge
   .directory     KDE:     [Desktop Entry] Icon=./.dir_info.ico
   desktop.ini    Windows: [.ShellClassInfo] IconResource=.dir_info.ico,0
                  (and named in .hidden, so Dolphin does not show it)
@@ -33,10 +34,10 @@ _TMP = lambda name: f".{name}.cyanpart-icon"
 
 
 def _png(src: Path | bytes, size: int) -> bytes:
-    """The picture (a file, or a PNG in memory) fitted into a `size`
-    square, centred, transparent around."""
-    vf = (f"scale={size}:{size}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,"
-          f"pad={size}:{size}:(ow-iw)/2:(oh-ih)/2:color=black@0")
+    """The middle `size` square of the picture (a file, or a PNG in
+    memory), what is see-through in it kept."""
+    vf = (f"scale={size}:{size}:force_original_aspect_ratio=increase:flags=lanczos,format=rgba,"
+          f"crop={size}:{size}")
     piped = isinstance(src, bytes)
     r = subprocess.run([FFMPEG, *([] if piped else ["-nostdin"]), "-v", "error",
                         *(["-f", "png_pipe", "-i", "pipe:0"] if piped else ["-i", str(src)]),
@@ -110,24 +111,40 @@ def _find(folder: Path, name: str) -> Path:
     return folder / name
 
 
-def set_from_picture(area_name: str, rel: str) -> dict:
-    """Make the picture at `rel` its folder's icon. The caller has checked
-    that the user manages that folder."""
-    src = movie_prep.resolve_in_area(area_name, rel)
-    if movie_prep.file_kind(src) != "image":
-        raise PrepError("only a picture can be a folder's icon", 400)
-    folder = src.parent
-    root, _ = movie_prep.area(area_name)
-    if folder == Path(root).resolve():
-        raise PrepError("a picture at the top has no folder of its own", 400)
+def set_icon(area_name: str, rel: str, folder_rel: str | None = None) -> dict:
+    """Make `rel` the icon of the folder `folder_rel` (by default, the one
+    `rel` is in). `rel` is a picture, or a folder with an icon of its own
+    (movie_prep.folder_icon), whose icon is then taken as it is. The
+    caller has checked that the user may see `rel` and manages the folder."""
+    src = movie_prep.resolve_entry(area_name, rel)
+    root = Path(movie_prep.area(area_name)[0]).resolve()
+    folder = movie_prep.resolve_entry(area_name, folder_rel) if folder_rel is not None else src.parent
+    if not folder.is_dir():
+        raise PrepError("not a folder", 400)
+    if folder == root:
+        raise PrepError("the top has no icon of its own", 400)
+    if src == folder:
+        raise PrepError("a folder cannot be its own icon", 400)
 
-    big = _png(src, 256)
-    # The smaller sizes from the 256 one: quick, rather than seven reads of
-    # a 20-megapixel photo.
-    images = [(s, _png(big, s)) for s in SIZES if s != 256] + [(256, big)]
+    if src.is_dir():
+        icon = movie_prep.folder_icon(src)
+        if not icon:
+            raise PrepError("that folder has no icon of its own", 400)
+        # An .ico as it is, all its sizes; another picture made into one.
+        data = icon.read_bytes() if icon.suffix.lower() == ".ico" else None
+        src = icon
+    elif movie_prep.file_kind(src) != "image":
+        raise PrepError("only a picture can be a folder's icon", 400)
+    else:
+        data = None
+    if data is None:
+        big = _png(src, 256)
+        # The smaller sizes from the 256 one: quick, rather than seven
+        # reads of a 20-megapixel photo.
+        data = _ico([(s, _png(big, s)) for s in SIZES if s != 256] + [(256, big)])
     ico = folder / ICO_NAME
     tmp = folder / _TMP(ICO_NAME)
-    tmp.write_bytes(_ico(images))
+    tmp.write_bytes(data)
     os.replace(tmp, ico)
 
     kde = folder / ".directory"
@@ -144,4 +161,4 @@ def set_from_picture(area_name: str, rel: str) -> dict:
         hidden.write_text("\n".join([n for n in names if n.strip()] + [win.name]) + "\n")
 
     movie_prep._bump(folder)
-    return {"folder": str(folder.relative_to(Path(root).resolve())), "icon": int(ico.stat().st_mtime)}
+    return {"folder": str(folder.relative_to(root)), "icon": int(ico.stat().st_mtime)}

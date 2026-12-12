@@ -752,6 +752,7 @@ export const it: Dict = {
   ig_thumb_title: "Usa il fotogramma sullo schermo come miniatura del video",
   ig_use_thumb: "Usa come miniatura",
   ig_folder_icon: "Usa come icona della cartella",
+  ig_parent_icon: "Usa come icona della cartella superiore",
   ig_folder_icon_set: "Icona della cartella impostata ✓",
   ig_folder_icon_title: "L'icona di “{folder}”, per questa pagina, Dolphin e Windows",
   ig_prev: "Precedente (←)",

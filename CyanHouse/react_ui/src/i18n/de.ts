@@ -752,6 +752,7 @@ export const de: Dict = {
   ig_thumb_title: "Das angezeigte Bild als Vorschaubild dieses Videos verwenden",
   ig_use_thumb: "Als Vorschaubild verwenden",
   ig_folder_icon: "Als Ordnersymbol verwenden",
+  ig_parent_icon: "Als Symbol des übergeordneten Ordners verwenden",
   ig_folder_icon_set: "Ordnersymbol gesetzt ✓",
   ig_folder_icon_title: "Das Symbol von „{folder}“, für diese Seite, Dolphin und Windows",
   ig_prev: "Zurück (←)",

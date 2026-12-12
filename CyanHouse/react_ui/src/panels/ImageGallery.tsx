@@ -75,7 +75,7 @@ export const byDate = (a: StagedFile, b: StagedFile) => b.modified - a.modified 
  *  thumbs.py); the viewer shows the picture itself. Photos dropped on a
  *  folder's card, or on the open folder, from the computer are added to it;
  *  moving and renaming them is the Folders view's job. */
-export function ImageGallery({ area, files, loading, query, size, folder: at, onFolder, onOpen, onUpload, onShare, onMove, onRemove, onRenameFolder, onUploadFiles, onBin, docs }: {
+export function ImageGallery({ area, files, loading, query, size, folder: at, onFolder, onOpen, onUpload, onShare, onMove, onRemove, onRenameFolder, onUploadFiles, onBin, onFolderIcon, docs }: {
   area: string;
   files: StagedFile[];
   /** The listing has not arrived yet. */
@@ -104,6 +104,9 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
   onRenameFolder?: (path: string, name: string) => Promise<string | null>;
   /** The menu's Bin (Images'; Documents' comes in `docs`). */
   onBin?: () => void;
+  /** The menu's Use as parent folder's icon: make `source` (a picture, or
+   *  a folder with an icon) the icon of `folder`. */
+  onFolderIcon?: (source: string, folder: string) => Promise<void>;
   /** The Documents tab: every file, not only pictures -- the others as tiles
    *  with their type, opened by `onOpenFile` (as is an encrypted folder,
    *  a card with a padlock: the server cannot read it, so it has no cover).
@@ -166,6 +169,20 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     for (const f of files) if (f.kind === "folder" && f.icon) m.set(f.path, f.icon);
     return m;
   }, [files]);
+  // What the open folder's card shows, for the menu's Use as parent
+  // folder's icon: its own icon, or the picture on its cover (as albums
+  // pick it: the first of the shallowest folder in it).
+  const hereCover = useMemo(() => {
+    if (!at) return null;
+    if (iconOf.has(at)) return at;
+    let best: StagedFile | null = null, bestDepth = Infinity;
+    for (const f of files) {
+      if (f.kind !== "image" || !(f.folder === at || f.folder.startsWith(at + "/"))) continue;
+      const depth = f.folder === at ? 0 : f.folder.slice(at.length + 1).split("/").length;
+      if (depth < bestDepth || (depth === bestDepth && best && byName(f.path, best.path) < 0)) { best = f; bestDepth = depth; }
+    }
+    return best?.path ?? null;
+  }, [files, at, iconOf]);
   const mayAdd = (folder: string) => {
     // The top holds only each user's folder: nothing is added there.
     if (!folder) return false;
@@ -691,6 +708,13 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
       if (!name || name === was) return;
       onRenameFolder(at, name).then((to) => { if (to) go(to); });
     } },
+    (() => {
+      const parent = at.includes("/") ? at.slice(0, at.lastIndexOf("/")) : "";
+      return !!onFolderIcon && !q && !!hereCover && !!parent && accessOf.get(parent)?.level === "manage" && {
+        key: "parenticon", icon: "folder", label: t("ig_parent_icon"),
+        run: () => { onFolderIcon(hereCover, parent).catch(() => {}); },
+      };
+    })(),
     // Images' bin is each user's own: only in their own folder.
     !!(docs?.onBin ?? (inMine && onBin)) && { key: "bin", icon: "trash", label: t("bin_title"), run: (docs?.onBin ?? onBin)! },
   ].filter(Boolean) as MenuItem[];
@@ -876,7 +900,7 @@ function DocTile({ file, picked, onPick, onClick }: {
 }
 
 /** A folder card's cover: a picture from inside it, or (`icon`) the
- *  folder's own icon, shown whole and never stretched past its size. */
+ *  folder's own icon -- both edge to edge. */
 function AlbumCover({ src, icon }: { src: string; icon?: boolean }) {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   return state === "error" ? <span className="ig-broken">{icon ? "📁" : "🖼️"}</span> : (

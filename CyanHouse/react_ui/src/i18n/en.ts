@@ -761,6 +761,7 @@ export const en = {
   ig_thumb_title: "Use the frame on screen as this video's thumbnail",
   ig_use_thumb: "Use as thumbnail",
   ig_folder_icon: "Use as folder icon",
+  ig_parent_icon: "Use as parent folder's icon",
   ig_folder_icon_set: "Folder icon set ✓",
   ig_folder_icon_title: "The icon of “{folder}”, for this page, Dolphin and Windows",
   ig_prev: "Previous (←)",
