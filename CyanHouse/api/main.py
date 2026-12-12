@@ -300,6 +300,34 @@ def earth_delete(request: Request):
     movie_prep._bump(doc_bin.home(user))
 
 
+# A PROPFIND on the WebDAV drive (a listing, or a client asking how much
+# room there is), which nginx sends here (`_earth_propfind`) rather than
+# straight to rclone: rclone knows nothing of the user's allocation and
+# answers the quota properties 404. Its answer is taken and each folder in it
+# given the room the page shows for Documents: the smaller of what is left
+# of the user's allocation and of the disk (quota.free). From outside, a 404.
+@app.api_route("/api/earth/propfind", methods=["PROPFIND"], include_in_schema=False)
+async def earth_propfind(request: Request):
+    user = await run_in_threadpool(earth_dav.check, request.headers.get("authorization", ""))
+    raw = request.headers.get("x-earth-path", "")
+    if not raw.startswith("/earth/"):
+        raise HTTPException(400, "not a path of the drive")
+    headers = {"Authorization": earth_dav.rclone_auth(user)}
+    for h in ("depth", "content-type"):
+        if h in request.headers:
+            headers[h] = request.headers[h]
+    import httpx
+    async with httpx.AsyncClient(timeout=300) as client:
+        r = await client.request("PROPFIND", earth_dav.RCLONE_URL + raw, content=await request.body(),
+                                 headers=headers)
+    content = r.content
+    if r.status_code == 207 and b"quota-" in content:
+        room = await run_in_threadpool(quota.free, ":documents", user)
+        content = await run_in_threadpool(earth_dav.with_quota, content, room["free"], room["used"])
+    return Response(content, status_code=r.status_code,
+                    media_type=r.headers.get("content-type", "application/xml; charset=utf-8"))
+
+
 class NewPassword(BaseModel):
     password: str
 

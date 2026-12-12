@@ -256,6 +256,11 @@ ${SITE_ACCESS}
             if ($request_method = DELETE) {
                 rewrite ^ /_earth_delete last;
             }
+            # A PROPFIND too: rclone has no word on the user's free space,
+            # which the API adds to its answer (main.py, earth_propfind).
+            if ($request_method = PROPFIND) {
+                rewrite ^ /_earth_propfind last;
+            }
             auth_request /_earth_auth;
             # The API's answer names the user for rclone (`user:secret`),
             # sent on in place of the client's own login: rclone's auth
@@ -302,7 +307,18 @@ ${SITE_ACCESS}
         location = /api/earth/auth {
             return 404;
         }
+        location = /_earth_propfind {
+            internal;
+            auth_request /_earth_auth;
+            proxy_pass http://127.0.0.1:${API_PORT}/api/earth/propfind;
+            proxy_set_header X-Earth-Path $request_uri;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_read_timeout 600s;
+        }
         location = /api/earth/delete {
+            return 404;
+        }
+        location = /api/earth/propfind {
             return 404;
         }
 

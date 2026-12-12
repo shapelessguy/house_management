@@ -110,6 +110,50 @@ def rclone_auth(user: str) -> str:
     return "Basic " + base64.b64encode(cred).decode("ascii")
 
 
+# rclone, behind nginx (docker-compose.yml, earth-dav): where the API puts
+# a PROPFIND it has taken from the drive (main.py, earth_propfind).
+RCLONE_URL = "http://127.0.0.1:8095"
+_QUOTA = ("{DAV:}quota-available-bytes", "{DAV:}quota-used-bytes")
+
+
+def with_quota(xml: bytes, available: int, used: int) -> bytes:
+    """rclone's PROPFIND answer with each folder's quota-available-bytes
+    and quota-used-bytes (RFC 4331) filled in, where the client asked for
+    them: rclone answers them 404, so a drive showed no free space at all.
+    Every folder of the drive is the user's own, so each gets the user's
+    room in Documents. Files keep rclone's answer."""
+    import xml.etree.ElementTree as ET
+    ET.register_namespace("D", "DAV:")
+    root = ET.fromstring(xml)
+    value = {_QUOTA[0]: str(max(0, available)), _QUOTA[1]: str(max(0, used))}
+    for resp in root.findall("{DAV:}response"):
+        if not (resp.findtext("{DAV:}href") or "").endswith("/"):
+            continue
+        asked, ok = [], None
+        for ps in resp.findall("{DAV:}propstat"):
+            prop = ps.find("{DAV:}prop")
+            if prop is None:
+                continue
+            if " 200 " in (ps.findtext("{DAV:}status") or ""):
+                ok = prop
+                continue
+            for el in [e for e in prop if e.tag in _QUOTA]:
+                prop.remove(el)
+                asked.append(el.tag)
+            if len(prop) == 0:
+                resp.remove(ps)
+        if not asked:
+            continue
+        if ok is None:
+            ps = ET.Element("{DAV:}propstat")
+            ok = ET.SubElement(ps, "{DAV:}prop")
+            ET.SubElement(ps, "{DAV:}status").text = "HTTP/1.1 200 OK"
+            resp.insert(1, ps)
+        for tag in asked:
+            ET.SubElement(ok, tag).text = value[tag]
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
 def check(header: str) -> str:
     """The user signing in with `header`, if they may open the drive.
     401 for a missing or wrong login, 403 for a user without Documents or
