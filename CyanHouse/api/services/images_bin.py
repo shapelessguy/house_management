@@ -68,7 +68,7 @@ def to_bin(user: str, rel: str) -> dict:
     What it was, as movie_prep.delete_entry answers."""
     user = _user_ok(user)
     rel = _clean(rel)
-    if not rel or rel.split("/")[0] == BIN:
+    if "/" not in rel or rel.split("/")[0] == BIN:
         raise BinError("not something to delete", 403)
     top = root()
     path = _inside(top, rel)
@@ -161,8 +161,9 @@ def _forget(user: str, batch: Path, rel: str) -> None:
 
 def restore(user: str, batch_id: str, rel: str | None = None) -> list[dict]:
     """Puts back one item of a batch (or all of it) where it was; under
-    another name ("(restored)") if something has taken its place since. A
-    file loose at the top of Images is its restorer's again."""
+    another name ("(restored)") if something has taken its place since.
+    What was at the top of Images, or in a user's folder that is not there
+    any more, goes into the restorer's own folder."""
     from api.services import folder_access
     user = _user_ok(user)
     with _lock:
@@ -177,13 +178,16 @@ def restore(user: str, batch_id: str, rel: str | None = None) -> list[dict]:
         done = []
         for item in items:
             src = _inside(b, item)
-            dest = _free_name(_inside(top, item))
+            home = item.split("/")[0]
+            if "/" not in item or not (top / home).is_dir():
+                folder_access.ensure_home(user, AREA)
+                dest = _free_name(_inside(top, f"{user}/{item.rsplit('/', 1)[-1]}"))
+            else:
+                dest = _free_name(_inside(top, item))
             dest.parent.mkdir(parents=True, exist_ok=True)
             src.rename(dest)
             _forget(user, b, item)
             to = str(dest.relative_to(top.resolve()))
-            if "/" not in to and not dest.is_dir():
-                folder_access.claim_file(AREA, to, user)
             done.append({"path": item, "to": to})
         return done
 

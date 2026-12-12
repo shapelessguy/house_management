@@ -86,18 +86,9 @@ async def create(request: Request, user: str = Depends(require_user)) -> Respons
     except ValueError:
         modified = 0
     modified = modified if 315532800 <= modified <= time.time() + 86400 else None
-    # A folder dropped into the Images or Documents library becomes one of its own,
-    # the uploader's (folder_access.claim) — only when it is new, so dropping
-    # into an existing one of the same name does not take it over.
-    album = None
     if folder_access.shared(area):
         _shared(user, area, folder, "add")
         _not_protected(area, name)
-        if "/" in name.strip("/"):
-            top = name.strip("/").split("/")[0]
-            album = f"{folder}/{top}" if folder else top
-            if await run_in_threadpool(lambda: (folder_access.LIBRARIES[area] / album).exists()):
-                album = None
     # Room for it, in the space of whoever's folder it goes into (quota.py).
     if quota.applies(area) and length >= 0:
         sub, _, base = name.strip("/").rpartition("/")
@@ -109,11 +100,6 @@ async def create(request: Request, user: str = Depends(require_user)) -> Respons
     try:
         state = await run_in_threadpool(
             uploads.create, area, folder, name, length, modified)
-        if album:
-            await run_in_threadpool(folder_access.claim, area, album, user)
-        elif folder_access.shared(area) and not folder and "/" not in state["rel_path"]:
-            # A file loose at the top of the library: the uploader's.
-            await run_in_threadpool(folder_access.claim_file, area, state["rel_path"], user)
     except uploads.UploadError as e:
         raise _wrap(e)
     except Exception as e:                      # a bad area, a vanished mount

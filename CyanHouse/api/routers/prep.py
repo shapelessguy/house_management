@@ -259,8 +259,8 @@ async def list_files(request: Request, area: str = Query(...), user: str = Depen
     Images and Documents libraries, only the folders this user may see, each
     with its `access` (folder_access)."""
     try:
-        if area == DOCUMENTS:
-            await run_in_threadpool(folder_access.ensure_home, user)
+        if folder_access.shared(area):
+            await run_in_threadpool(folder_access.ensure_home, user, area)
         files = await run_in_threadpool(movie_prep.browse, area)
         if folder_access.shared(area):
             files = await run_in_threadpool(folder_access.filter_listing, user, area, files)
@@ -284,8 +284,8 @@ async def list_folders(area: str = Query(...), user: str = Depends(require_user)
     app's "Send to CyanHouse"), without the megabytes of pictures /files
     would send."""
     try:
-        if area == DOCUMENTS:
-            await run_in_threadpool(folder_access.ensure_home, user)
+        if folder_access.shared(area):
+            await run_in_threadpool(folder_access.ensure_home, user, area)
         folders = [f for f in await run_in_threadpool(movie_prep.browse, area) if f.get("kind") == "folder"]
         if folder_access.shared(area):
             folders = await run_in_threadpool(folder_access.filter_listing, user, area, folders)
@@ -507,11 +507,11 @@ def _shared(user: str, area: str, path: str, need: str) -> None:
 
 
 def _not_home(area: str, path: str) -> None:
-    """A user's own folder of Documents is where it is: things in it change,
-    it does not (folder_access.PRIVATE)."""
+    """A user's own folder of Documents or Images is where it is: things in
+    it change, it does not (folder_access)."""
     rel = path.strip("/")
-    if area == DOCUMENTS and rel and "/" not in rel:
-        raise HTTPException(403, "your Documents folder itself cannot be renamed, moved or deleted")
+    if folder_access.shared(area) and rel and "/" not in rel:
+        raise HTTPException(403, "a user's own folder cannot be renamed, moved or deleted")
 
 
 def _not_protected(area: str, name: str) -> None:
@@ -587,7 +587,6 @@ async def rename_entry(
     except movie_prep.PrepError as e:
         raise _wrap(e)
     if folder_access.shared(area):
-        await run_in_threadpool(folder_access.renamed_file, area, path, done["new_path"])
         await run_in_threadpool(folder_access.moved_poster, area, path, area, done["new_path"])
     return done
 
@@ -600,15 +599,12 @@ async def make_folder(
     user: str = Depends(require_user),
 ):
     """Create an empty folder. In the Images and Documents libraries it is
-    the maker's (folder_access.claim)."""
+    the owner's of the folder it is made in, whoever makes it."""
     may_change(user, area)
     _shared(user, area, path, "add")
     _not_protected(area, name)
     try:
-        made = await run_in_threadpool(movie_prep.make_folder, area, path, name)
-        if folder_access.shared(area):
-            await run_in_threadpool(folder_access.claim, area, made["new_path"], user)
-        return made
+        return await run_in_threadpool(movie_prep.make_folder, area, path, name)
     except movie_prep.PrepError as e:
         raise _wrap(e)
 
@@ -645,13 +641,8 @@ async def move_entry(
         done = await run_in_threadpool(movie_prep.move_entry, area, path, to_area, to)
     except movie_prep.PrepError as e:
         raise _wrap(e)
-    # A loose file at the top of a library belongs to whoever put it there:
-    # moved out, it follows its new folder; moved in, it is the mover's.
     if folder_access.shared(area):
-        await run_in_threadpool(folder_access.forget_file, area, path)
         await run_in_threadpool(folder_access.moved_poster, area, path, to_area, done["new_path"])
-    if folder_access.shared(to_area) and not to:
-        await run_in_threadpool(folder_access.claim_file, to_area, done["new_path"], user)
     return done
 
 
@@ -701,7 +692,6 @@ async def delete_entry(
     except movie_prep.PrepError as e:
         raise _wrap(e)
     if folder_access.shared(area):
-        await run_in_threadpool(folder_access.forget_file, area, path)
         # A video's own thumbnail stays while it is in the bin, to come back with it.
         if not done.get("bin"):
             await run_in_threadpool(folder_access.moved_poster, area, path, None, None)

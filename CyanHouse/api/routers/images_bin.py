@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from api import auth
 from api.auth import require_user
-from api.services import images_bin
+from api.services import folder_access, images_bin
 from api.services.doc_bin import BinError
 
 PANEL = "media"
@@ -17,6 +17,8 @@ router = APIRouter(prefix="/api/images-bin", tags=["images-bin"])
 
 def init() -> None:
     images_bin.start_purge()
+    # One folder per user at the top of Images (folder_access.ensure_homes).
+    folder_access.ensure_homes()
 
 
 def _user(user: str = Depends(require_user)) -> str:

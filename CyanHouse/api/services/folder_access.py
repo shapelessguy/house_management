@@ -11,11 +11,15 @@ The rule for a folder lives in the folder itself, in a hidden file
 (`.cyanhouse.json`), so it goes wherever the folder goes — renamed, moved —
 with nothing to keep in step elsewhere:
 
-    {"owner": "webe_m2", "visibility": "shared", "people": {"giulioppis": "see"}}
+    {"visibility": "shared", "people": {"giulioppis": "see"}}
 
-  * owner — who made the folder (a new folder, or a folder dropped in from
-    the computer). The owner of a folder manages it and everything under
-    it, and decides who else may.
+Like Documents, the top of Images holds one folder per user, named after
+them (ensure_home: made by CyanHouse, private to start with), and nothing
+else: nobody makes, renames, moves or deletes anything there, nor puts a
+file there. Everything in a user's folder is theirs -- whoever put it there
+-- and takes their space (quota.py): they manage it all and decide who else
+may see or change any of it.
+
   * visibility — "public" (everyone with the Media panel sees it), "shared"
     (only the owner and `people`) or "private" (only the owner).
   * people — what others may do there: "see", "add" (put photos in, make
@@ -23,15 +27,10 @@ with nothing to keep in step elsewhere:
     it can only raise someone above "see".
 
 A folder with no visibility of its own follows the nearest folder above it
-that has one; with none anywhere up to the top, it is public, as every
-folder was before these rules. Nobody sees past a rule: there is no admin
-over the albums, and `publish` gives nothing here.
-
-At the top of the library everyone may add: anyone can start a folder
-there, and it is theirs. A file put loose at the top is its uploader's the
-same way: the top folder's rule keeps who put each one there
-(`"files": {"Taxonomy.md": "cian_cl"}`), and that user manages that file —
-nothing else at the top, which stays nobody's.
+that has one; with none anywhere up to the user's folder, it is private.
+Everyone sees the top itself, listing only the folders they may see. Nobody
+sees past a rule: there is no admin over the albums, and `publish` gives
+nothing here.
 
 Every function takes the library by its area key (LIBRARIES).
 
@@ -112,10 +111,10 @@ def _rule(area: str, rel: str) -> dict | None:
 
 
 def _chain(area: str, folder: str) -> list[tuple[str, dict]]:
-    """The rules from the top of the library down to `folder`, inclusive."""
+    """The rules from the user's folder down to `folder`, inclusive."""
     parts = [p for p in folder.split("/") if p]
     out = []
-    for i in range(len(parts) + 1):
+    for i in range(1, len(parts) + 1):
         rel = "/".join(parts[:i])
         r = _rule(area, rel)
         if r:
@@ -124,18 +123,35 @@ def _chain(area: str, folder: str) -> list[tuple[str, dict]]:
 
 
 def _home(path: str) -> str | None:
-    """In PRIVATE, whose folder `path` is in: its first part."""
+    """Whose folder `path` is in: its first part."""
     parts = [p for p in path.split("/") if p]
     return parts[0] if parts else None
 
 
-def ensure_home(user: str) -> None:
-    """`user`'s own folder of Documents, made if it is not there yet --
-    only while the library itself is there (the drive is mounted)."""
-    root = LIBRARIES.get(PRIVATE)
+def ensure_home(user: str, area: str = PRIVATE) -> None:
+    """`user`'s own folder of a library, made if it is not there yet --
+    only while the library itself is there (the drive is mounted). In
+    Images it starts private."""
+    root = LIBRARIES.get(area)
     if not root or not user or "/" in user or user.startswith(".") or not root.is_dir():
         return
-    (root / user).mkdir(exist_ok=True)
+    home = root / user
+    if home.is_dir():
+        return
+    home.mkdir(exist_ok=True)
+    if area != PRIVATE:
+        (home / SIDE).write_text(json.dumps({"visibility": "private"}, indent=2), encoding="utf-8")
+
+
+def ensure_homes() -> None:
+    """A folder in Images for everyone who may see it (at start-up)."""
+    if LIBRARIES.get(":images") is None:
+        return
+    for name in users(":images"):
+        try:
+            ensure_home(name, ":images")
+        except OSError:
+            pass
 
 
 def access(user: str, area: str, folder: str) -> dict:
@@ -147,40 +163,44 @@ def access(user: str, area: str, folder: str) -> dict:
         level = "see" if home is None else ("manage" if home == user else "none")
         if any(part in (".", "..") for part in folder.split("/")):
             level = "none"
-        return {"mode": "private", "owner": home, "level": level, "from": None, "can_share": False}
+        return {"mode": "private", "owner": home, "level": level, "from": None, "can_share": False,
+                "home": home is not None and "/" not in folder.strip("/")}
+    if any(part in (".", "..") for part in folder.split("/")):
+        return {"mode": "private", "owner": None, "level": "none", "from": None,
+                "can_share": False, "home": False}
+    home = _home(folder)
+    if home is None:
+        # The top: everyone sees it (the folders in it say what they show),
+        # nobody changes it.
+        return {"mode": "public", "owner": None, "level": "see", "from": None,
+                "can_share": False, "home": False}
     chain = _chain(area, folder)
-    owners = [r.get("owner") for _, r in chain if r.get("owner")]
     vis = next(((rel, r) for rel, r in reversed(chain) if r.get("visibility") in MODES), None)
-    mode = vis[1]["visibility"] if vis else "public"
+    mode = vis[1]["visibility"] if vis else "private"
     people = (vis[1].get("people") or {}) if vis else {}
     mine = people.get(user)
     if mode == "public":
-        level = "add" if not folder else "see"
+        level = "see"
         if _rank(mine) > _rank(level):
             level = mine
     elif mode == "shared":
         level = mine if mine in LEVELS else "none"
     else:
         level = "none"
-    # An owner manages their folder and everything under it.
-    manages = user in owners
+    # A user manages their folder and everything in it.
+    manages = home == user
     if manages:
         level = "manage"
     return {
         "mode": mode,
-        "owner": owners[-1] if owners else None,
+        "owner": home,
         "level": level,
         # Where the visibility is set: here, or inherited from a folder above.
         "from": vis[0] if vis else None,
-        "can_share": bool(folder) and manages,
+        "can_share": manages,
+        # A user's folder itself: it stays where it is, under its name.
+        "home": "/" not in folder.strip("/"),
     }
-
-
-def top_file_owner(area: str, rel: str) -> str | None:
-    """Who put a file loose at the top of the library, if it is one."""
-    if not rel or "/" in rel or area == PRIVATE:
-        return None
-    return ((_rule(area, "") or {}).get("files") or {}).get(rel)
 
 
 _files_lock = threading.Lock()
@@ -204,46 +224,10 @@ def _change_record(area: str, folder: str, key: str, change) -> None:
             side.unlink()
 
 
-def _change_top_files(area: str, change) -> None:
-    """Edit the top folder's record of loose files, `change(files)` in place."""
-    _change_record(area, "", "files", change)
-
-
-def claim_file(area: str, rel: str, user: str) -> None:
-    """`user` put `rel` at the top of the library: it is theirs. A file in a
-    folder follows its folder instead, so nothing is recorded for it."""
-    if rel and "/" not in rel and area != PRIVATE:
-        _change_top_files(area, lambda files: files.__setitem__(rel, user))
-
-
-def forget_file(area: str, rel: str) -> None:
-    """`rel` is no longer at the top (deleted, or moved into a folder)."""
-    if top_file_owner(area, rel) is not None:
-        _change_top_files(area, lambda files: files.pop(rel, None))
-
-
-def renamed_file(area: str, old: str, new: str) -> None:
-    """A loose file renamed where it is keeps its owner."""
-    owner = top_file_owner(area, old)
-    if owner is None or old == new:
-        return
-    def change(files):
-        files.pop(old, None)
-        if "/" not in new:
-            files[new] = owner
-    _change_top_files(area, change)
-
-
 def owns_file(user: str, area: str, rel: str) -> bool:
-    """Whether `user` owns the file `rel`: they own its folder (or one above
-    it) -- being given "manage" on it is not owning it -- or, loose at the
-    top, they put it there."""
-    if area == PRIVATE:
-        return "/" in rel.strip("/") and _home(rel) == user
-    folder = os.path.dirname(rel)
-    if not folder:
-        return top_file_owner(area, rel) == user
-    return access(user, area, folder)["can_share"]
+    """Whether `user` owns the file `rel`: it is in their folder -- being
+    given "manage" on it is not owning it."""
+    return "/" in rel.strip("/") and _home(rel) == user
 
 
 # ── a video's thumbnail: a frame of it its owner picked ───────────────────
@@ -304,8 +288,7 @@ def moved_poster(area: str, old: str, to_area: str | None, new: str | None) -> N
 
 def can(user: str, area: str, path: str, need: str, *, cache: dict | None = None) -> bool:
     """Whether `user` has at least `need` on `path`: a folder is judged by
-    its own rule, a file by its folder's — or, loose at the top, by who put
-    it there."""
+    its own rule, a file by its folder's."""
     if any(part in (".", "..") for part in path.split("/")):
         # `mine/../theirs` would be judged by `mine`, then opened as `theirs`.
         return False
@@ -318,8 +301,6 @@ def can(user: str, area: str, path: str, need: str, *, cache: dict | None = None
             return _rank("see") >= _rank(need)
         return home == user and ("/" in path.strip("/") or p.is_dir())
     folder = path if (not path or p.is_dir()) else os.path.dirname(path)
-    if not folder and path and top_file_owner(area, path) == user:
-        return True
     if cache is not None:
         if folder not in cache:
             cache[folder] = access(user, area, folder)
@@ -346,16 +327,13 @@ def filter_listing(user: str, area: str, files: list[dict]) -> list[dict]:
     for f in files:
         is_folder = f.get("kind") == "folder"
         folder = f["path"] if is_folder else f.get("folder", "")
-        if area == PRIVATE and not is_folder and not folder:
+        if not is_folder and not folder:
             continue  # loose at the top: nobody's
         if folder not in cache:
             cache[folder] = access(user, area, folder)
         a = cache[folder]
         if _rank(a["level"]) < _rank("see"):
             continue
-        if not is_folder and not folder and top_file_owner(area, f["path"]) == user:
-            # A loose file at the top that this user put there: theirs.
-            f = {**f, "access": {**a, "level": "manage", "owner": user}}
         if f.get("kind") == "video":
             pid = video_poster(area, f["path"])
             if pid is not None:
@@ -368,32 +346,13 @@ def filter_listing(user: str, area: str, files: list[dict]) -> list[dict]:
     return out
 
 
-def claim(area: str, folder: str, user: str) -> None:
-    """`user` made `folder`: it is theirs. Private, where it would otherwise
-    have come out public (at the top, or in a public folder): what someone
-    adds is theirs to show, not everyone's from the start. In a shared or
-    private folder it follows that folder, so who shares the folder above
-    sees what is put in it."""
-    if area == PRIVATE:
-        return  # in Documents everything is its folder's owner's already
-    side = _dir(area, folder) / SIDE
-    if not folder or side.exists():
-        return
-    parent = folder.rsplit("/", 1)[0] if "/" in folder else ""
-    rule = {"owner": user}
-    if access(user, area, parent)["mode"] == "public":
-        rule["visibility"] = "private"
-    side.write_text(json.dumps(rule, indent=2), encoding="utf-8")
-
-
 def rule_here(area: str, folder: str) -> dict:
     return dict(_rule(area, folder) or {})
 
 
 def set_rule(user: str, area: str, folder: str, visibility: str | None, people: dict[str, str]) -> dict:
-    """Change who may see `folder`: only its owner (or the owner of a folder
-    above it) may. `visibility` None goes back to following the
-    folder above."""
+    """Change who may see `folder`: only its owner may. `visibility` None
+    goes back to following the folder above."""
     if area == PRIVATE:
         raise AccessError("folders of Documents are private to their owner", 400)
     if not folder or not _dir(area, folder).is_dir():
@@ -482,7 +441,7 @@ def make_vault(user: str, area: str, folder: str, data) -> dict:
     its vault file."""
     clean = _check_vault_file(data)
     d = _dir(area, folder)
-    (d / SIDE).write_text(json.dumps({"owner": user, "visibility": "private"}, indent=2), encoding="utf-8")
+    (d / SIDE).write_text(json.dumps({"visibility": "private"}, indent=2), encoding="utf-8")
     (d / VAULT).write_text(json.dumps(clean, indent=2), encoding="utf-8")
     return access(user, area, folder)
 

@@ -195,11 +195,13 @@ def may_move_between(from_key: str, to_key: str) -> bool:
     Within one folder, or between the two halves of a staging pair, always;
     otherwise the source folder's rule decides, and no rule is no limit.
     Documents is kept apart whatever the rules say: nothing moves into it
-    from another folder, and nothing leaves it for one."""
+    from another folder, and nothing leaves it for one. Nothing moves into
+    Images from another folder either: everything there is in a user's own
+    folder, put there by upload."""
     a, b = folder_name(from_key), folder_name(to_key)
     if a == b:
         return True
-    if ":documents" in (from_key, to_key):
+    if ":documents" in (from_key, to_key) or to_key == ":images":
         return False
     rule = move_rules().get(a)
     return rule is None or "*" in rule or b in rule

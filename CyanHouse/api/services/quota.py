@@ -8,10 +8,9 @@ disk the library is on, less DISK_RESERVE that always stays free.
 Whose space a file takes:
   * Documents: the user whose folder it is in (Documents/<user>), the bin
     (.bin) and uploads under way included.
-  * Images: the owner of the folder it is in (the nearest `owner` in the
-    rules up from it, folder_access.py); a file loose at the top, whoever
-    put it there. Something with no owner at all is nobody's, and what is
-    put there is charged to whoever puts it.
+  * Images: the same, the user whose folder it is in (Images/<user>,
+    folder_access.py), whoever put it there -- and in the bin, the user
+    whose folder it was deleted from (.bin/<batch>/<user>/...).
 
 What each user has is counted by walking the library -- a second or so for
 twenty thousand pictures -- again after any change this process makes
@@ -62,16 +61,8 @@ def _root(area: str) -> Path:
 
 def owner(area: str, folder: str, name: str = "") -> str | None:
     """Whose space something put into `folder` (a folder of the library,
-    "" its top) takes -- `name`, when it is a file loose at the top."""
-    folder = folder.strip("/")
-    if area == folder_access.PRIVATE:
-        return folder.split("/")[0] or None
-    if not folder:
-        return folder_access.top_file_owner(area, name) if name else None
-    for _rel, rule in reversed(folder_access._chain(area, folder)):
-        if rule.get("owner"):
-            return str(rule["owner"])
-    return None
+    "" its top) takes: the user whose folder it is in. Nobody's at the top."""
+    return folder.strip("/").split("/")[0] or None
 
 
 def _size(path: str) -> int:
@@ -86,28 +77,25 @@ def _walk(area: str) -> dict[str | None, int]:
     out: dict[str | None, int] = {}
     if not root.is_dir():
         return out
-    if area == folder_access.PRIVATE:
-        for top in os.scandir(root):
-            if top.is_dir(follow_symlinks=False):
-                total = 0
-                for d, _dirs, files in os.walk(top.path):
-                    total += sum(_size(os.path.join(d, f)) for f in files)
-                out[top.name] = total
-        return out
-    # Images: each folder's owner is its own rule's, else its parent's.
-    tops = (folder_access._rule(area, "") or {}).get("files") or {}
-    owners: dict[str, str | None] = {str(root): None}
-    for d, dirs, files in os.walk(root):
-        here = owners.get(d)
-        if d != str(root):
-            rule = folder_access._rule(area, os.path.relpath(d, root).replace(os.sep, "/")) or {}
-            here = str(rule["owner"]) if rule.get("owner") else here
-            owners[d] = here
-        for sub in dirs:
-            owners[os.path.join(d, sub)] = here
-        for f in files:
-            who = tops.get(f) if d == str(root) else here
-            out[who] = out.get(who, 0) + _size(os.path.join(d, f))
+
+    def tree(path: str) -> int:
+        return sum(_size(os.path.join(d, f)) for d, _dirs, files in os.walk(path) for f in files)
+
+    def add(who: str, n: int) -> None:
+        out[who] = out.get(who, 0) + n
+
+    for top in os.scandir(root):
+        if not top.is_dir(follow_symlinks=False):
+            continue
+        if area != folder_access.PRIVATE and top.name == ".bin":
+            # Images' bin: each batch holds things at their old paths.
+            for batch in os.scandir(top.path):
+                if batch.is_dir(follow_symlinks=False):
+                    for home in os.scandir(batch.path):
+                        if home.is_dir(follow_symlinks=False):
+                            add(home.name, tree(home.path))
+            continue
+        add(top.name, tree(top.path))
     return out
 
 
@@ -199,28 +187,15 @@ def check(user: str, area: str, folder: str, size: int, name: str = "", replacin
             _granted[(area, who)] = _granted.get((area, who), 0) + need
 
 
-def owner_of_moved(area: str, path: str, to: str, user: str) -> str | None:
-    """Whose space `path` of `area` takes once moved into folder `to`: a
-    folder with an owner of its own keeps it (its rule goes with it), the
-    rest takes the new folder's -- or the mover's, where it has none."""
-    if area != folder_access.PRIVATE and area in SPACE:
-        mine = (folder_access._rule(area, path.strip("/")) or {}).get("owner")
-        if mine:
-            return str(mine)
-    return owner(area, to, path.rstrip("/").rpartition("/")[2]) or user
-
-
 def moving_in(user: str, area: str, path: str, to_area: str, to: str, replacing: int = 0) -> None:
     """Room in `to_area` for `path` of `area`, moved into `to` there. Nothing
     to check when it stays in the same space (same library, same owner)."""
     if not applies(to_area):
         return
     folder, _, name = path.strip("/").rpartition("/")
-    new = owner_of_moved(to_area, path, to, user) if area == to_area else (owner(to_area, to, name) or user)
-    if area == to_area:
-        old = owner_of_moved(area, path, folder, user) if area != folder_access.PRIVATE else owner(area, folder, name)
-        if old == new:
-            return
+    new = owner(to_area, to) or user
+    if area == to_area and owner(area, folder) == new:
+        return
     size = tree_size(movie_prep.resolve_entry(area, path))
     check(user, to_area, to, size, name=name, replacing=replacing, charge=new)
 

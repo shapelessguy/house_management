@@ -158,7 +158,8 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     return m;
   }, [files]);
   const mayAdd = (folder: string) => {
-    if (!folder) return true;
+    // The top holds only each user's folder: nothing is added there.
+    if (!folder) return false;
     const a = accessOf.get(folder);
     return !!a && ACCESS_RANK[a.level] >= ACCESS_RANK.add;
   };
@@ -172,7 +173,7 @@ export function ImageGallery({ area, files, loading, query, size, folder: at, on
     };
     const m = new Set<string>();
     for (const f of files) {
-      const ok = f.kind === "folder" ? manages(f.path)
+      const ok = f.kind === "folder" ? manages(f.path) && !accessOf.get(f.path)?.home
         : f.access ? ACCESS_RANK[f.access.level] >= ACCESS_RANK.manage : manages(f.folder);
       if (ok) m.add(f.path);
     }

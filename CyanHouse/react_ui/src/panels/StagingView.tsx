@@ -756,6 +756,8 @@ export function FileTree({
   const allows = (f: StagedFile | null, need: AccessLevel) => {
     if (!canEdit) return false;
     const folder = f === null ? top : f.kind === "folder" ? f.path : f.folder;
+    // A user's own folder stays where it is, under its name.
+    if (need === "manage" && f?.kind === "folder" && accessOf.get(f.path)?.home) return false;
     // A loose file at the top carries its own access when it is this
     // user's (they put it there).
     if (f && f.kind !== "folder" && !f.folder && f.access) return ACCESS_RANK[f.access.level] >= ACCESS_RANK[need];
@@ -978,7 +980,7 @@ export function FileTree({
           style={{ paddingLeft: 6 + depth * 14 }}
           title={f.path}
           data-path={f.path}
-          draggable={canEdit && !editing}
+          draggable={canEdit && !editing && !(f.kind === "folder" && accessOf.get(f.path)?.home)}
           onDragStart={(e) => {
             // Dragging one of several ticked rows takes all of them;
             // dragging an unticked row takes just it, and leaves the

@@ -629,6 +629,9 @@ export interface FolderAccess {
   from: string | null;
   /** This user may change who sees it (its owner, or an admin). */
   can_share: boolean;
+  /** A user's own folder at the top of the library: never renamed, moved
+   *  or deleted. */
+  home?: boolean;
 }
 export interface AccessRule {
   owner?: string;

@@ -721,8 +721,9 @@ export function MoviesPanel() {
   const canEditArea = (area: string) => publisher || SHARED.has(area) || workspaceOf(area) !== null;
   /** Whether the move rules (secrets.json, sent with the sources) let
    *  things in `from` go into `to`. */
+  // Documents and Images take nothing from another folder (movie_prep.may_move_between).
   const movesTo = (from: string, to: string) =>
-    from === to || (sources.find((x) => x.key === from)?.moves_to?.includes(to) ?? true);
+    from === to || (!SHARED.has(to) && (sources.find((x) => x.key === from)?.moves_to?.includes(to) ?? true));
   /** Which folders' entries may be dropped into `area`. */
   const acceptsFrom = (area: string): string[] => {
     const ws = workspaceOf(area);
@@ -2242,7 +2243,7 @@ export function MoviesPanel() {
                     activeMovieId={selected?.id ?? null}
                     canEdit={canEditArea(pane.key)}
                     onShare={SHARED.has(pane.key) ? (path) => setSharing({ area: pane.key, path }) : undefined}
-                    rootLevel={SHARED.has(pane.key) ? "add" : undefined}
+                    rootLevel={SHARED.has(pane.key) ? "see" : undefined}
                     onPick={(f) => pickFile(f, pane.key)}
                     onPlay={(f) => {
                       if (pane.key === ":music") { const s = songOf(f); openSong(s, true, [s], 0); return; }
@@ -2314,7 +2315,8 @@ export function MoviesPanel() {
             </button>
             {/* Rename: one thing picked. The name turns into a field in the
                 tree, as the right-click menu's Rename does on a computer. */}
-            {canEditArea(pickedArea) && selectionRoots(picked).length === 1 && (
+            {canEditArea(pickedArea) && selectionRoots(picked).length === 1
+              && !(SHARED.has(pickedArea) && !selectionRoots(picked)[0].includes("/")) && (
               <button disabled={!!bulkBusy} title={tr("vault_rename")} aria-label={tr("vault_rename")}
                       onClick={() => {
                         const path = selectionRoots(picked)[0];
