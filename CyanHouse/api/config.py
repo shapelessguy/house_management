@@ -141,7 +141,7 @@ FX_URL = os.environ.get("FX_URL", "https://api.frankfurter.dev/v1").strip()
 # ffprobe per file. MOVIES_CACHE_DIR only ever holds throwaway artefacts —
 # extracted subtitle tracks — so it lives under the normal data root and can
 # be deleted at any time.
-MOVIES_DIR = Path(os.environ.get("MOVIES_DIR", "/mnt/earth/CYAN/Video/Movies"))
+MOVIES_DIR = Path(os.environ.get("MOVIES_DIR", "/mnt/earth/Video/Movies"))
 # The film library's key among the Media panel's folders, beside ":music",
 # ":images" and ":documents". A film in it still has an unprefixed id
 # (api/services/movies.py), so ids from before this key existed keep working.
@@ -288,7 +288,7 @@ PLEX_TOKEN = os.environ.get("PLEX_TOKEN", "").strip()
 # (EARTH.md); the containers only need the docker group.
 MEDIA_DRIVE_UUID = os.environ.get("MEDIA_DRIVE_UUID", "9447da67-ef76-42b3-ad52-c6ee2eed88bb").strip()
 MEDIA_DRIVE_MOUNT = os.environ.get("MEDIA_DRIVE_MOUNT", "/mnt/earth").strip().rstrip("/")
-MEDIA_DRIVE_READY_DIR = Path(os.environ.get("MEDIA_DRIVE_READY_DIR", "/mnt/earth/CYAN"))
+MEDIA_DRIVE_READY_DIR = Path(os.environ.get("MEDIA_DRIVE_READY_DIR", "/mnt/earth/Video"))
 MEDIA_DRIVE_SERVICES = [s for s in os.environ.get("MEDIA_DRIVE_SERVICES", "plexmediaserver").split(",") if s.strip()]
 MEDIA_DRIVE_CONTAINERS = [c for c in os.environ.get(
     "MEDIA_DRIVE_CONTAINERS", "cyanhouse-qbittorrent,cyanhouse-pyload,cyanhouse-earth-dav").split(",") if c.strip()]

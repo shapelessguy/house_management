@@ -1,8 +1,8 @@
 #!/bin/sh
 # rclone's --auth-proxy for the earth-dav container (docker-compose.yml,
 # EARTH.md "WebDAV"): turns a login into that user's own folder of
-# Documents, /mnt/earth/EARTH/Shared/<user> (config.json's DOCUMENTS_DIR is
-# /mnt/earth/EARTH/Shared), made on first use.
+# Documents, /mnt/earth/Documents/<user> (config.json's DOCUMENTS_DIR is
+# /mnt/earth/Documents), made on first use.
 #
 # The login was checked already: nginx asked the API (api/services/
 # earth_dav.py), which hands back `<user>:<secret>` for rclone in place of
@@ -13,7 +13,7 @@
 # backend's config on stdout; a non-zero exit refuses the login.
 set -eu
 
-SHARED=/mnt/earth/EARTH/Shared
+SHARED=/mnt/earth/Documents
 SECRET_FILE=/earth-dav/secret
 
 in=$(cat)

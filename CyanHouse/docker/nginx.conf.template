@@ -259,7 +259,7 @@ ${SITE_ACCESS}
             auth_request /_earth_auth;
             # The API's answer names the user for rclone (`user:secret`),
             # sent on in place of the client's own login: rclone's auth
-            # proxy gives each user their own folder, Shared/<user>.
+            # proxy gives each user their own folder, Documents/<user>.
             auth_request_set $earth_auth $upstream_http_x_earth_auth;
             proxy_pass http://127.0.0.1:8095;
             proxy_http_version 1.1;

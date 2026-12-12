@@ -14,7 +14,7 @@ from;to;tags) into one user's Finance payments.
 
 A copy of the database is kept next to it first.
 
-    python -m scripts.import_movements /mnt/earth/EARTH/movements_categorized.csv cian_cl
+    python -m scripts.import_movements /mnt/earth/movements_categorized.csv cian_cl
 """
 import csv
 import sqlite3

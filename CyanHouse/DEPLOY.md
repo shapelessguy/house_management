@@ -108,7 +108,7 @@ Fill in `config.json` for *this* machine specifically: `PUBLIC_HOST` (the
 name from outside), `LAN_HOST` (the dynv6 name set to this machine's LAN
 address), `CONTROLS_FN_HOST`/`CONTROLS_FN_PORT`,
 `DATA_DIR` (blank unless you want data elsewhere), `LLM_FOOD_MODEL`,
-`MOVIES_DIR` (the film library — defaults to `/mnt/earth/CYAN/Video/Movies`,
+`MOVIES_DIR` (the film library — defaults to `/mnt/earth/Video/Movies`,
 see step 11). In `secrets.json`: `SERPER_API_KEY`, `OPENROUTER_KEY`,
 `TMDB_API_KEY`, `PLEX_TOKEN`, `DYNV6_TOKEN` (an HTTP token of dynv6, for both names).
 

@@ -45,7 +45,7 @@ services:
   # binding is forced at every start (docker/qbittorrent-overrides), and the
   # API's proxy won't let the web UI change it.
   # The drive keeps its host path, so the save paths in its settings and in
-  # each torrent (/mnt/earth/CYAN/downloads when done) mean the same inside.
+  # each torrent (/mnt/earth/downloads when done) mean the same inside.
   # The bind is the mount point, not CYAN: it exists before the drive is
   # mounted, and with rslave the mount reaches the container whenever it
   # happens (the drive shows up late at boot, or after a replug).
@@ -69,7 +69,7 @@ services:
       # zeros up to wherever a piece is written — the first piece near the
       # end of a 25 GB film meant 25 GB of zeros on the USB drive, and
       # qBittorrent stalled behind it. Finished, a torrent is moved to
-      # /mnt/earth/CYAN/downloads in one straight copy.
+      # /mnt/earth/downloads in one straight copy.
       - /home/claudio/torrent-temp:/torrent-temp
       - type: bind
         source: /mnt/earth
@@ -109,8 +109,8 @@ services:
       - LOG_LEVEL=info
 
   # pyLoad-ng: hoster/debrid downloads, laid out like qBittorrent's: work in
-  # progress under /mnt/earth/CYAN/temp, finished packages (extracted, if
-  # they were archives) moved into /mnt/earth/CYAN/downloads beside the
+  # progress under /mnt/earth/temp, finished packages (extracted, if
+  # they were archives) moved into /mnt/earth/downloads beside the
   # torrents —
   # by docker/pyload-overrides/move_to_complete.sh.
   # Its web UI is only published on the
@@ -129,7 +129,7 @@ services:
     volumes:
       - ./docker/pyload/config:/config
       # The whole drive, once, at its host path: in progress
-      # (/mnt/earth/CYAN/temp/pyload) and finished (/mnt/earth/CYAN/downloads)
+      # (/mnt/earth/temp/pyload) and finished (/mnt/earth/downloads)
       # then share a mount, so the move is a rename, not a copy of every byte
       # to the same disk. rslave, like qBittorrent: the drive mounts after
       # the container starts at boot.
@@ -141,10 +141,10 @@ services:
       - ./docker/pyload-overrides/svc-pyload-run:/etc/s6-overlay/s6-rc.d/svc-pyload/run:ro
       - ./docker/pyload-overrides/move_to_complete.sh:/config/scripts/archive_processed/move_to_complete.sh:ro
 
-  # Earth's share (/mnt/earth/EARTH, the PC's E: over Samba) as a WebDAV
+  # Earth's Documents (/mnt/earth/Documents) as a WebDAV
   # drive for every other device, at https://<site>/earth/ (EARTH.md,
-  # "WebDAV"), each user their own folder: Shared/<user>, made on first use
-  # -- their Documents in the Media panel (DOCUMENTS_DIR is Shared).
+  # "WebDAV"), each user their own folder: Documents/<user>, made on first use
+  # -- their Documents in the Media panel (DOCUMENTS_DIR).
   # rclone, since nginx's own dav module cannot list a folder (no
   # PROPFIND). Published on the loopback only: nginx is the way in, and asks
   # the API who may (auth_request, api/services/earth_dav.py) before every
@@ -176,7 +176,7 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
-        mountpoint -q /mnt/earth && test -d /mnt/earth/EARTH
+        mountpoint -q /mnt/earth && test -d /mnt/earth/Documents
         || { echo "Earth is not mounted"; exit 1; };
         exec rclone serve webdav
         --auth-proxy /earth-dav/auth_proxy.sh

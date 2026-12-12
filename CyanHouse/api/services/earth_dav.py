@@ -9,7 +9,7 @@ panel gets in.
 
 Each user sees only their own folder, Documents/<user> -- the same one the
 panel shows them (folder_access.PRIVATE), on Earth's share at
-Shared/<user>. The answer carries, for
+Documents/<user>. The answer carries, for
 rclone, `<user>:<secret>` as the Basic header nginx sends on in place of the
 client's (rclone_auth); rclone's auth proxy (docker/earth-dav/auth_proxy.sh)
 takes the folder from the name, and the secret shows nginx sent it.

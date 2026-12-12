@@ -1,7 +1,7 @@
 """Running the media services only while the media drive is there.
 
 Plex, qBittorrent and pyLoad all live on the drive (MEDIA_DRIVE_READY_DIR,
-/mnt/earth/CYAN). Started without it they see an empty folder: Plex marks
+/mnt/earth/Video). Started without it they see an empty folder: Plex marks
 the library missing, the downloaders write to the internal disk under the
 mount point. So this loop is their switch:
 

@@ -6,26 +6,28 @@ UUID `9447da67-ef76-42b3-ad52-c6ee2eed88bb`. It replaced Pangea (4 TB, UUID
 `E408CE9E08CE6F5C`) in September 2026. Until December 2026 it was NTFS (UUID
 `BEB01463B0142505`); it was moved to ext4 in place by copying through a
 temporary second partition (see "From NTFS to ext4" below). It is mounted at
-`/mnt/earth` and split in two top-level folders:
+`/mnt/earth`, everything in one tree at its top (until 2026-12-12 it was
+split in `CYAN/`, the server's, and `EARTH/`, the PC's share):
 
-| Folder | Who uses it |
+| Folder | What |
 |---|---|
-| `/mnt/earth/EARTH` | The Windows PC, as drive **E:** over SMB (`\\cyanserver\EARTH`); `Shared/` is also the Media panel's **Documents** (`DOCUMENTS_DIR`): each user their own `Shared/<user>`, in the panel and as a WebDAV drive (below) |
-| `/mnt/earth/CYAN` | This server only; not shared |
+| `Documents/` | The Media panel's **Documents** (`DOCUMENTS_DIR`): each user their own `Documents/<user>`, in the panel and as a WebDAV drive (below) |
+| `Images/`, `Music/`, `Video/` | The Media panel's Images (one folder per user), Music, and the film and series libraries |
+| `downloads/`, `temp/`, `audio-*`, `downloads-library/` | qBittorrent's and pyLoad's work, and the staging folders |
+| `Archive_readonly/`, `Last_formatting/` | Kept files, reached only over SMB |
 
-What lives in CYAN and who reads it:
+Who reads it:
 
 | Consumer | How it sees the drive |
 |---|---|
-| Plex (`plexmediaserver.service`) | `/mnt/earth/CYAN/Video/*`, `/mnt/earth/CYAN/Music` |
-| CyanHouse API (Movies/Music/Images panels) | `MOVIES_DIR=/mnt/earth/CYAN/Video/Movies`, etc. in `config.json` |
+| Plex (`plexmediaserver.service`) | `/mnt/earth/Video/*`, `/mnt/earth/Music` |
+| CyanHouse API (Movies/Music/Images panels) | `MOVIES_DIR=/mnt/earth/Video/Movies`, etc. in `config.json` |
 | qBittorrent container | bind `/mnt/earth` → `/mnt/earth` (`rslave`) |
 | pyLoad container | bind `/mnt/earth` → `/mnt/earth` (`rslave`) |
-| earth-dav container (WebDAV, EARTH only) | bind `/mnt/earth` → `/mnt/earth` (`rslave`), serves `/mnt/earth/EARTH/Shared/<user>` to each user |
+| earth-dav container (WebDAV, Documents only) | bind `/mnt/earth` → `/mnt/earth` (`rslave`), serves `/mnt/earth/Documents/<user>` to each user |
 
-Keeping CYAN out of the share means the PC and the server never work on the
-same files. Windows never touches the disk itself: it talks to Samba, and
-only Linux reads and writes the disk.
+The PC never touches the disk itself: it talks to Samba, and only the
+server reads and writes the disk.
 
 ## Mount
 
@@ -46,13 +48,14 @@ mount of any other device at `/mnt/earth` as dead and unmounts it.
 
 The CyanHouse API is the lead: it always runs, and a loop in it
 (`api/services/drive_watch.py`, every 10 s, status at `GET /api/drive`)
-decides for the rest. The condition is `/mnt/earth/CYAN` being there.
+decides for the rest. The condition is `/mnt/earth/Video` being there
+(`MEDIA_DRIVE_READY_DIR`).
 
 | Event | What happens |
 |---|---|
 | Partition appears (boot, replug), not mounted | API runs `systemctl start mnt-earth.mount` |
-| `/mnt/earth/CYAN` becomes readable | API starts qBittorrent, pyLoad and earth-dav, then Plex |
-| `/mnt/earth/CYAN` gone | API stops them, and keeps them stopped |
+| `/mnt/earth/Video` becomes readable | API starts qBittorrent, pyLoad and earth-dav, then Plex |
+| `/mnt/earth/Video` gone | API stops them, and keeps them stopped |
 | Mounted device isn't the plugged-in one (pulled while busy, came back as a new `sdX`) | API stops them, unmounts the dead mount, mounts the drive again next round |
 | API stops, restarts or dies | `ExecStopPost` of `cyanhouse-api.service` stops them (DEPLOY.md §9); a restarted API starts them again if the drive is there |
 
@@ -99,11 +102,11 @@ included, if a scan ever ran against a missing folder.
 
 Everything is owned by `claudio:claudio`, folders 775, files 664 (carried
 over from the NTFS mount options in the move to ext4). About 12 000 files,
-almost all under `EARTH/Backup`, are 555: they had the Windows Read-only flag
+almost all under the archives, are 555: they had the Windows Read-only flag
 and stay read-only, as they were on NTFS. A folder that isn't writable (from a
 copy made on the server side) is fixed with:
 ```bash
-find /mnt/earth/EARTH /mnt/earth/CYAN -type d ! -perm -u+w -exec chmod u+w {} +
+find /mnt/earth -path /mnt/earth/lost+found -prune -o -type d ! -perm -u+w -exec chmod u+w {} +
 ```
 Explorer only reads a folder's `desktop.ini` (custom icon) when the folder is
 Read-only or System. Samba keeps its own copy of the DOS flags in an extended
@@ -119,7 +122,7 @@ icon set from the PC through E: gets its flag from Windows.
 Samba (`smbd`), share defined at the end of `/etc/samba/smb.conf`:
 ```ini
 [EARTH]
-   path = /mnt/earth/EARTH
+   path = /mnt/earth
    browseable = yes
    read only = no
    valid users = claudio
@@ -133,9 +136,9 @@ On the PC: *Map network drive* → `E:` → `\\cyanserver\EARTH` (or
 
 ## Documents and WebDAV: each user's own folder
 
-`/mnt/earth/EARTH/Shared` is the Media panel's Documents
-(`"DOCUMENTS_DIR": "/mnt/earth/EARTH/Shared"` in config.json), and every
-user has a folder of their own there, `Shared/<user>`, made the first time
+`/mnt/earth/Documents` is the Media panel's Documents
+(`"DOCUMENTS_DIR": "/mnt/earth/Documents"` in config.json), and every
+user has a folder of their own there, `Documents/<user>`, made the first time
 they open Documents or sign in to the drive. It is private, full stop: no
 sharing, no rules (`folder_access.PRIVATE`); nobody sees anyone else's
 folder, and the folder itself can't be renamed, moved or deleted, only
@@ -158,7 +161,7 @@ How it is wired:
 * `earth-dav` in docker-compose.yml: rclone `serve webdav` on
   `127.0.0.1:8095` only, with an auth proxy
   (`docker/earth-dav/auth_proxy.sh`) that turns a user into their root,
-  `Shared/<user>`, and makes it if missing. The API's own files in a
+  `Documents/<user>`, and makes it if missing. The API's own files in a
   folder (`.cyanhouse.json`, a vault's `.cyanhouse-vault.json`) are left out
   of the drive, so it cannot break an encrypted folder. It starts only if the drive is
   mounted, and the API starts and stops it with the drive
@@ -199,7 +202,7 @@ why in `docker logs cyanhouse-earth-dav`).
 ### The bin
 
 Nothing deleted from a user's folder goes away at once: it moves to
-`Shared/<user>/.bin/` (`api/services/doc_bin.py`), whether it was deleted in
+`Documents/<user>/.bin/` (`api/services/doc_bin.py`), whether it was deleted in
 the Documents tab, on the WebDAV drive, or by the phone's sync (which
 deletes through the drive). Only deletes from the PC over SMB are still
 for good.
@@ -262,9 +265,9 @@ WantedBy=timers.target
 findmnt /mnt/earth
 ```
 ```bash
-docker exec cyanhouse-pyload ls /mnt/earth/CYAN
+docker exec cyanhouse-pyload ls /mnt/earth
 ```
-It should list CYAN's folders, not nothing.
+It should list the drive's folders, not nothing.
 ```bash
 grep -E 'servers.xml|No server' "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log" | head
 ```

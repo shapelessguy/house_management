@@ -15,7 +15,7 @@ decimal commas, UTF-8 with BOM) into one user's Finance.
 Refuses a user who already has categories or payments. A copy of the
 database is kept next to it first.
 
-    python -m scripts.import_moneyguard /mnt/earth/EARTH/Moneyguard.csv cian_cl
+    python -m scripts.import_moneyguard /mnt/earth/Moneyguard.csv cian_cl
 """
 import csv
 import sqlite3
