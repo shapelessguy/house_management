@@ -113,16 +113,17 @@ def ini_value(path: Path, section: str, keys: tuple[str, ...]) -> str | None:
 
 
 def folder_icon(folder: Path) -> Path | None:
-    """The picture a folder has chosen as its icon: KDE's `.directory`
-    (Icon=) or Windows' desktop.ini (IconResource= or IconFile=), as the
-    folder-icon tool writes them. Only a picture file in the folder itself
+    """The picture a folder has chosen as its icon: Windows' desktop.ini
+    (IconResource= or IconFile=) or KDE's `.directory` (Icon=), as the
+    folder-icon tool writes them -- desktop.ini first, when both name a
+    usable one and they differ. Only a picture file in the folder itself
     counts -- not one in a subfolder, which may be shared with fewer people
     than this folder is; not an icon of the desktop's theme
     (Icon=folder-music); not one somewhere else on another computer
     (C:\\...)."""
     here = folder.resolve()
-    for meta, section, keys in ((".directory", "[Desktop Entry]", ("icon",)),
-                                ("desktop.ini", "[.ShellClassInfo]", ("iconresource", "iconfile"))):
+    for meta, section, keys in (("desktop.ini", "[.ShellClassInfo]", ("iconresource", "iconfile")),
+                                (".directory", "[Desktop Entry]", ("icon",))):
         value = ini_value(folder / meta, section, keys)
         if not value:
             continue
