@@ -1135,7 +1135,8 @@ export function FileTree({
       onDrop={(e) => drop(e, top)}
       onContextMenu={(e) => {
         e.preventDefault();
-        if (narrow) return;
+        // Nothing to offer where nothing can be made (the top of Images).
+        if (narrow || (rootLevel && !allows(null, "add"))) return;
         setMenu({ x: e.clientX, y: e.clientY, file: null });
       }}
     >
