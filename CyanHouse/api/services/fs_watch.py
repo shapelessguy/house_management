@@ -35,9 +35,13 @@ class Watch:
         if self.fd < 0:
             raise OSError(ctypes.get_errno(), "inotify_init1")
         self.dirs: dict[int, str] = {}
-        for dirpath, dirnames, _ in os.walk(root):
+        # Each folder's `.directory` icon line as last seen (see events()).
+        self.icons: dict[str, str | None] = {}
+        for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = [d for d in set(dirnames) if not d.startswith(".")]
             self.add(dirpath)
+            if ".directory" in filenames:
+                self._icon_changed(os.path.join(dirpath, ".directory"))
 
     def add(self, path: str) -> None:
         wd = _libc.inotify_add_watch(self.fd, os.fsencode(path), _MASK)
@@ -46,6 +50,17 @@ class Watch:
 
     def close(self) -> None:
         os.close(self.fd)
+
+    def _icon_changed(self, path: str) -> bool:
+        """Whether the Icon= line of the .directory at `path` differs from
+        when it was last seen (the watch notes them all when it starts). One
+        not seen before -- in a folder new since -- counts as changed."""
+        from api.services.movie_prep import ini_value
+        now = ini_value(Path(path), "[Desktop Entry]", ("icon",)) if os.path.isfile(path) else None
+        known = path in self.icons
+        before = self.icons.get(path)
+        self.icons[path] = now
+        return not known or now != before
 
     def events(self, timeout: float) -> tuple[bool, bool]:
         """Wait up to `timeout` for events: (something changed, the watch on
@@ -73,6 +88,11 @@ class Watch:
             # Dot files are the server's own bookkeeping -- except a folder's
             # icon for KDE (movie_prep.folder_icon), which the listing shows.
             if name.startswith(".") and name not in (".directory", ".dir_info.ico"):
+                continue
+            # Dolphin also keeps each folder's view (mode, sorting) in
+            # .directory: only a change to its icon line is a change here,
+            # or adjusting a view over the share would walk the library again.
+            if name == ".directory" and wd in self.dirs and not self._icon_changed(os.path.join(self.dirs[wd], name)):
                 continue
             changed = True
             # A new folder (made, or moved in) is watched too, and so is

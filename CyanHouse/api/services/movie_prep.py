@@ -87,7 +87,7 @@ def listed(name: str) -> bool:
 ICON_EXT = {".ico", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 
 
-def _ini_value(path: Path, section: str, keys: tuple[str, ...]) -> str | None:
+def ini_value(path: Path, section: str, keys: tuple[str, ...]) -> str | None:
     """The first of `keys` in `section` of an INI-style file, or None.
     By hand rather than configparser, which refuses the duplicate keys
     and stray lines these files are known to have. Windows may write
@@ -115,13 +115,15 @@ def _ini_value(path: Path, section: str, keys: tuple[str, ...]) -> str | None:
 def folder_icon(folder: Path) -> Path | None:
     """The picture a folder has chosen as its icon: KDE's `.directory`
     (Icon=) or Windows' desktop.ini (IconResource= or IconFile=), as the
-    folder-icon tool writes them. Only a picture file inside the folder
-    counts -- not an icon of the desktop's theme (Icon=folder-music), nor
-    one somewhere else on another computer (C:\\...)."""
+    folder-icon tool writes them. Only a picture file in the folder itself
+    counts -- not one in a subfolder, which may be shared with fewer people
+    than this folder is; not an icon of the desktop's theme
+    (Icon=folder-music); not one somewhere else on another computer
+    (C:\\...)."""
     here = folder.resolve()
     for meta, section, keys in ((".directory", "[Desktop Entry]", ("icon",)),
                                 ("desktop.ini", "[.ShellClassInfo]", ("iconresource", "iconfile"))):
-        value = _ini_value(folder / meta, section, keys)
+        value = ini_value(folder / meta, section, keys)
         if not value:
             continue
         if meta == "desktop.ini":
@@ -133,9 +135,8 @@ def folder_icon(folder: Path) -> Path | None:
             icon = (folder / value).resolve()
         except (OSError, ValueError):
             continue
-        if icon.parent == here or here in icon.parents:
-            if icon.suffix.lower() in ICON_EXT and icon.is_file():
-                return icon
+        if icon.parent == here and icon.suffix.lower() in ICON_EXT and icon.is_file():
+            return icon
     return None
 
 
