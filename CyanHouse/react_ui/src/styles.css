@@ -3695,6 +3695,15 @@ html.phone .mv-intro { padding: 18px 16px 24px; }
   padding: 6px 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.6);
 }
 .iv-posternote { color: #fff; font-size: 0.8rem; }
+/* Picking a folder icon's square: everything around it dimmed; drag it,
+   or tap where it should go. Its bar stays above the dimming. */
+.iv-crop {
+  position: fixed; z-index: 3; box-sizing: border-box; cursor: grab; touch-action: none;
+  border: 2px solid #fff; border-radius: 4px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.iv-crop.dragging { cursor: grabbing; }
+.iv-cropbar { z-index: 4; }
 /* ── phone ───────────────────────────────────────────────── */
 /* Phone mode: every rule here and elsewhere starting `html.phone` -- see
  * the PHONE MODE note at the top of this file. */

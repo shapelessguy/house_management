@@ -1064,7 +1064,9 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   /** Whether this user may set the icon of the picture's folder (they
    *  manage it); `onFolderIcon` makes the picture that icon. */
   mayFolderIcon?: (file: StagedFile) => boolean;
-  onFolderIcon?: (file: StagedFile) => Promise<void>;
+  /** `at`: where the square picked on the picture is (0-1 along its
+   *  width and height; see api/services/folder_icons.py). */
+  onFolderIcon?: (file: StagedFile, at: { x: number; y: number }) => Promise<void>;
 }) {
   const { t } = useT();
   useBackToClose(onClose);
@@ -1091,6 +1093,31 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   // and the last word on a folder icon being set.
   const [actions, setActions] = useState<{ armed: boolean } | null>(null);
   const [iconNote, setIconNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  // Picking the folder icon's square on the picture: where it is (0-1 of
+  // the room it has along each side), the picture's drawn box on screen,
+  // a drag under way, and whether it is being saved.
+  const [crop, setCrop] = useState<{ x: number; y: number } | null>(null);
+  const [cropBox, setCropBox] = useState<{ left: number; top: number; w: number; h: number } | null>(null);
+  const cropDrag = useRef<{ px: number; py: number; x0: number; y0: number } | null>(null);
+  const [cropSaving, setCropSaving] = useState(false);
+  useEffect(() => {
+    if (!crop) return;
+    // The picture as drawn: the <img> box, less what object-fit: contain
+    // leaves empty around it.
+    const measure = () => {
+      const el = imgRef.current;
+      if (!el || !el.naturalWidth) return;
+      const r = el.getBoundingClientRect();
+      const k = Math.min(r.width / el.naturalWidth, r.height / el.naturalHeight);
+      const w = el.naturalWidth * k, h = el.naturalHeight * k;
+      setCropBox({ left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, w, h });
+    };
+    measure();
+    // Once more after the zoom-out has settled (it eases over 0.25 s).
+    const later = window.setTimeout(measure, 300);
+    window.addEventListener("resize", measure);
+    return () => { window.clearTimeout(later); window.removeEventListener("resize", measure); };
+  }, [!!crop, loaded]);
   const go = (d: number) => {
     const i = index + d;
     if (i >= 0 && i < list.length) onIndex(i);
@@ -1116,7 +1143,7 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [paused, file?.path]);
-  useEffect(() => { setLoaded(false); setMenu(null); setActions(null); setIconNote(null); setPaused(false); setPosterNote(""); setZoom({ s: 1, x: 0, y: 0 }); }, [file?.path]);
+  useEffect(() => { setLoaded(false); setMenu(null); setActions(null); setIconNote(null); setCrop(null); setPaused(false); setPosterNote(""); setZoom({ s: 1, x: 0, y: 0 }); }, [file?.path]);
   const usePoster = async () => {
     const v = videoRef.current;
     if (!v || !onPoster || !v.videoWidth) return;
@@ -1143,6 +1170,17 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (crop) {
+        // Picking the square: arrows move it, Enter takes it, Esc gives up.
+        const d = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -0.05 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 0.05 : 0;
+        if (e.key === "Escape") setCrop(null);
+        else if (e.key === "Enter") saveCrop();
+        else if (d) setCrop({ x: Math.min(1, Math.max(0, crop.x + d)), y: Math.min(1, Math.max(0, crop.y + d)) });
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.key === "Escape") { if (menu) setMenu(null); else if (actions) setActions(null); else onClose(); }
       else if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "ArrowRight") go(1);
@@ -1178,7 +1216,7 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   };
   const touchProps = {
     onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType !== "touch") return;
+      if (e.pointerType !== "touch" || crop) return;
       pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const z = zoomRef.current;
       if (pts.current.size === 1) {
@@ -1250,15 +1288,37 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   if (!file) return null;
   const mayRemove = !!onDelete && !!mayDelete?.(file);
   const mayIcon = file.kind === "image" && !!file.folder && !!onFolderIcon && !!mayFolderIcon?.(file);
-  const makeIcon = async () => {
+  // Use as folder icon: first the square, on the picture.
+  const makeIcon = () => {
     setActions(null);
-    setIconNote({ text: t("saving") });
+    setIconNote(null);
+    setZoom({ s: 1, x: 0, y: 0 });
+    setCrop({ x: 0.5, y: 0.5 });
+  };
+  async function saveCrop() {
+    if (!crop || cropSaving) return;
+    setCropSaving(true);
     try {
-      await onFolderIcon!(file);
+      await onFolderIcon!(file, crop);
+      setCrop(null);
       setIconNote({ text: t("ig_folder_icon_set") });
     } catch (e) {
       setIconNote({ text: String(e).replace(/^Error:\s*/, ""), bad: true });
+    } finally {
+      setCropSaving(false);
     }
+  }
+  // The square: as wide as the picture's short side, where `crop` puts it.
+  const side = cropBox ? Math.min(cropBox.w, cropBox.h) : 0;
+  const square = crop && cropBox ? {
+    left: cropBox.left + (cropBox.w - side) * crop.x, top: cropBox.top + (cropBox.h - side) * crop.y, size: side,
+  } : null;
+  /** Put the square's middle at (px, py) on the screen, as far as it goes. */
+  const cropTo = (px: number, py: number) => {
+    if (!cropBox) return;
+    const fx = cropBox.w > side ? (px - cropBox.left - side / 2) / (cropBox.w - side) : 0.5;
+    const fy = cropBox.h > side ? (py - cropBox.top - side / 2) / (cropBox.h - side) : 0.5;
+    setCrop({ x: Math.min(1, Math.max(0, fx)), y: Math.min(1, Math.max(0, fy)) });
   };
   const openMenu = (e: React.MouseEvent) => {
     // Without the right to delete, the browser's own menu stays.
@@ -1269,7 +1329,7 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
   };
   return (
     <div className="iv-overlay" {...touchProps}
-         onClick={() => { if (moved.current) { moved.current = false; return; } if (menu) setMenu(null); else if (actions) setActions(null); else onClose(); }}>
+         onClick={() => { if (moved.current) { moved.current = false; return; } if (crop) return; if (menu) setMenu(null); else if (actions) setActions(null); else onClose(); }}>
       <div className="iv-top" onClick={(e) => e.stopPropagation()}>
         <button className="iv-btn iv-back" onClick={onClose} title={t("ig_back_esc")}>
           <Icon name="left" size={20} className="" />
@@ -1342,7 +1402,7 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
              className={"iv-img" + (loaded ? " in" : "") + (zoomed ? " zoomed" : "") + (gesturing ? " gesturing" : "")}
              style={zoomed ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` } : undefined}
              alt={file.name} onLoad={() => setLoaded(true)} draggable={false}
-             onClick={(e) => { e.stopPropagation(); setMenu(null); }} onContextMenu={openMenu} />
+             onClick={(e) => { e.stopPropagation(); setMenu(null); if (crop) cropTo(e.clientX, e.clientY); }} onContextMenu={openMenu} />
       )}
       {isVideo(file) && paused && onPoster && mayOwn?.(file) && (
         <div className="iv-poster" style={posterTop === null ? undefined : { top: posterTop, bottom: "auto" }}
@@ -1365,10 +1425,39 @@ export function ImageViewer({ area, list, index, onIndex, onClose, mayDelete, on
           </button>
         </div>
       )}
-      {index > 0 && (
+      {square && (
+        <div className={"iv-crop" + (cropDrag.current ? " dragging" : "")}
+             style={{ left: square.left, top: square.top, width: square.size, height: square.size }}
+             onClick={(e) => e.stopPropagation()}
+             onPointerDown={(e) => {
+               e.stopPropagation();
+               (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+               cropDrag.current = { px: e.clientX, py: e.clientY, x0: crop!.x, y0: crop!.y };
+             }}
+             onPointerMove={(e) => {
+               const d = cropDrag.current;
+               if (!d || !cropBox) return;
+               e.stopPropagation();
+               const fx = cropBox.w > side ? d.x0 + (e.clientX - d.px) / (cropBox.w - side) : 0.5;
+               const fy = cropBox.h > side ? d.y0 + (e.clientY - d.py) / (cropBox.h - side) : 0.5;
+               setCrop({ x: Math.min(1, Math.max(0, fx)), y: Math.min(1, Math.max(0, fy)) });
+             }}
+             onPointerUp={(e) => { e.stopPropagation(); cropDrag.current = null; }}
+             onPointerCancel={() => { cropDrag.current = null; }} />
+      )}
+      {crop && (
+        <div className="iv-poster iv-cropbar" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <span className="iv-posternote">{t("ig_crop_hint")}</span>
+          <button onClick={() => setCrop(null)} disabled={cropSaving}>{t("cancel")}</button>
+          <button className="primary" onClick={saveCrop} disabled={cropSaving || !square}>
+            {cropSaving ? t("saving") : t("ig_crop_use")}
+          </button>
+        </div>
+      )}
+      {!crop && index > 0 && (
         <button className="iv-nav prev" title={t("ig_prev")} onClick={(e) => { e.stopPropagation(); go(-1); }}>‹</button>
       )}
-      {index < list.length - 1 && (
+      {!crop && index < list.length - 1 && (
         <button className="iv-nav next" title={t("ig_next")} onClick={(e) => { e.stopPropagation(); go(1); }}>›</button>
       )}
     </div>

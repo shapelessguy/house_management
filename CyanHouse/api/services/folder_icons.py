@@ -33,11 +33,20 @@ WIN_KEYS = ("iconresource", "iconfile", "iconindex")
 _TMP = lambda name: f".{name}.cyanpart-icon"
 
 
-def _png(src: Path | bytes, size: int) -> bytes:
-    """The middle `size` square of the picture (a file, or a PNG in
-    memory), what is see-through in it kept."""
-    vf = (f"scale={size}:{size}:force_original_aspect_ratio=increase:flags=lanczos,format=rgba,"
-          f"crop={size}:{size}")
+def _png(src: Path | bytes, size: int, at: tuple[float, float] | None = None) -> bytes:
+    """A `size` square of the picture (a file, or a PNG in memory), what is
+    see-through in it kept: its middle one, or with `at` the square as
+    wide as its short side whose place along the long side is at[0]
+    across (0 the left edge, 1 the right) and at[1] down. ffmpeg turns
+    a photo upright by its EXIF first, as the browser shows it."""
+    if at is None:
+        vf = (f"scale={size}:{size}:force_original_aspect_ratio=increase:flags=lanczos,format=rgba,"
+              f"crop={size}:{size}")
+    else:
+        fx, fy = (min(1.0, max(0.0, float(v))) for v in at)
+        side = "min(iw,ih)"
+        vf = (f"crop=w='{side}':h='{side}':x='(iw-{side})*{fx:.4f}':y='(ih-{side})*{fy:.4f}',"
+              f"scale={size}:{size}:flags=lanczos,format=rgba")
     piped = isinstance(src, bytes)
     r = subprocess.run([FFMPEG, *([] if piped else ["-nostdin"]), "-v", "error",
                         *(["-f", "png_pipe", "-i", "pipe:0"] if piped else ["-i", str(src)]),
@@ -111,9 +120,11 @@ def _find(folder: Path, name: str) -> Path:
     return folder / name
 
 
-def set_icon(area_name: str, rel: str, folder_rel: str | None = None) -> dict:
+def set_icon(area_name: str, rel: str, folder_rel: str | None = None,
+             at: tuple[float, float] | None = None) -> dict:
     """Make `rel` the icon of the folder `folder_rel` (by default, the one
-    `rel` is in). `rel` is a picture, or a folder with an icon of its own
+    `rel` is in). `rel` is a picture -- its middle square, or the one at
+    `at` (see _png) -- or a folder with an icon of its own
     (movie_prep.folder_icon), whose icon is then taken as it is. The
     caller has checked that the user may see `rel` and manages the folder."""
     src = movie_prep.resolve_entry(area_name, rel)
@@ -138,7 +149,7 @@ def set_icon(area_name: str, rel: str, folder_rel: str | None = None) -> dict:
     else:
         data = None
     if data is None:
-        big = _png(src, 256)
+        big = _png(src, 256, at)
         # The smaller sizes from the 256 one: quick, rather than seven
         # reads of a 20-megapixel photo.
         data = _ico([(s, _png(big, s)) for s in SIZES if s != 256] + [(256, big)])

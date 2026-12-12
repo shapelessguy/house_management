@@ -753,6 +753,8 @@ export const it: Dict = {
   ig_use_thumb: "Usa come miniatura",
   ig_folder_icon: "Usa come icona della cartella",
   ig_parent_icon: "Usa come icona della cartella superiore",
+  ig_crop_hint: "Trascina il quadrato sulla parte che farà da icona",
+  ig_crop_use: "Usa questo quadrato",
   ig_folder_icon_set: "Icona della cartella impostata ✓",
   ig_folder_icon_title: "L'icona di “{folder}”, per questa pagina, Dolphin e Windows",
   ig_prev: "Precedente (←)",

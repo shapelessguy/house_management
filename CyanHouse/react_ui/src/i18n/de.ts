@@ -753,6 +753,8 @@ export const de: Dict = {
   ig_use_thumb: "Als Vorschaubild verwenden",
   ig_folder_icon: "Als Ordnersymbol verwenden",
   ig_parent_icon: "Als Symbol des übergeordneten Ordners verwenden",
+  ig_crop_hint: "Das Quadrat auf den Teil ziehen, der das Symbol sein soll",
+  ig_crop_use: "Dieses Quadrat verwenden",
   ig_folder_icon_set: "Ordnersymbol gesetzt ✓",
   ig_folder_icon_title: "Das Symbol von „{folder}“, für diese Seite, Dolphin und Windows",
   ig_prev: "Zurück (←)",

@@ -1004,11 +1004,15 @@ export const api = {
     f("/api/prep/poster?" + new URLSearchParams({ area, path }),
       { method: "PUT", body: jpeg ?? "", headers: { "Content-Type": "image/jpeg" } })
       .then(j<{ poster: string | null }>),
-  /** Make `path` -- a picture, or a folder with an icon -- the icon of
+  /** Make `path` -- a picture (its middle square, or the one at `at`), or
+   *  a folder with an icon -- the icon of
    *  `folder` (by default the one `path` is in): .dir_info.ico, with
    *  .directory and desktop.ini pointing at it. Whoever manages `folder`. */
-  prepSetFolderIcon: (area: string, path: string, folder?: string) =>
-    f("/api/prep/folder-icon?" + new URLSearchParams({ area, path, ...(folder !== undefined ? { folder } : {}) }), { method: "PUT" })
+  prepSetFolderIcon: (area: string, path: string, folder?: string, at?: { x: number; y: number }) =>
+    f("/api/prep/folder-icon?" + new URLSearchParams({
+      area, path, ...(folder !== undefined ? { folder } : {}),
+      ...(at ? { x: at.x.toFixed(4), y: at.y.toFixed(4) } : {}),
+    }), { method: "PUT" })
       .then(j<{ folder: string; icon: number }>),
   prepIdentify: (title: string, year: string) =>
     f("/api/prep/identify?" + new URLSearchParams({ title, year }))
