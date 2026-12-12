@@ -3256,8 +3256,12 @@ html.phone .mp-side { justify-content: space-between; }
   background-size: 200% 100%; animation: ig-shimmer 1.4s linear infinite;
 }
 @keyframes ig-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+/* contain, never cover: the whole picture is shown, one side filling the
+   tile exactly and the other filling it or a little short (the tile behind),
+   even when the tile is not quite the picture's shape (a rotated photo, a
+   document whose size isn't known, a row stretched to the page's width). */
 .ig-tile img {
-  display: block; width: 100%; height: 100%; object-fit: cover;
+  display: block; width: 100%; height: 100%; object-fit: contain;
   opacity: 0; transition: opacity 0.35s ease, transform 0.35s ease;
 }
 .ig-tile.ok img { opacity: 1; }
@@ -3265,7 +3269,6 @@ html.phone .mp-side { justify-content: space-between; }
   transform: translateY(-2px);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.ig-tile:hover img { transform: scale(1.03); }
 .ig-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ig-caption {
   position: absolute; left: 0; right: 0; bottom: 0;
