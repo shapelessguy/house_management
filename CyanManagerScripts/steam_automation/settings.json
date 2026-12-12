@@ -1,0 +1,31 @@
+{
+    "workers": 5,
+    "vr_overrides": {},
+    "libraries": [
+        {
+            "folder": "Pre-installed",
+            "change_folder_name": true
+        },
+        {
+            "folder": "BattleNet",
+            "change_folder_name": false
+        },
+        {
+            "folder": "Microsoft",
+            "change_folder_name": false
+        },
+        {
+            "folder": "Origin games",
+            "change_folder_name": false
+        },
+        {
+            "folder": "Ubisoft",
+            "change_folder_name": false
+        }
+    ],
+    "linux": {
+        "root": "/run/media/claudiociano/PANGEA",
+        "steam_user_path": "",
+        "proton": "proton_experimental"
+    }
+}

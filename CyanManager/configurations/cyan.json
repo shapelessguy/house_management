@@ -425,7 +425,7 @@
       "match": {
         "linux": {
           "app_id": "",
-          "title": "^(Monitoring|Hardware Monitor) · CyanManager"
+          "title": "^Monitoring · CyanManager"
         }
       },
       "launch": {
@@ -589,6 +589,31 @@
       "custom": true,
       "icon": "EARTH.png",
       "monitor": true
+    },
+    "Steam automation": {
+      "match": {
+        "linux": {
+          "app_id": "",
+          "title": ""
+        }
+      },
+      "launch": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/home/claudiociano/Documents/codebase/house_management/CyanManager/.venv/bin/python",
+            "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/steam_automation/window.py"
+          ],
+          "cwd": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/steam_automation",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "startup": {},
+      "placement": {},
+      "custom": true,
+      "icon": "Steam automation.png"
     }
   },
   "hotkeys": {
