@@ -15,6 +15,7 @@ Run it with a Python that has PySide6, requests, vdf and icoextract (CyanManager
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import threading
@@ -702,8 +703,11 @@ class Window(QWidget):
         if a is None:
             return
         if a is open_:
-            subprocess.Popen(["xdg-open", str(jobs[0].folder)], start_new_session=True,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if core.IS_LINUX:
+                subprocess.Popen(["xdg-open", str(jobs[0].folder)], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                os.startfile(jobs[0].folder)
             return
         for j in jobs:
             if a is skip:

@@ -27,5 +27,10 @@
         "root": "/run/media/claudiociano/PANGEA",
         "steam_user_path": "",
         "proton": "proton_experimental"
+    },
+    "windows": {
+        "root": "F:/",
+        "steam_user_path": "",
+        "proton": ""
     }
 }
