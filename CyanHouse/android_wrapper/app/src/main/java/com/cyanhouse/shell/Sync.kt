@@ -188,6 +188,8 @@ object Sync {
         }
         watch(app)
         publish(app)
+        // On or off: whether AlarmService still needs /api/version.
+        AlarmService.recheck()
     }
 
     /** /api/version's "documents" counter, from AlarmService: a sync if

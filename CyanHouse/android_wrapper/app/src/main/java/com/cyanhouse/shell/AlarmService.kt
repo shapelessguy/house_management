@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -59,7 +60,12 @@ import java.util.concurrent.TimeUnit
  *  up -- behind the lock screen, there once it is unlocked. Without "display
  *  over other apps" it can't start from here, so the app's page is asked
  *  for its popup instead (WeatherPopup.tsx, the "weather" state).
- *  Both can be turned off on the phone (the page's Settings, "settings"). */
+ *  Both can be turned off on the phone (the page's Settings, "settings").
+ *
+ *  It asks the server only for what is wanted: no calendar alarms (turned
+ *  off, or a user without the calendar tab, as the page says: "panels"),
+ *  no events fetched; nor that and no Documents sync, no /api/version
+ *  either. The weather glance needs neither. */
 class AlarmService : Service() {
     companion object {
         private const val TAG = "AlarmService"
@@ -77,6 +83,19 @@ class AlarmService : Service() {
         val ringing: StateFlow<Boolean> = _ringing
 
         @Volatile private var fetchNow = false
+        /** Moves whenever what is wanted from the server may have changed. */
+        private val wanted = MutableStateFlow(0L)
+
+        /** Look again at what is wanted (settings, tabs, Documents sync). */
+        fun recheck() { wanted.value = System.nanoTime() }
+
+        /** Calendar alarms: on in Settings, and the user has the calendar
+         *  tab (as long as the page has not said, taken as yes). */
+        private fun alarmsWanted(c: Context) =
+            prefs(c).getBoolean("alarms", true) && prefs(c).getBoolean("calendar_tab", true)
+
+        /** /api/version: for the alarms, or for the Documents sync. */
+        private fun versionsWanted(c: Context) = alarmsWanted(c) || Sync.enabled(c)
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java))
@@ -93,6 +112,19 @@ class AlarmService : Service() {
             for (key in listOf("alarms", "weather")) if (change.has(key)) edit.putBoolean(key, change.getBoolean(key))
             edit.apply()
             emitSettings(context)
+            recheck()
+        }
+
+        /** The page's "panels": the tabs the user may see (null: all). */
+        fun panels(context: Context, m: JSONObject) {
+            val visible = m.optJSONArray("visible")
+            val calendar = m.isNull("visible") || visible == null ||
+                (0 until visible.length()).any { visible.optString(it) == "calendar" }
+            val p = prefs(context)
+            if (p.getBoolean("calendar_tab", true) == calendar) return
+            p.edit().putBoolean("calendar_tab", calendar).apply()
+            Log.i(TAG, "calendar tab: $calendar")
+            recheck()
         }
 
         private fun emitSettings(context: Context) {
@@ -160,12 +192,18 @@ class AlarmService : Service() {
         var fetchedAt = 0L
         while (true) {
             val now = System.currentTimeMillis()
-            if (fetchNow || now - fetchedAt >= if (_ringing.value) RINGING_FETCH_MS else IDLE_FETCH_MS) {
+            val alarms = alarmsWanted(this)
+            if (!alarms) {
+                // Nothing fetched; turned on again, at once.
+                fetchNow = false
+                fetchedAt = 0L
+                events = JSONArray()
+            } else if (fetchNow || now - fetchedAt >= if (_ringing.value) RINGING_FETCH_MS else IDLE_FETCH_MS) {
                 fetchNow = false
                 fetchedAt = now
                 fetch()
             }
-            val due = if (prefs(this).getBoolean("alarms", true)) due(events, System.currentTimeMillis()) else emptyList()
+            val due = if (alarms) due(events, System.currentTimeMillis()) else emptyList()
             withContext(Dispatchers.Main) { ring(due); weather() }
             delay(1000)
         }
@@ -178,6 +216,13 @@ class AlarmService : Service() {
         var tag: String? = null
         var calendar: Long? = null
         while (true) {
+            if (!versionsWanted(this)) {
+                Log.i(TAG, "version: not wanted, waiting")
+                wanted.first { versionsWanted(this) }
+                Log.i(TAG, "version: wanted again")
+                tag = null
+                calendar = null
+            }
             try {
                 val url = Net.url("/api/version?wait=$HOLD_S" + (tag?.let { "&since=$it" } ?: ""))
                 held.newCall(Request.Builder().url(url).build()).execute().use { r ->

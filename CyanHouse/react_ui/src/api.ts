@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { onAuthFailed } from "./auth";
 import { translate } from "./i18n";
 import { ApiError, apiError, serverText } from "./serverText";
+import { send as sendNative } from "./native";
 
 export type ColType = "number" | "text" | "bool" | "enum";
 
@@ -1326,6 +1327,9 @@ export function useVisibility(): {
           setVisible(me.visible_panels);
           setPermissions(me.permissions || {});
           setLoaded(true);
+          // The Android shell's background work follows the tabs too: no
+          // calendar tab, no alarm watching (AlarmService.kt).
+          sendNative("panels", { visible: me.visible_panels });
         })
         .catch(() => {
           // Transient (server not up yet, brief network blip) -- retry

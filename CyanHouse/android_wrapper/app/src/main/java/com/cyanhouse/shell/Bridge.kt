@@ -56,6 +56,8 @@ object Bridge {
                 "pcaudio" -> if (m.optBoolean("on")) PcAudio.start(app) else PcAudio.stop(app)
                 "alarms.changed" -> AlarmService.lookAgain()
                 "settings" -> AlarmService.settings(app, m)
+                // The tabs the user may see: no calendar, no alarm watching.
+                "panels" -> AlarmService.panels(app, m)
                 "weather.seen" -> AlarmService.weatherSeen()
                 // The phone folder sync (Sync.kt), from the page's Settings.
                 "sync.set" -> { Sync.rememberLogin(app); Sync.set(app, m) }
