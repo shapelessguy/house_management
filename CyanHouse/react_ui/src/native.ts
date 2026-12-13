@@ -78,6 +78,9 @@ export interface PhoneSettings {
   type: "settings";
   alarms: boolean;
   weather: boolean;
+  /** Notifications from the Apartment tab (on unless turned off). Absent
+   *  from an app built before it, which then shows no switch for it. */
+  apartment?: boolean;
 }
 
 /** The phone's folder kept the same as the user's Documents (the shell's

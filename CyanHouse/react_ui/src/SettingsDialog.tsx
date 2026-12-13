@@ -5,7 +5,7 @@ import { PasswordDialog, PasswordForm } from "./PasswordDialog";
 import { logout } from "./auth";
 import { usePhone } from "./narrow";
 import { Icon } from "./panels/icons";
-import { api } from "./api";
+import { api, sees } from "./api";
 import { inShell, NativeShare, NativeSync, PhoneSettings, send, useNative } from "./native";
 import { size } from "./ShareTarget";
 
@@ -27,11 +27,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   useBackToClose(onClose);
   // Images and Documents, whether this user has them at all (/api/me): the
   // folder sync is of Documents, the uploads go to either.
-  const [has, setHas] = useState<{ images: boolean; documents: boolean } | null>(null);
+  const [has, setHas] = useState<{ images: boolean; documents: boolean; apartment: boolean } | null>(null);
   useEffect(() => {
     if (!inShell) return;
-    api.me().then((me) => setHas({ images: !!me.permissions?.images, documents: !!me.permissions?.documents }),
-      () => setHas({ images: true, documents: true }));
+    api.me().then((me) => setHas({ images: !!me.permissions?.images, documents: !!me.permissions?.documents,
+                                   apartment: sees(me.visible_panels, "apartment") }),
+      () => setHas({ images: true, documents: true, apartment: false }));
   }, []);
 
   useEffect(() => {
@@ -41,9 +42,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", key);
   }, [passwordOpen, onClose]);
 
-  // The phone's own settings in two groups: the general ones (with the
-  // language), and the sync's and uploads' together.
-  const generalRows = inShell && phone && (
+  // The phone's own settings in two groups: its notifications (calendar
+  // alarms, the morning weather, the Apartment's), and the sync's and
+  // uploads' together.
+  const notifyRows = inShell && phone && (
     <>
       <label className="settings-row">
         <span>{t("phone_alarms")}</span>
@@ -55,6 +57,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <input type="checkbox" checked={phone.weather}
                onChange={(e) => send("settings", { weather: e.target.checked })} />
       </label>
+      {/* Only with the Apartment tab, and an app that knows the setting. */}
+      {has?.apartment && phone.apartment !== undefined && (
+        <label className="settings-row">
+          <span>{t("phone_apartment")}</span>
+          <input type="checkbox" checked={phone.apartment}
+                 onChange={(e) => send("settings", { apartment: e.target.checked })} />
+        </label>
+      )}
     </>
   );
   const syncRows = inShell && has && (has.documents || has.images) && (sync || share) && (
@@ -84,7 +94,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <span>{t("language")}</span>
             <LanguageSelect />
           </label>
-          {generalRows}
+          {notifyRows && <>
+            <h5 className="settings-group">{t("settings_notifications")}</h5>
+            {notifyRows}
+          </>}
           {syncRows && <>
             <h5 className="settings-group">{t("settings_sync")}</h5>
             {syncRows}
@@ -121,7 +134,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <span>{t("password")}</span>
             <button type="button" onClick={() => setPasswordOpen(true)}>{t("change_password")}</button>
           </div>
-          {generalRows}
+          {notifyRows}
           {syncRows}
           <div className="row-actions">
             <button type="button" className="ghost" onClick={onClose}>{t("close")}</button>

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { sees } from "../api";
+import { forget, useNative } from "../native";
 import { useT } from "../i18n";
 import { usePhone } from "../narrow";
 import { CalendarPanel } from "./CalendarPanel";
@@ -40,6 +41,14 @@ export function HomePanel({ visible }: { visible: string[] | null }) {
   const allowed = TABS.filter((x) => sees(visible, x));
   const tab: HomeTab = allowed.includes(chosen) ? chosen : allowed[0];
   const change = (x: HomeTab) => { setChosen(x); saveTab(x); };
+  // An Apartment notification tapped on the phone (App brought this panel up).
+  const opening = useNative<{ to: string }>("open");
+  useEffect(() => {
+    if (opening?.to !== "apartment") return;
+    if (allowed.includes("apartment")) change("apartment");
+    forget("open");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opening]);
 
   const tabs: MenuTab<HomeTab>[] = ([
     { key: "calendar", icon: "month", tint: TINT.blue, label: t("home_tab_calendar") },

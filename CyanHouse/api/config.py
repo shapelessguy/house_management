@@ -130,6 +130,9 @@ CHATMOCK_LIMITS_FILE = Path(os.environ.get(
 # ── calendar service (self-contained: own DB) — no external account, local only
 CALENDAR_DB = Path(os.environ.get("CALENDAR_DB", API_DATA_DIR / "calendar.db"))
 
+# ── apartment service (self-contained: own DB) — Home's Apartment tab
+APARTMENT_DB = Path(os.environ.get("APARTMENT_DB", API_DATA_DIR / "apartment.db"))
+
 # ── finance service (self-contained: own DB) — categories, forecasts, payments,
 # plus the ECB's daily EUR/USD rate (frankfurter.dev, no key)
 FINANCE_DB = Path(os.environ.get("FINANCE_DB", API_DATA_DIR / "finance.db"))

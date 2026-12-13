@@ -68,7 +68,8 @@ class MainActivity : ComponentActivity() {
         private const val FILM_JS = "(() => { const f = document.fullscreenElement || document.webkitFullscreenElement;" +
             " return !!(f && f.closest('.mv-stage')); })()"
         /** An intent extra: where in the page to go ("music": the Media
-         *  panel's Music tab, from the music notification). */
+         *  panel's Music tab, from the music notification; "apartment":
+         *  Home's Apartment tab, from an Apartment notification). */
         const val OPEN = "open"
 
         @Volatile private var shown: java.lang.ref.WeakReference<MainActivity>? = null

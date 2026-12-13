@@ -52,11 +52,13 @@ export default function App() {
     setPanelState(id);
     writeCookie(LAST_SECTION_COOKIE, id);
   };
-  // The phone's music notification tapped: to the Media panel, whose Music
-  // tab the panel itself opens (and then forgets the request).
+  // A phone notification tapped: the music one to the Media panel, an
+  // Apartment one to Home; the panel itself opens the tab (Music, Apartment)
+  // and then forgets the request.
   const opening = useNative<{ to: string }>("open");
   useEffect(() => {
     if (opening?.to === "music") setPanel("media");
+    if (opening?.to === "apartment") setPanel("home");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opening]);
   const username = currentUsername();

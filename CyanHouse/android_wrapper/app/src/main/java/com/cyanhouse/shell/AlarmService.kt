@@ -61,6 +61,11 @@ import java.util.concurrent.TimeUnit
  *  over other apps" it can't start from here, so the app's page is asked
  *  for its popup instead (WeatherPopup.tsx, the "weather" state).
  *  Both can be turned off on the phone (the page's Settings, "settings").
+ *  So can the Apartment tab's notifications ("apartment", on unless turned
+ *  off, as the others; only for a user with that tab, "apartment_tab").
+ *  They come from the same /api/version request, no other: its "apartment"
+ *  counter is the newest one's id, and what is newer than the last shown
+ *  is fetched and shown as a notification, nothing more ([apartment]).
  *
  *  It asks the server only for what is wanted: no calendar alarms (turned
  *  off, or a user without the calendar tab, as the page says: "panels"),
@@ -71,6 +76,7 @@ class AlarmService : Service() {
         private const val TAG = "AlarmService"
         private const val CHANNEL_SERVICE = "watcher"
         private const val CHANNEL_ALARM = "alarms"
+        private const val CHANNEL_APARTMENT = "apartment"
         private const val NOTIF_SERVICE = 1
         private const val NOTIF_ALARM = 2
         private const val IDLE_FETCH_MS = 30 * 60 * 1000L
@@ -94,8 +100,13 @@ class AlarmService : Service() {
         private fun alarmsWanted(c: Context) =
             prefs(c).getBoolean("alarms", true) && prefs(c).getBoolean("calendar_tab", true)
 
-        /** /api/version: for the alarms, or for the Documents sync. */
-        private fun versionsWanted(c: Context) = alarmsWanted(c) || Sync.enabled(c)
+        /** Apartment notifications: on in Settings, and the user has the
+         *  Apartment tab (as the page last said; no until it has). */
+        private fun apartmentWanted(c: Context) =
+            prefs(c).getBoolean("apartment", true) && prefs(c).getBoolean("apartment_tab", false)
+
+        /** /api/version: for the alarms, the Apartment's notifications, or the Documents sync. */
+        private fun versionsWanted(c: Context) = alarmsWanted(c) || apartmentWanted(c) || Sync.enabled(c)
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java))
@@ -106,10 +117,10 @@ class AlarmService : Service() {
 
         private fun prefs(context: Context) = context.getSharedPreferences("shell", Context.MODE_PRIVATE)
 
-        /** The page's Settings changed `alarms` and/or `weather`. */
+        /** The page's Settings changed `alarms`, `weather` and/or `apartment`. */
         fun settings(context: Context, change: JSONObject) {
             val edit = prefs(context).edit()
-            for (key in listOf("alarms", "weather")) if (change.has(key)) edit.putBoolean(key, change.getBoolean(key))
+            for (key in listOf("alarms", "weather", "apartment")) if (change.has(key)) edit.putBoolean(key, change.getBoolean(key))
             edit.apply()
             emitSettings(context)
             recheck()
@@ -118,18 +129,21 @@ class AlarmService : Service() {
         /** The page's "panels": the tabs the user may see (null: all). */
         fun panels(context: Context, m: JSONObject) {
             val visible = m.optJSONArray("visible")
-            val calendar = m.isNull("visible") || visible == null ||
-                (0 until visible.length()).any { visible.optString(it) == "calendar" }
+            fun sees(tab: String) = m.isNull("visible") || visible == null ||
+                (0 until visible.length()).any { visible.optString(it) == tab }
+            val calendar = sees("calendar")
+            val apartment = sees("apartment")
             val p = prefs(context)
-            if (p.getBoolean("calendar_tab", true) == calendar) return
-            p.edit().putBoolean("calendar_tab", calendar).apply()
-            Log.i(TAG, "calendar tab: $calendar")
+            if (p.getBoolean("calendar_tab", true) == calendar && p.getBoolean("apartment_tab", false) == apartment) return
+            p.edit().putBoolean("calendar_tab", calendar).putBoolean("apartment_tab", apartment).apply()
+            Log.i(TAG, "calendar tab: $calendar, apartment tab: $apartment")
             recheck()
         }
 
         private fun emitSettings(context: Context) {
             val p = prefs(context)
-            Bridge.emit("settings", JSONObject().put("alarms", p.getBoolean("alarms", true)).put("weather", p.getBoolean("weather", true)))
+            Bridge.emit("settings", JSONObject().put("alarms", p.getBoolean("alarms", true)).put("weather", p.getBoolean("weather", true))
+                .put("apartment", p.getBoolean("apartment", true)))
         }
 
         /** The weather window or the app's popup was closed. */
@@ -155,6 +169,8 @@ class AlarmService : Service() {
             .apply { description = "Keeps calendar alarms working while the app is closed" })
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ALARM, "Calendar alarms", NotificationManager.IMPORTANCE_HIGH)
             .apply { description = "Brings the app up when a calendar alarm is due"; setSound(null, null) })
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_APARTMENT, "Apartment", NotificationManager.IMPORTANCE_HIGH)
+            .apply { description = "News from the Apartment tab" })
         // Earth sync's own notification, from before it ran in here.
         nm.deleteNotificationChannel("sync")
         // Its type (specialUse) comes from the manifest.
@@ -232,6 +248,7 @@ class AlarmService : Service() {
                     val cal = v.optLong("calendar", -1)
                     if (cal != calendar) { calendar = cal; fetchNow = true }
                     if (v.has("documents")) Sync.serverStamp(this, v.getLong("documents").toString())
+                    apartment(v.optLong("apartment", -1))
                 }
             } catch (e: Exception) {
                 // Offline, signed out, the server restarting: ask again in a while.
@@ -239,6 +256,48 @@ class AlarmService : Service() {
                 tag = null
                 delay(15_000)
             }
+        }
+    }
+
+    /** The Apartment's notifications newer than the last one shown, each as
+     *  a notification and nothing more. The first time (or turned on again)
+     *  only where things stand is noted: nothing from before is shown. */
+    private fun apartment(latest: Long) {
+        val p = prefs(this)
+        if (!apartmentWanted(this) || latest < 0) {
+            if (p.contains("apartment_seen")) p.edit().remove("apartment_seen").apply()
+            return
+        }
+        val seen = p.getLong("apartment_seen", -1)
+        if (seen < 0) { p.edit().putLong("apartment_seen", latest).apply(); return }
+        if (latest <= seen) return
+        try {
+            Net.client.newCall(Request.Builder().url(Net.url("/api/apartment/notifications?after=$seen")).build()).execute().use {
+                check(it.isSuccessful) { "HTTP ${it.code}" }
+                val list = JSONObject(it.body!!.string()).getJSONArray("notifications")
+                val nm = getSystemService(NotificationManager::class.java)
+                var last = seen
+                for (i in 0 until list.length()) {
+                    val n = list.getJSONObject(i)
+                    val id = n.getLong("id")
+                    val body = n.optString("body")
+                    nm.notify("apartment", id.toInt(), NotificationCompat.Builder(this, CHANNEL_APARTMENT)
+                        .setSmallIcon(R.drawable.ic_launcher_foreground)
+                        .setContentTitle(n.optString("title"))
+                        .apply { if (body.isNotEmpty()) setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)) }
+                        // Opens the app on Home's Apartment tab (App.tsx, HomePanel.tsx).
+                        .setContentIntent(PendingIntent.getActivity(this, 1,
+                            Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN, "apartment"),
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                        .setAutoCancel(true)
+                        .build())
+                    last = maxOf(last, id)
+                }
+                p.edit().putLong("apartment_seen", maxOf(last, latest)).apply()
+            }
+        } catch (e: Exception) {
+            // Asked again when the counter next comes back.
+            Log.i(TAG, "apartment: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
