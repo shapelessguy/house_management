@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import createPlotlyComponent from "react-plotly.js/factory";
 import Plotly from "plotly.js-dist-min";
-import { api, City, EnvBootstrap, SeriesResponse, useVersionPoll, Variable } from "../api";
+import { api, City, EnvBootstrap, sees, SeriesResponse, useVersionPoll, Variable } from "../api";
 import { ForecastStrip } from "./ForecastStrip";
 import { OverviewBoard } from "./OverviewBoard";
 import { isKey, Key, plotSeparators, useT } from "../i18n";
 import { useBackToClose } from "../backClose";
-import { Icon } from "./icons";
+import { Icon, TINT } from "./icons";
 import { ChartPager } from "./ChartPager";
 import { StocksView } from "./StocksView";
-import { MenuTab, TabMenu } from "./TabMenu";
+import { MenuTab, TabIcon, TabMenu } from "./TabMenu";
 import { usePhone } from "../narrow";
 
 const Plot = createPlotlyComponent(Plotly);
@@ -55,6 +55,11 @@ function shiftDays(iso: string, days: number): string {
 
 type Tab = "overview" | "forecast" | "historical" | "stocks";
 const TABS: Tab[] = ["overview", "forecast", "historical", "stocks"];
+// Each tab's id in permissions.visibility (api/auth.py's TABS).
+const TAB_PERMS: Record<Tab, string> = {
+  overview: "weather_overview", forecast: "weather_forecast",
+  historical: "historical_weather", stocks: "stocks_charts",
+};
 const TAB_KEY = "environment.tab";
 const CITIES_KEY = "environment.cities";
 
@@ -133,7 +138,7 @@ function saveOverviewRange(r: OverviewRange): void {
   }
 }
 
-export function EnvironmentPanel() {
+export function EnvironmentPanel({ visible }: { visible: string[] | null }) {
   const { t, lang } = useT();
   const { weather, forecast } = useVersionPoll("weather", "forecast");
   const [boot, setBoot] = useState<EnvBootstrap | null>(null);
@@ -146,7 +151,11 @@ export function EnvironmentPanel() {
   const [series, setSeries] = useState<SeriesResponse | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [seriesNonce, setSeriesNonce] = useState(0);
-  const [tab, setTab] = useState<Tab>(loadTab);
+  const [chosenTab, setTab] = useState<Tab>(loadTab);
+  // App only shows this panel when at least one of its tabs is allowed; one
+  // remembered from when it was allowed falls back to the first there is.
+  const allowedTabs = TABS.filter((x) => sees(visible, TAB_PERMS[x]));
+  const tab: Tab = allowedTabs.includes(chosenTab) ? chosenTab : allowedTabs[0];
   // In phone mode the controls column is hidden; the gear by the city opens
   // it over the whole screen instead.
   const [controlsOpen, setControlsOpen] = useState(false);
@@ -251,12 +260,12 @@ export function EnvironmentPanel() {
 
   if (!boot) return <div className="panel"><p className="muted">{t("loading")}</p></div>;
 
-  const envTabs: MenuTab<Tab>[] = [
-    { key: "overview", icon: "🌤️", label: t("env_overview") },
-    { key: "forecast", icon: "🌦️", label: t("env_forecast") },
-    { key: "historical", icon: "🌡️", label: t("env_historical") },
-    { key: "stocks", icon: "💹", label: t("env_stocks") },
-  ];
+  const envTabs: MenuTab<Tab>[] = ([
+    { key: "overview", icon: "sunCloud", tint: TINT.amber, label: t("env_overview") },
+    { key: "forecast", icon: "cloudRain", tint: TINT.blue, label: t("env_forecast") },
+    { key: "historical", icon: "thermometer", tint: TINT.coral, label: t("env_historical") },
+    { key: "stocks", icon: "income", tint: TINT.green, label: t("env_stocks") },
+  ] as MenuTab<Tab>[]).filter((x) => allowedTabs.includes(x.key));
   const cityByKey = Object.fromEntries(boot.cities.map((c) => [c.key, c])) as Record<string, City>;
   const chartData = (v: Variable) =>
     [...cities]
@@ -289,7 +298,7 @@ export function EnvironmentPanel() {
           <TabMenu tabs={envTabs} value={tab} onChange={changeTab} />
         ) : envTabs.map((x) => (
           <button key={x.key} className={tab === x.key ? "active" : ""} onClick={() => changeTab(x.key)}>
-            <span className="tm-icon" aria-hidden>{x.icon}</span>
+            <TabIcon name={x.icon} tint={x.tint} />
             {x.label}
           </button>
         ))}

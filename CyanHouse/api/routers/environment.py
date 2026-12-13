@@ -8,7 +8,9 @@ from api.services import weather
 
 router = APIRouter(prefix="/api/environment", tags=["environment"])
 
-PANEL = "environment"  # gates the whole router behind permissions.visibility -- see api/auth.py
+# Every Charts tab: the panel reads the cities from /bootstrap before it
+# draws any of them (stocks included), and so does the weather popup.
+PANEL = ("weather_overview", "weather_forecast", "historical_weather", "stocks_charts")  # gates the whole router behind permissions.visibility -- see api/auth.py
 
 
 def init() -> None:

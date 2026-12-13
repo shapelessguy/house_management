@@ -3,39 +3,45 @@ import { ControlsPanel } from "./panels/ControlsPanel";
 import { EnvironmentPanel } from "./panels/EnvironmentPanel";
 import { PersonalPanel } from "./panels/PersonalPanel";
 import { FoodPanel } from "./panels/FoodPanel";
-import { CalendarPanel } from "./panels/CalendarPanel";
+import { HomePanel } from "./panels/HomePanel";
 import { MoviesPanel } from "./panels/MoviesPanel";
 import { AlarmOverlay } from "./AlarmOverlay";
 import { WeatherPopup } from "./WeatherPopup";
 import { inShell, useNative } from "./native";
-import { useVisibility } from "./api";
+import { sees, useVisibility } from "./api";
 import { currentUsername, logout } from "./auth";
 import { SettingsDialog } from "./SettingsDialog";
 import { usePhone } from "./narrow";
 import { Key, useT } from "./i18n";
 import { readCookie, writeCookie } from "./cookies";
+import { Icon, IconName } from "./panels/icons";
 
-type PanelId = "controls" | "environment" | "personal" | "food" | "calendar" | "media";
+type PanelId = "controls" | "environment" | "personal" | "food" | "home" | "media";
+type Visible = string[] | null;
 
-// Icons ending in an invisible U+FE0F are "text by default" emoji, which
-// desktop Linux otherwise draws as small monochrome glyphs from a text
-// font. The selector asks for the colour emoji.
-const PANELS: { id: PanelId; icon: string; label: Key; render: () => JSX.Element }[] = [
-  { id: "controls", icon: "🎛️", label: "panel_controls", render: () => <ControlsPanel /> },
-  { id: "environment", icon: "📈", label: "panel_environment", render: () => <EnvironmentPanel /> },
-  { id: "personal", icon: "🧮", label: "panel_personal", render: () => <PersonalPanel /> },
-  { id: "food", icon: "🍽️", label: "panel_food", render: () => <FoodPanel /> },
-  { id: "calendar", icon: "📅", label: "panel_calendar", render: () => <CalendarPanel /> },
+// Line icons in the button's colour, not emoji: an emoji keeps its own
+// palette, which got lost on the active button's red. `tint` colours the
+// icon of a button that is not the active one (styles.css, .sw-icon).
+// Panels with tabs get the visibility list (api/auth.py: a panel shows when
+// any of its tabs may, the list names the tabs) to show only those.
+const PANELS: { id: PanelId; icon: IconName; tint: string; label: Key; render: (visible: Visible) => JSX.Element }[] = [
+  { id: "controls", icon: "panelControls", tint: "#7fd1c7", label: "panel_controls", render: () => <ControlsPanel /> },
+  // Calendar and Apartment ("calendar" was the panel's id before, the calendar alone).
+  { id: "home", icon: "panelHome", tint: "#c9a2ff", label: "panel_home", render: (v) => <HomePanel visible={v} /> },
+  { id: "environment", icon: "panelCharts", tint: "#7fb4ff", label: "panel_environment", render: (v) => <EnvironmentPanel visible={v} /> },
+  { id: "personal", icon: "panelPersonal", tint: "#f2c46d", label: "panel_personal", render: (v) => <PersonalPanel visible={v} /> },
+  { id: "food", icon: "panelFood", tint: "#9fd67f", label: "panel_food", render: () => <FoodPanel /> },
   // "media" is also its permission name in secrets.json's visibility lists
   // and the backend's require_panel ("movies" before, still accepted there).
-  { id: "media", icon: "🍿", label: "panel_media", render: () => <MoviesPanel /> },
+  { id: "media", icon: "panelMedia", tint: "#ff9fc4", label: "panel_media", render: () => <MoviesPanel /> },
 ];
 
 const LAST_SECTION_COOKIE = "last_section";
 
 function loadLastPanel(): PanelId {
   const saved = readCookie(LAST_SECTION_COOKIE);
-  const v = saved === "movies" ? "media" : saved;   // the Media panel's old id
+  // The Media panel's and the Home panel's old ids.
+  const v = saved === "movies" ? "media" : saved === "calendar" ? "home" : saved;
   return PANELS.some((p) => p.id === v) ? (v as PanelId) : "controls";
 }
 
@@ -119,7 +125,7 @@ export default function App() {
               title={t(p.label)}
               onClick={() => setPanel(p.id)}
             >
-              <span className="sw-icon">{p.icon}</span>
+              <span className="sw-icon" style={{ color: p.tint }}><Icon name={p.icon} size="1.25em" className="" /></span>
               <span className="sw-label">{t(p.label)}</span>
             </button>
           ))}
@@ -158,7 +164,7 @@ export default function App() {
         {!loaded ? (
           <p className="muted">{t("loading")}</p>
         ) : active ? (
-          active.render()
+          active.render(visiblePanelIds)
         ) : (
           <p className="muted">{t("no_panels")}</p>
         )}
@@ -169,8 +175,8 @@ export default function App() {
           shell they are its own: it rings and opens its alarm window
           (/ui/?alarm), so the app itself never comes up for one. */}
       <AlarmOverlay enabled={loaded && !inShell
-                             && (visiblePanelIds === null || visiblePanelIds.includes("calendar"))} />
-      <WeatherPopup enabled={loaded && (visiblePanelIds === null || visiblePanelIds.includes("environment"))} />
+                             && sees(visiblePanelIds, "calendar")} />
+      <WeatherPopup enabled={loaded && sees(visiblePanelIds, "weather_overview")} />
     </div>
   );
 }

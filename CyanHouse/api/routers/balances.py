@@ -3,16 +3,16 @@ Balances tab: the last figures, and their history for its charts.
 
 The asking is done every minute by the public-IP loop (see
 api/services/balances.py); the route only reports what it last heard.
-Opt-in: only users with `permissions.balances` see it.
+Gated as its tab, "api_balances" in permissions.visibility (api/auth.py).
 """
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 
-from api.auth import require_permission
 from api.services import balances
 
 router = APIRouter(prefix="/api/balances", tags=["balances"])
 
 VERSION_NAMES = ["balances"]
+PANEL = "api_balances"  # Personal's Balances tab
 
 
 def init() -> None:
@@ -24,5 +24,5 @@ def versions(user: str | None) -> dict[str, int]:
 
 
 @router.get("")
-def status(days: int = Query(30, ge=1, le=365), _user: str = Depends(require_permission("balances"))):
+def status(days: int = Query(30, ge=1, le=365)):
     return {"now": balances.status(), **balances.history(days)}

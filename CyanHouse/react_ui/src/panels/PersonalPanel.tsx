@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, Column, ColType, MonthData, useVersionPoll } from "../api";
+import { api, Column, ColType, MonthData, sees, useVersionPoll } from "../api";
 import { ColumnManager } from "./ColumnManager";
 import { FinancePanel } from "./FinancePanel";
 import { BalancesView } from "./BalancesView";
-import { Icon } from "./icons";
+import { Icon, IconName, TINT } from "./icons";
+import { TabIcon } from "./TabMenu";
 import { IconPick } from "./IconPick";
 import { readCookie, writeCookie } from "../cookies";
 import { usePhone } from "../narrow";
@@ -64,30 +65,28 @@ type Draft = Record<string, Record<string, unknown>>;
 
 type PersonalTab = "tables" | "finance" | "balances";
 const TAB_COOKIE = "personal_tab";
-const TABS: { key: PersonalTab; icon: string; label: "personal_tab_tables" | "personal_tab_finance" | "personal_tab_balances" }[] = [
-  { key: "tables", icon: "📋", label: "personal_tab_tables" },
-  { key: "finance", icon: "💶", label: "personal_tab_finance" },
-  // The LLM balances: only with permissions.balances.
-  { key: "balances", icon: "🪙", label: "personal_tab_balances" },
+// `perm`: the tab's id in permissions.visibility (api/auth.py's TABS).
+const TABS: { key: PersonalTab; perm: string; icon: IconName; tint: string; label: "personal_tab_tables" | "personal_tab_finance" | "personal_tab_balances" }[] = [
+  { key: "tables", perm: "tables", icon: "table", tint: TINT.blue, label: "personal_tab_tables" },
+  { key: "finance", perm: "finance", icon: "euro", tint: TINT.green, label: "personal_tab_finance" },
+  // The LLM balances.
+  { key: "balances", perm: "api_balances", icon: "coins", tint: TINT.amber, label: "personal_tab_balances" },
 ];
 
 /** Personal's sections, as tabs over them in the Media panel's style (its
  *  .mv-sources row: a strip of tabs on a wide screen, on a phone a button
  *  naming the current one that opens the list). */
-export function PersonalPanel() {
+export function PersonalPanel({ visible }: { visible: string[] | null }) {
   const { t } = useT();
   const narrow = usePhone();
   const [tab, setTabState] = useState<PersonalTab>(() => {
     const c = readCookie(TAB_COOKIE);
     return c === "finance" || c === "balances" ? c : "tables";
   });
-  const [mayBalances, setMayBalances] = useState(false);
-  useEffect(() => {
-    api.me().then((me) => setMayBalances(!!me.permissions?.balances)).catch(() => {});
-  }, []);
-  const tabs = TABS.filter((x) => x.key !== "balances" || mayBalances);
-  // Remembered from when it was allowed, or not known to be yet: the table.
-  const shown: PersonalTab = tab === "balances" && !mayBalances ? "tables" : tab;
+  // App only shows this panel when at least one of its tabs is allowed.
+  const tabs = TABS.filter((x) => sees(visible, x.perm));
+  // Remembered from when it was allowed: the first one there is.
+  const shown: PersonalTab = tabs.some((x) => x.key === tab) ? tab : tabs[0].key;
   const setTab = (v: PersonalTab) => { setTabState(v); writeCookie(TAB_COOKIE, v); };
   const [tabMenu, setTabMenu] = useState(false);
   // The right end of the tab row, where the shown section puts its own buttons.
@@ -111,7 +110,7 @@ export function PersonalPanel() {
         {narrow && (
           <button className={"mv-tabcurrent" + (tabMenu ? " open" : "")} aria-expanded={tabMenu}
                   onClick={() => setTabMenu(!tabMenu)}>
-            <span className="mv-tabicon" aria-hidden>{cur.icon}</span>
+            <TabIcon name={cur.icon} tint={cur.tint} className="mv-tabicon" />
             <span className="mv-tablabel">{t(cur.label)}</span>
             <span className="mv-tabcaret" aria-hidden>▾</span>
           </button>
@@ -120,7 +119,7 @@ export function PersonalPanel() {
           {tabs.map((x) => (
             <button key={x.key} className={shown === x.key ? "active" : ""}
                     onClick={() => { setTab(x.key); setTabMenu(false); }}>
-              <span className="mv-tabicon" aria-hidden>{x.icon}</span>
+              <TabIcon name={x.icon} tint={x.tint} className="mv-tabicon" />
               <span className="mv-tablabel">{t(x.label)}</span>
             </button>
           ))}

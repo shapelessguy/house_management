@@ -17,7 +17,8 @@ import { VolumePop } from "./VolumePop";
 import { forget, useNative } from "../native";
 import { usePhone } from "../narrow";
 import { useDragScroll } from "../dragScroll";
-import { Icon, UploadButton } from "./icons";
+import { Icon, IconName, TINT, UploadButton } from "./icons";
+import { TabIcon } from "./TabMenu";
 import { IconPick } from "./IconPick";
 import { ConflictDialog, Clash } from "./ConflictDialog";
 import { BinDialog } from "./BinDialog";
@@ -124,11 +125,23 @@ function MediaWaiting() {
   );
 }
 
+/** The tabs' icons as line icons, which take the tab's text colour (white
+ *  on the active tab's red, where emoji got lost): by the emoji the tab
+ *  has (TAB_ICONS, EXTERNAL, or a staging area's own from config.json).
+ *  One not listed here stays the emoji. */
+const LINE_ICONS: Record<string, [IconName, string]> = {
+  "🎬": ["film", TINT.pink], "🎵": ["music", TINT.violet], "🖼️": ["image", TINT.teal], "🗂️": ["files", TINT.amber],
+  "🧲": ["magnet", TINT.coral], "⬇️": ["download", TINT.blue],
+  "📺": ["tv", TINT.sky], "🎧": ["headphones", TINT.violet], "📥": ["inbox", TINT.blue], "🎚️": ["panelControls", TINT.orange],
+};
+
 function TabFace({ icon, label }: { icon?: string; label: string }) {
   if (!icon) return <>{label}</>;
+  const line = LINE_ICONS[icon];
   return (
     <>
-      <span className="mv-tabicon" aria-hidden>{icon}</span>
+      {line ? <TabIcon name={line[0]} tint={line[1]} className="mv-tabicon" />
+        : <span className="mv-tabicon" aria-hidden>{icon}</span>}
       <span className="mv-tablabel">{label}</span>
     </>
   );

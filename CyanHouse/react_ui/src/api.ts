@@ -1308,6 +1308,12 @@ export function useVersionPoll(...keys: (keyof Versions)[]): Versions {
  *  is false until that first reply lands (or fails); callers should hold
  *  off rendering/mounting any panel content until then, since `visible` is
  *  meaningless -- neither "restricted" nor "unrestricted" -- before that. */
+/** Whether a visibility list (null: everything) lets this user see a panel
+ *  or one of its tabs -- the ids of api/auth.py's TABS. */
+export function sees(visible: string[] | null, id: string): boolean {
+  return visible === null || visible.includes(id);
+}
+
 export function useVisibility(): {
   visible: string[] | null;
   loaded: boolean;

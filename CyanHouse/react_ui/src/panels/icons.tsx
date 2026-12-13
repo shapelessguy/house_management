@@ -2,13 +2,55 @@
 // drawn in currentColor so they follow the button's text colour -- emoji
 // render in whatever palette and size the phone's emoji font picks.
 
+/** The icons' colours, as tab rows tint them (on a tab that is not the
+ *  active one: that one's red takes the icon white, styles.css). */
+export const TINT = {
+  teal: "#7fd1c7", blue: "#7fb4ff", sky: "#8fd8ff", amber: "#f2c46d", orange: "#ffb27f",
+  green: "#9fd67f", violet: "#c9a2ff", pink: "#ff9fc4", coral: "#ff9a8a",
+} as const;
+
 export type IconName = "today" | "month" | "week" | "day" | "calendars" | "reorder" | "columns" | "search"
   | "mouse" | "pcSound" | "keyboard" | "left" | "right" | "winLeft" | "winRight" | "maximize" | "scroll"
   | "settings" | "prev" | "next" | "play" | "pause" | "moveTo" | "download" | "upload" | "music" | "trash" | "close"
   | "block" | "eye" | "eyeOff" | "plus" | "edit" | "pie" | "all" | "clock" | "carrot" | "cart" | "lock" | "more" | "check" | "folderPlus" | "folder" | "tick" | "archive" | "unarchive"
-  | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle" | "restore" | "share";
+  | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle" | "restore" | "share"
+  | "panelControls" | "panelCharts" | "panelPersonal" | "panelFood" | "panelHome" | "panelMedia"
+  | "sunCloud" | "cloudRain" | "thermometer" | "table" | "euro" | "coins" | "sofa"
+  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice";
 
 const PATHS: Record<IconName, JSX.Element> = {
+  // The top bar's panels (App.tsx): emoji there clashed with the active
+  // button's red; these take the button's colour instead.
+  panelControls: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
+  panelCharts: <path d="M4 4v16h16M7.5 15l3.5-4.5 3 3L19 7" />,
+  panelPersonal: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 7.5h7M9 12h.01M12 12h.01M15 12h.01M9 15h.01M12 15h.01M15 15h.01M9 18h.01M12 18h.01M15 18h.01" /></>,
+  panelFood: <path d="M7 3v6a2 2 0 0 0 4 0V3M9 3v18M17 21V3c-2 1.5-3 4-3 8.5h3" />,
+  panelHome: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 9.5V20h13V9.5" /><path d="M10 20v-5h4v5" /></>,
+  panelMedia: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.2v5.6l4.8-2.8Z" fill="currentColor" /></>,
+  // The panels' own tabs (TabMenu, Personal's and Media's tab rows), for the
+  // same reason.
+  sunCloud: <><path d="M7.5 2.5V4M2.5 7.5H4M3.9 3.9l1 1M11.1 3.9l-1 1" /><path d="M4.6 10.6A3.5 3.5 0 1 1 10.7 6.6" />
+    <path d="M8 20h9.5a3.5 3.5 0 0 0 .3-7A5 5 0 0 0 8.2 12 4 4 0 0 0 8 20Z" /></>,
+  cloudRain: <><path d="M7 15.5a4 4 0 0 1-.4-8A6 6 0 0 1 18 8.5a3.5 3.5 0 0 1 0 7Z" /><path d="M8.5 18.5 7.5 21M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5" /></>,
+  thermometer: <><path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0Z" /><path d="M12 9.5V17" /></>,
+  table: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 14.75h18M9 9.5V20" /></>,
+  euro: <><circle cx="12" cy="12" r="9" /><path d="M15.5 8.8a4.5 4.5 0 1 0 0 6.4M7 11h6.5M7 13.5h5" /></>,
+  coins: <><ellipse cx="9" cy="6.5" rx="6" ry="2.5" /><path d="M3 6.5v4.5c0 1.4 2.7 2.5 6 2.5" />
+    <ellipse cx="15" cy="13" rx="6" ry="2.5" /><path d="M9 13v4.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V13" /></>,
+  sofa: <><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3" />
+    <path d="M3 13a2 2 0 0 1 4 0v1h10v-1a2 2 0 0 1 4 0v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" /><path d="M5.5 18v2M18.5 18v2" /></>,
+  film: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16M17 4v16M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4" /></>,
+  image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m21 15-5-5-9 10" /></>,
+  files: <><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /><path d="M3 10.5h18" /></>,
+  magnet: <><path d="M5 4v7a7 7 0 0 0 14 0V4h-4v7a3 3 0 0 1-6 0V4Z" /><path d="M5 8h4M15 8h4" /></>,
+  tv: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="m8 3 4 4 4-4" /></>,
+  headphones: <><path d="M4 16v-4a8 8 0 0 1 16 0v4" /><rect x="3" y="14" width="4" height="6" rx="1.5" /><rect x="17" y="14" width="4" height="6" rx="1.5" /></>,
+  // Controls' modes.
+  sprout: <><path d="M12 21v-9" /><path d="M12 12C12 8 9.5 5.5 4.5 5.5 4.5 10 7 12 12 12Z" /><path d="M12 14.5c0-3.5 2.2-6 7.5-6 0 4-2.5 6-7.5 6Z" /></>,
+  speaker: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z" /><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" /></>,
+  laptop: <><rect x="5" y="5" width="14" height="10" rx="1.5" /><path d="M2.5 19h19l-2-4h-15Z" /></>,
+  voice: <><path d="M14 20v-2.5h2a1.5 1.5 0 0 0 1.5-1.5v-2.5l1.5-.5-1.5-3A7 7 0 1 0 7 15.5V20" /><path d="M20 7.5a5 5 0 0 1 1 3M21.5 5a8 8 0 0 1 1 3" /></>,
+  inbox: <><path d="M3 13l2.5-8h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" /><path d="M3 13h5l1.5 2.5h5L16 13h5" /></>,
   today: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" fill="currentColor" /></>,
   month: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M9 9v12M15 9v12M3 15h18" /></>,
   // One day: the calendar page with a single block.
@@ -82,7 +124,7 @@ const PATHS: Record<IconName, JSX.Element> = {
   settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></>,
 };
 
-export function Icon({ name, size = 16, className = "nav-icon" }: { name: IconName; size?: number; className?: string }) {
+export function Icon({ name, size = 16, className = "nav-icon" }: { name: IconName; size?: number | string; className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor"
          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

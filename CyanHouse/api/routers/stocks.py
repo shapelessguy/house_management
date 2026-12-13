@@ -42,7 +42,7 @@ from api.services import tradegate_store as store
 router = APIRouter(prefix="/api/stocks", tags=["stocks"])
 
 VERSION_NAMES = ["stocks"]
-PANEL = "environment"  # gates the whole router behind permissions.visibility -- see api/auth.py
+PANEL = "stocks_charts"  # Charts' Stocks tab; gates the whole router behind permissions.visibility -- see api/auth.py
 
 HISTORY_AT = "22:30"
 

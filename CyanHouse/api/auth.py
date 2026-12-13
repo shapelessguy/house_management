@@ -12,12 +12,15 @@ Users come from, in order:
   3. dev fallback  {"dev": {"token": "dev", "permissions": {}}}  (logs a warning)
 
 Each user is `{"token": str, "permissions": dict}`:
-  * `permissions.visibility`, an optional list of panel ids (see each router
-    module's own `PANEL` constant) a user is restricted to. Omitted entirely
-    (the common case), a user sees/can call every panel -- an allowlist that
-    only narrows things down when explicitly set. The Media panel is not
-    listed here: it is visible exactly when the user may see at least one of
-    its folders (below).
+  * `permissions.visibility`, an optional list of the tabs a user is
+    restricted to: the ids in TABS below, one per tab inside a panel
+    ("weather_forecast", "finance", "calendar", ...), or the panel's own id
+    for a panel without tabs ("controls", "food"). A panel shows when any of
+    its tabs does. Omitted entirely, a user sees/can call everything -- an
+    allowlist that only narrows things down when explicitly set. Each router
+    module's `PANEL` names the tab(s) whose data it serves. The Media panel
+    is not listed here: it is visible exactly when the user may see at least
+    one of its folders (below), and its tabs follow those folders.
   * The Media panel's folders, each its own permission (no list of them):
       - `movies`, `music`: true gives the film and the music library.
       - `image_allocation`, `doc_allocation`: the space in Images and in
@@ -271,19 +274,34 @@ def basic_header(user: str) -> dict[str, str]:
     return {"Authorization": f"Basic {cred}"}
 
 
+# Each panel's tabs, by the ids `visibility` lists. A panel without tabs is
+# its own single tab. The web UI keeps the same ids (App.tsx and the panels).
+TABS: dict[str, tuple[str, ...]] = {
+    "controls": ("controls",),
+    "environment": ("weather_overview", "weather_forecast", "historical_weather", "stocks_charts"),
+    "personal": ("tables", "finance", "api_balances"),
+    "food": ("food",),
+    "home": ("calendar", "apartment"),
+}
+
+
 def visible_panels(user: str) -> set[str] | None:
-    """`None` means unrestricted (every panel) -- a user with no `visibility`
-    entry in their permissions. Otherwise, the explicit allowed set, plus the
+    """`None` means unrestricted (every panel and tab) -- a user with no
+    `visibility` entry in their permissions. Otherwise the tabs the list
+    allows, together with the panels holding at least one of them, plus the
     Media panel when they may see any of its folders: "media" (or "movies",
-    its old name) in the list itself counts for nothing."""
+    its old name) in the list itself counts for nothing. Panel and tab ids
+    never clash, so one set holds both."""
     perms = (USERS.get(user) or {}).get("permissions") or {}
     vis = perms.get("visibility")
     if vis is None:
         return None
-    panels = {p for p in vis if p not in ("media", "movies")}
+    known = {t for tabs in TABS.values() for t in tabs}
+    out = {t for t in vis if t in known}
+    out |= {panel for panel, tabs in TABS.items() if out.intersection(tabs)}
     if _has_media(user):
-        panels.add("media")
-    return panels
+        out.add("media")
+    return out
 
 
 def has_permission(user: str, name: str) -> bool:
@@ -423,17 +441,19 @@ def require_permission(name: str):
     return _dep
 
 
-def require_panel(panel: str):
+def require_panel(panel: str | tuple[str, ...]):
     """Dependency factory for `app.include_router(..., dependencies=[...])`:
     401s an unauthenticated caller (via the nested require_user) same as
-    always, and additionally 403s an authenticated one whose visibility list
-    exists and doesn't include `panel` -- so a restricted user can't reach
-    this router's endpoints directly even knowing the URL, not just fail to
-    see the tab for it."""
+    always, and additionally 403s an authenticated one whose visibility
+    doesn't include `panel` -- a panel or tab id, or a tuple of them, any one
+    of which will do (a router several tabs read from) -- so a restricted
+    user can't reach this router's endpoints directly even knowing the URL,
+    not just fail to see the tab for it."""
+    wanted = (panel,) if isinstance(panel, str) else tuple(panel)
     def _dep(user: str = Depends(require_user)) -> str:
         vis = visible_panels(user)
-        if vis is not None and panel not in vis:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, f"not permitted to access {panel!r}")
+        if vis is not None and not vis.intersection(wanted):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"not permitted to access {'/'.join(wanted)!r}")
         return user
     return _dep
 

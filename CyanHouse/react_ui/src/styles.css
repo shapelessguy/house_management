@@ -116,6 +116,11 @@ h3 { font-size: 0.85rem; margin: 12px 0 6px; text-transform: uppercase; letter-s
 html:not(.phone) .switcher:not(.compact) > button {
   height: 48px; padding: 0 16px; font-size: 1rem; border-radius: 8px;
 }
+/* The panel's line icon (App.tsx): its tint on the dark button, white like
+ * the label on the active red one. */
+.sw-icon { display: inline-flex; vertical-align: middle; }
+.sw-icon svg { display: block; }
+.switcher > button.active .sw-icon { color: inherit !important; }
 .sw-label { margin-left: 0.5em; }
 .switcher.compact .sw-label { display: none; }
 /* Icons only: the buttons share the whole bar (up to 20px short of the user
@@ -167,6 +172,10 @@ html:not(.phone) .switcher:not(.compact) > button {
 .app--fixed .content { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .panel.environment { height: 100%; align-items: stretch; }
 .panel.environment.panel--column { flex-direction: column; gap: 10px; }
+/* Home: its tab row (Charts' .env-tabs) over the shown tab, which flows
+ * with the page as the calendar always did. */
+.panel.home.panel--column { flex-direction: column; align-items: stretch; gap: 10px; }
+.panel.home > .panel { width: 100%; }
 .env-tabs { display: flex; gap: 6px; flex: 0 0 auto; }
 /* A desktop: the weather tabs as Media's and Personal's (.mv-tabstrip):
  * the page's font size, not a button's smaller default, and the same gap
@@ -2230,6 +2239,10 @@ html:not(.phone) .mv-sources:not(.personal-tabs) { flex-wrap: nowrap; }
 html:not(.phone) .mv-sources.mv-icons { flex-wrap: wrap; }
 .mv-sources.mv-icons .mv-tablabel { display: none; }
 .mv-sources.mv-icons .mv-tabicon { margin-right: 0; }
+/* Icons only, Media's row: the icons a size up (the line icons are sized in
+ * em, the flag emoji too), the padding a little less to keep the row's height. */
+html:not(.phone) .mv-sources.mv-icons:not(.personal-tabs) .mv-tabicon { font-size: 1.35em; }
+html:not(.phone) .mv-sources.mv-icons:not(.personal-tabs) .mv-tabstrip > button { padding: 5px 11px; }
 /* Personal: too narrow for every tab's name in one row, icons only. */
 @container (max-width: 780px) {
   .personal-tabs .mv-tablabel { display: none; }
@@ -4203,6 +4216,13 @@ html.phone .env-charts:has(.chart-pager) > .forecast-strip > .muted.small { marg
 /* TabMenu: a panel's tabs on a phone -- the current one's button, and the
  * list sliding down from it (as Media's). */
 .tm-icon { margin-right: 6px; }
+/* A tab's line icon (TabMenu's TabIcon), level with the tab's name. */
+.tm-icon, span.mv-tabicon { display: inline-flex; justify-content: center; vertical-align: middle; }
+.tm-icon > svg, span.mv-tabicon > svg { display: block; }
+/* The active tab's red: its icon white like its name, not its tint. */
+button.active .tm-icon, button.active .mv-tabicon, button.active .ctl-mode-icon { color: inherit !important; }
+.ctl-mode-icon { display: inline-flex; vertical-align: middle; }
+.ctl-mode-icon > svg { display: block; }
 .tab-menu { position: relative; }
 .tm-current {
   display: inline-flex; align-items: center; gap: 6px;

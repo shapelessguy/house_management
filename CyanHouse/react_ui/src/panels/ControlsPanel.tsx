@@ -4,12 +4,11 @@ import { PcAudio, PcAudioState } from "../pcAudio";
 import { Key, useT } from "../i18n";
 import { inShell, NativePcAudio, send, useNative } from "../native";
 import { MousePad } from "./MousePad";
-import { Icon } from "./icons";
+import { Icon, IconName, TINT } from "./icons";
 import {
   ControlItem,
   ControlMode,
   MODE_CONFIGS,
-  MODE_ICON,
   MODES,
   SEPARATOR_BEFORE_ROW,
   VOLUME_ITEM,
@@ -68,6 +67,13 @@ const BUTTON_KEYS: Record<string, Key> = {
   "Strips ON": "ctlbtn_strips_on",
   "Mouse OFF": "ctlbtn_mouse_off",
   "Mouse ON": "ctlbtn_mouse_on",
+};
+
+// The mode tabs' line icons and their colours (white on the active tab's
+// red, styles.css): the emoji of MODE_ICON got lost on the red.
+const MODE_LINE: Record<Exclude<ControlMode, "ALL">, [IconName, string]> = {
+  GROW: ["sprout", TINT.green], AUDIO: ["speaker", TINT.blue], PC: ["laptop", TINT.sky],
+  VOICES: ["voice", TINT.pink], MOUSE: ["mouse", TINT.amber],
 };
 
 const MODE_KEYS: Record<ControlMode, Key> = {
@@ -282,7 +288,9 @@ export function ControlsPanel() {
             aria-label={t(MODE_KEYS[m])}
             onClick={() => setMode(m === mode ? "ALL" : m)}
           >
-            {m === "MOUSE" ? <Icon name="mouse" size={20} className="" /> : MODE_ICON[m]}
+            <span className="ctl-mode-icon" style={{ color: MODE_LINE[m as keyof typeof MODE_LINE][1] }}>
+              <Icon name={MODE_LINE[m as keyof typeof MODE_LINE][0]} size={20} className="" />
+            </span>
           </button>
         ))}
       </div>

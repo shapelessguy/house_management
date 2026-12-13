@@ -27,7 +27,7 @@ from api.services import finance
 router = APIRouter(prefix="/api/finance", tags=["finance"])
 
 VERSION_NAMES = ["finance"]
-PANEL = "personal"  # gates the whole router behind permissions.visibility -- see api/auth.py
+PANEL = "finance"  # Personal's Finance tab; gates the whole router behind permissions.visibility -- see api/auth.py
 
 DAILY_AT = "17:00"
 

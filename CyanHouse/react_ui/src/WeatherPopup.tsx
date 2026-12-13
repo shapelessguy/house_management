@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, City, useVisibility } from "./api";
+import { api, City, sees, useVisibility } from "./api";
 import { useBackToClose } from "./backClose";
 import { useT } from "./i18n";
 import { inShell, send, useNative } from "./native";
@@ -45,7 +45,7 @@ function Glance({ onClose }: { onClose: () => void }) {
 export function WeatherWindow() {
   const { visible, loaded } = useVisibility();
   const close = () => send("weather.seen");
-  const enabled = loaded && (visible === null || visible.includes("environment"));
+  const enabled = loaded && sees(visible, "weather_overview");
   useEffect(() => { if (loaded && !enabled) close(); }, [loaded, enabled]);
   return enabled ? <Glance onClose={close} /> : null;
 }
