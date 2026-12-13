@@ -7,3 +7,6 @@ desktop.ini
 .venv/
 .idea/
 build_temp
+.dir_info.ico
+.directory
+.hidden
