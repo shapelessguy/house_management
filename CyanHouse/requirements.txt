@@ -6,3 +6,4 @@ pydantic==2.13.4
 starlette==1.2.0
 httpx==0.28.1
 mutagen==1.48.1
+openpyxl==3.1.5
