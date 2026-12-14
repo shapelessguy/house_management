@@ -261,7 +261,7 @@ html.phone .apt-task-form > .apt-desc { grid-column: 1 / -1; }
 .apt-due.late { color: #ff7b72; font-weight: 600; }
 .apt-claim { display: inline-flex; align-items: center; gap: 4px; flex: none; border-color: var(--accent); color: var(--accent); }
 .apt-claim-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px; }
-.apt-claim-what { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.apt-claim-what { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 3px; }
 .apt-claim-what > b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apt-claim-row .icon-btn { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); }
 .apt-claim-gap { width: 36px; flex: none; }
@@ -4661,3 +4661,34 @@ html.phone .food-head .food-searchbtn, html.phone .food-head .size-pop-btn, html
 }
 html.phone .mv-sources .mv-jobpill { height: var(--tab-tool-h); box-sizing: border-box; }
 html.phone .food-head button { min-height: var(--tab-tool-h); }
+
+/* When a form's thing was last changed: small, at the buttons' left. */
+.fin-form-note { color: var(--muted); font-size: 0.75rem; margin: 0; }
+
+/* "Shortcuts" over the tiles, a row of its own; the gap and the snack moved up by it. */
+.apt-shortcuts-title { grid-column: 1 / -1; margin: 0 0 0 2px; }
+.apt-shortcuts-gap { height: 106px; }
+.apt-with-bottom-nav .apt-board:has(.apt-shortcuts) .apt-snack { bottom: calc(182px + env(safe-area-inset-bottom)); }
+html:not(.phone) .apt-board:has(.apt-shortcuts) .apt-snack { bottom: 198px; }
+
+/* Drawn control icons, about an emoji's size. A circle in two colours: */
+.ctl-split { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 50%; vertical-align: middle; }
+/* A light strip: a bar of LEDs, warm and glowing when on, grey when off. */
+.ctl-strip { display: inline-block; width: 1.35em; height: 0.42em; border-radius: 3px; vertical-align: middle; margin: 0.24em 0;
+             background-size: 0.27em 100%; }
+.ctl-strip.on { background-color: #6b4a12;
+                background-image: radial-gradient(circle, #fff6c8 0 22%, #ffd34d 38%, transparent 62%);
+                box-shadow: 0 0 6px 1px rgba(255, 200, 60, 0.75), 0 0 14px 2px rgba(255, 190, 40, 0.35); }
+.ctl-strip.off { background-color: #3a3a3a; border: 1px solid #555;
+                 background-image: radial-gradient(circle, #6a6a6a 0 26%, transparent 42%); }
+
+/* Two monitors on stands: lit (a bright, glowing screen) or dark. */
+.ctl-screens { display: inline-flex; gap: 0.12em; vertical-align: middle; }
+.ctl-mon { position: relative; width: 0.72em; height: 0.5em; margin-bottom: 0.2em; border-radius: 2px;
+           border: 0.06em solid #8a8f99; box-sizing: border-box; }
+.ctl-mon::before, .ctl-mon::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); background: #8a8f99; }
+.ctl-mon::before { bottom: -0.15em; width: 0.07em; height: 0.12em; }                      /* neck */
+.ctl-mon::after { bottom: -0.2em; width: 0.34em; height: 0.06em; border-radius: 1px; }    /* foot */
+.ctl-screens.on .ctl-mon { background: linear-gradient(135deg, #e8f4ff, #7cc4ff 55%, #3d8bfd);
+                           box-shadow: 0 0 6px 1px rgba(110, 180, 255, 0.6); }
+.ctl-screens.off .ctl-mon { background: #15171b; }

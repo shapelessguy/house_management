@@ -456,6 +456,7 @@ function Board({ apartment }: { apartment: Apartment }) {
       {shortcuts.length > 0 && <>
         <div className="apt-shortcuts-gap" aria-hidden />
         <div className="apt-shortcuts" role="group" aria-label={t("apt_shortcuts")}>
+          <h3 className="apt-shortcuts-title" aria-hidden>{t("apt_shortcuts")}</h3>
           {shortcuts.map((o) => (
             <button key={o.cat.id} className="apt-shortcut" disabled={busy} title={t("apt_claim_this", { name: o.label })}
                     onClick={() => claim([o.cat.id])}>
@@ -676,7 +677,7 @@ function Stats({ apartment }: { apartment: Apartment }) {
   const { t, lang } = useT();
   const { apartment_groups: version } = useVersionPoll("apartment_groups");
   const [stats, setStats] = useState<AptStats | null>(null);
-  const [period, setPeriod] = useState<Period>("month");
+  const [period, setPeriod] = useState<Period>("all");
   const [error, setError] = useState("");
   useEffect(() => {
     let alive = true;
@@ -996,6 +997,10 @@ function ExpenseSheet({ apartment, me, expense, manager, initialItems, onPaid, o
 }) {
   const { t, lang } = useT();
   const readOnly = !!expense && !expense.can_edit;
+  const changed = expense?.updated_at ?? expense?.created_at;
+  const updatedNote = changed
+    ? t("apt_exp_updated", { when: new Date(changed).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" }) })
+    : null;
   const [day, setDay] = useState(expense?.day ?? today());
   const [paidBy, setPaidBy] = useState(expense?.user ?? me);
   const [itemized, setItemized] = useState(expense?.itemized ?? true);
@@ -1111,8 +1116,10 @@ function ExpenseSheet({ apartment, me, expense, manager, initialItems, onPaid, o
         )}
         {error && <p className="error small">{error}</p>}
         {!readOnly && (
-          <FormButtons onCancel={onClose} onDelete={onDelete ? () => setAskDelete(true) : undefined} saveDisabled={!ok || busy} />
+          <FormButtons onCancel={onClose} onDelete={onDelete ? () => setAskDelete(true) : undefined} saveDisabled={!ok || busy}
+                       note={updatedNote} />
         )}
+        {readOnly && updatedNote && <p className="fin-form-note">{updatedNote}</p>}
       </form>
       {askDelete && expense && onDelete && (
         <ConfirmDialog danger yesLabel={t("delete")} message={t("apt_exp_delete_ask", { total: euro(expense.total_cents, lang) })}

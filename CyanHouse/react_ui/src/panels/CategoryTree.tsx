@@ -93,10 +93,12 @@ export function FinSheet({ title, onClose, action, wide, children }: {
  *  Archive (or Restore) at the left. A form in its own sheet (a payment
  *  opened from the calendar) has Delete in Cancel's place: the sheet's
  *  close button cancels. Icons on a phone, icon and word on a wide screen. */
-export function FormButtons({ onCancel, archive, onDelete, saveDisabled }: {
+export function FormButtons({ onCancel, archive, onDelete, saveDisabled, note }: {
   onCancel: () => void; archive?: { archived: boolean; onClick: () => void }; onDelete?: () => void;
   /** Save greyed out (and not submitting) while the form isn't right. */
   saveDisabled?: boolean;
+  /** Small text at the left, e.g. when it was last changed. */
+  note?: ReactNode;
 }) {
   const { t } = useT();
   const phone = usePhone();
@@ -108,6 +110,7 @@ export function FormButtons({ onCancel, archive, onDelete, saveDisabled }: {
   );
   return (
     <div className="fin-form-actions">
+      {note && <span className="fin-form-note">{note}</span>}
       {archive && (archive.archived
         ? button("fin-btn-archive", "unarchive", t("fin_unarchive"), { type: "button", onClick: archive.onClick })
         : button("fin-btn-archive", "archive", t("fin_archive"), { type: "button", onClick: archive.onClick }))}

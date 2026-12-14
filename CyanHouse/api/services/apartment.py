@@ -134,6 +134,10 @@ def init_db() -> None:
             # A manager paid it back to who paid it (who, when); NULL: still owed.
             conn.execute("ALTER TABLE apartment_expenses ADD COLUMN paid_back_by TEXT")
             conn.execute("ALTER TABLE apartment_expenses ADD COLUMN paid_back_at TEXT")
+        if "updated_at" not in {r["name"] for r in conn.execute("PRAGMA table_info(apartment_expenses)")}:
+            # Last saved by (who, when); NULL: as added.
+            conn.execute("ALTER TABLE apartment_expenses ADD COLUMN updated_by TEXT")
+            conn.execute("ALTER TABLE apartment_expenses ADD COLUMN updated_at TEXT")
         if "stats_from" not in {r["name"] for r in conn.execute("PRAGMA table_info(apartments)")}:
             # Where the Stats start counting (YYYY-MM-DD; NULL: from the first claim).
             conn.execute("ALTER TABLE apartments ADD COLUMN stats_from TEXT")
@@ -735,7 +739,7 @@ def _expense_rows(conn: sqlite3.Connection, user: str, rows: list[sqlite3.Row]) 
             items[it["expense_id"]].append({"name": it["name"], "price_cents": it["price_cents"]})
     manager = is_manager(user)
     return [{**{k: r[k] for k in ("id", "user", "day", "total_cents", "created_by", "created_at",
-                                  "paid_back_by", "paid_back_at")},
+                                  "paid_back_by", "paid_back_at", "updated_by", "updated_at")},
              "itemized": bool(r["itemized"]), "items": items[r["id"]],
              "can_edit": r["paid_back_at"] is None and (manager or user in (r["user"], r["created_by"]))} for r in rows]
 
@@ -824,8 +828,9 @@ def update_expense(conn: sqlite3.Connection, user: str, apartment_id: int, expen
     row = _own_expense(conn, user, apartment_id, expense_id)
     clean, total, itemized = _check_expense(conn, apartment_id, paid_by or row["user"], day, items, total_cents,
                                              was=row["user"])
-    conn.execute("UPDATE apartment_expenses SET user = ?, day = ?, total_cents = ?, itemized = ? WHERE id = ?",
-                 (paid_by or row["user"], day, total, int(itemized), expense_id))
+    conn.execute("UPDATE apartment_expenses SET user = ?, day = ?, total_cents = ?, itemized = ?, "
+                 "updated_by = ?, updated_at = ? WHERE id = ?",
+                 (paid_by or row["user"], day, total, int(itemized), user, _now(), expense_id))
     _write_items(conn, expense_id, clean)
     bump(conn, GROUPS_VERSION)
     return list_expenses(conn, user, apartment_id)

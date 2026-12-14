@@ -63,6 +63,7 @@ export const it: Dict = {
   apt_exp_shown_total: "Totale: {total}",
   apt_exp_need_price: "Dai a ogni articolo il suo prezzo, o passa a un prezzo totale.",
   apt_exp_day: "Giorno",
+  apt_exp_updated: "Modificata {when}",
   apt_exp_paid_back: "Rimborsata da {who}, {when}",
   apt_exp_mark_paid: "Rimborsa",
   apt_exp_unmark_paid: "Annulla",

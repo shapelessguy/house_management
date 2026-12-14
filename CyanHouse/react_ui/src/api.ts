@@ -311,6 +311,8 @@ export interface AptExpense {
   created_by: string; created_at: string;
   /** A manager paid it back (who, when); null: still owed to who paid it. */
   paid_back_by: string | null; paid_back_at: string | null;
+  /** Last saved (null: never changed since added). */
+  updated_by: string | null; updated_at: string | null;
   /** Not paid back, and this user added it, paid it or is a manager. */
   can_edit: boolean;
 }

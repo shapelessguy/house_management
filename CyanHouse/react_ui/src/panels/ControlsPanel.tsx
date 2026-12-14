@@ -334,7 +334,13 @@ export function ControlsPanel() {
               onClick={() => run(it)}
             >
               <span className="ctl-ico" aria-hidden>
-                {it.icon}
+                {it.split
+                  ? <span className="ctl-split" style={{ background: `linear-gradient(90deg, ${it.split[0]} 50%, ${it.split[1]} 50%)` }} />
+                  : it.strip
+                    ? <span className={"ctl-strip " + it.strip} />
+                    : it.screens
+                      ? <span className={"ctl-screens " + it.screens}><span className="ctl-mon" /><span className="ctl-mon" /></span>
+                      : it.icon}
               </span>
               <span className="ctl-lbl">
                 {name(it)}

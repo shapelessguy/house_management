@@ -65,6 +65,7 @@ export const en = {
   apt_exp_shown_total: "Total: {total}",
   apt_exp_need_price: "Give each item its price, or switch to one total.",
   apt_exp_day: "Day",
+  apt_exp_updated: "Updated {when}",
   apt_exp_paid_back: "Paid back by {who}, {when}",
   apt_exp_mark_paid: "Pay back",
   apt_exp_unmark_paid: "Undo",
