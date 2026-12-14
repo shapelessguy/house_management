@@ -318,7 +318,8 @@
           "on_top": false
         },
         "windows": null
-      }
+      },
+      "monitor": true
     },
     "CyanManager": {
       "match": {
@@ -725,13 +726,19 @@
         }
       },
       "startup": {
+        "linux": false,
         "windows": false
       },
       "placement": {
+        "linux": null,
         "windows": null
       },
       "custom": true,
-      "icon": "SSH cyanserver.png"
+      "icon": "SSH cyanserver.png",
+      "monitor": {
+        "linux": true,
+        "windows": false
+      }
     },
     "EARTH": {
       "match": {
@@ -766,13 +773,16 @@
         }
       },
       "startup": {
+        "linux": false,
         "windows": false
       },
       "placement": {
+        "linux": null,
         "windows": null
       },
       "custom": true,
-      "icon": "EARTH.png"
+      "icon": "EARTH.png",
+      "monitor": true
     },
     "Steam automation": {
       "match": {
@@ -810,13 +820,16 @@
         }
       },
       "startup": {
+        "linux": false,
         "windows": false
       },
       "placement": {
+        "linux": null,
         "windows": null
       },
       "custom": true,
-      "icon": "Steam automation.png"
+      "icon": "Steam automation.png",
+      "monitor": true
     }
   },
   "hotkeys": {
@@ -1373,6 +1386,28 @@
       "trigger": {
         "linux": {
           "script": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/phone_plugged/trigger.py",
+          "interval": 1.0
+        }
+      }
+    },
+    "SPEEDY mounted": {
+      "description": "SPEEDY SSD mounted at /mnt/SPEEDY: a window with its details",
+      "run": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/home/claudiociano/Documents/codebase/house_management/CyanManager/.venv/bin/python",
+            "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/speedy_mounted/window.py"
+          ],
+          "cwd": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/speedy_mounted",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "trigger": {
+        "linux": {
+          "script": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/speedy_mounted/trigger.py",
           "interval": 1.0
         }
       }
