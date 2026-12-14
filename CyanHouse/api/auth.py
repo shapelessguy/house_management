@@ -39,7 +39,9 @@ Each user is `{"token": str, "permissions": dict}`:
   * other names, opt-in flags, off unless set true: `publish` (move things
     between the Media panel's folders). Albums and Documents folders (folder_access.py) and
     calendars (services/calendar.py) answer to their owners and whoever they
-    were shared with, never to a flag.
+    were shared with, never to a flag. `apartment_manager`: makes and changes
+    the Apartment tab's apartments (services/apartment.py); being put in one
+    gives a user that tab, listed or not.
 
 A user may also give themselves a password, from the account menu of either
 app (PUT /api/password, signed in with the token). It lives hashed in
@@ -298,6 +300,12 @@ def visible_panels(user: str) -> set[str] | None:
         return None
     known = {t for tabs in TABS.values() for t in tabs}
     out = {t for t in vis if t in known}
+    if "apartment" not in out:
+        # In an apartment: its tab, whatever the list says (a manager invites
+        # any user -- api/services/apartment.py).
+        from api.services import apartment  # it imports this module
+        if user in apartment.member_users():
+            out.add("apartment")
     out |= {panel for panel, tabs in TABS.items() if out.intersection(tabs)}
     if _has_media(user):
         out.add("media")

@@ -253,6 +253,77 @@ export interface Versions {
   finance: number;
   /** Moves when a figure of the LLM balances changes (checked every minute). */
   balances: number;
+  /** Moves on any change to the apartments or their people. */
+  apartment_groups: number;
+}
+
+/** An apartment of the Apartment tab: a group of users (api/services/apartment.py). */
+export interface Apartment {
+  id: number; name: string; created_by: string; members: string[]; can_manage: boolean;
+  /** The day the Stats count from (YYYY-MM-DD); null: from the first claim. */
+  stats_from: string | null;
+}
+/** The apartments this user reaches, and whether they may make and change them. */
+export interface Apartments { manager: boolean; apartments: Apartment[] }
+/** A task of an apartment, or a subtask (parent_id): a tree, as Finance's categories. */
+export interface AptTask {
+  id: number; parent_id: number | null; name: string; icon: string; sort: number;
+  /** How much work it is: the average of everyone's estimates (0-5, one
+   *  decimal); null with none yet. */
+  effort: number | null;
+  /** How many estimates the average is of, and this user's own (null: none). */
+  votes: number;
+  my_vote: number | null;
+  /** "": no repetition; else every `repeat_every` days, weeks or months. */
+  repeat: "" | "days" | "weeks" | "months";
+  repeat_every: number;
+  /** "months": the day of the month (1-31). */
+  repeat_day: number | null;
+  /** "days" / "weeks": the first time (YYYY-MM-DD); a weekly one's weekday. */
+  start_date: string | null;
+  /** Free text: what to do and how. */
+  description: string;
+  /** A repeating one: when it is due next (YYYY-MM-DD), moved on by each claim. */
+  next_due: string | null;
+}
+/** A task done: who, when (local time), and its effort then. */
+export interface AptClaim {
+  id: number; task_id: number | null; task_name: string; task_icon: string; user: string; claimed_at: string; effort: number;
+}
+export interface AptBoard {
+  tasks: AptTask[]; claims: AptClaim[]; me: string;
+  /** This user's most claimed tasks, most first. */
+  my_top: number[];
+}
+type AptTally = { claims: number; effort: number };
+/** Per person: the tasks claimed and their effort, this week / month / all time. */
+/** A thing to buy for the apartment; bought_by / bought_at: who ticked it, when (null: still to buy). */
+export interface AptShopItem {
+  id: number; name: string; added_by: string; added_at: string; bought_by: string | null; bought_at: string | null;
+}
+/** The list: to buy, then bought (the latest 50 unless all were asked); more: some bought ones left out. */
+export interface AptShopList { items: AptShopItem[]; more: boolean; me: string }
+/** An expense: who paid, on which day, and its items -- each with its price
+ *  (itemized; the total is their sum) or just named, with one total. */
+export interface AptExpense {
+  id: number; user: string; day: string; total_cents: number; itemized: boolean;
+  items: { name: string; price_cents: number | null }[];
+  created_by: string; created_at: string;
+  /** A manager paid it back (who, when); null: still owed to who paid it. */
+  paid_back_by: string | null; paid_back_at: string | null;
+  /** Not paid back, and this user added it, paid it or is a manager. */
+  can_edit: boolean;
+}
+/** The latest 50 expenses (all, when asked); more: older ones left out; me: who asks. */
+export interface AptExpenseList { expenses: AptExpense[]; more: boolean; me: string; manager: boolean }
+export type AptExpenseBody = {
+  paid_by: string; day: string; items: { name: string; price_cents: number | null }[]; total_cents: number | null;
+  /** Adding: shopping items it bought, marked bought with it (and only if it is added). */
+  shopping_ids?: number[];
+};
+export interface AptStats {
+  since: { week: string; month: string; all: string };
+  people: { user: string; week: AptTally; month: AptTally; all: AptTally }[];
 }
 
 /** One provider in /api/balances: its figures once asked, and the last
@@ -903,6 +974,61 @@ export const api = {
     f("/api/calendar/calendars", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name, color, shared }) }).then(j<Calendar[]>),
   patchCalendar: (id: number, body: { name?: string; color?: string; shared?: boolean }) =>
     f(`/api/calendar/calendars/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) }).then(j<Calendar[]>),
+  apartments: () => f("/api/apartment/apartments").then(j<Apartments>),
+  apartmentCandidates: () => f("/api/apartment/apartments/candidates").then(j<string[]>),
+  createApartment: (body: { name: string; members: string[] }) =>
+    f("/api/apartment/apartments", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) })
+      .then(j<Apartments & { created: number }>),
+  updateApartment: (id: number, body: { name?: string; members?: string[]; stats_from?: string | null }) =>
+    f(`/api/apartment/apartments/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) }).then(j<Apartments>),
+  deleteApartment: (id: number) =>
+    f(`/api/apartment/apartments/${id}`, { method: "DELETE" }).then(j<Apartments>),
+  aptTasks: (apt: number) => f(`/api/apartment/apartments/${apt}/tasks`).then(j<AptTask[]>),
+  createAptTask: (apt: number, body: Omit<AptTask, "id" | "sort" | "next_due" | "effort" | "votes" | "my_vote">) =>
+    f(`/api/apartment/apartments/${apt}/tasks`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) }).then(j<AptTask[]>),
+  updateAptTask: (apt: number, id: number, body: Partial<Omit<AptTask, "id" | "sort" | "next_due" | "effort" | "votes" | "my_vote">>) =>
+    f(`/api/apartment/apartments/${apt}/tasks/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) }).then(j<AptTask[]>),
+  moveAptTasks: (apt: number, parent_id: number | null, ids: number[]) =>
+    f(`/api/apartment/apartments/${apt}/tasks/move`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ parent_id, ids }) }).then(j<AptTask[]>),
+  deleteAptTask: (apt: number, id: number) =>
+    f(`/api/apartment/apartments/${apt}/tasks/${id}`, { method: "DELETE" }).then(j<AptTask[]>),
+  aptAllClaims: (apt: number) => f(`/api/apartment/apartments/${apt}/claims?all=true`).then(j<AptClaim[]>),
+  aptClaims: (apt: number, limit: number, before?: number) =>
+    f(`/api/apartment/apartments/${apt}/claims?limit=${limit}${before != null ? `&before=${before}` : ""}`).then(j<AptClaim[]>),
+  aptStats: (apt: number) => f(`/api/apartment/apartments/${apt}/stats`).then(j<AptStats>),
+  aptBoard: (apt: number) => f(`/api/apartment/apartments/${apt}/board`).then(j<AptBoard>),
+  voteAptEffort: (apt: number, id: number, effort: number | null) =>
+    f(`/api/apartment/apartments/${apt}/tasks/${id}/effort`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ effort }) })
+      .then(j<AptTask[]>),
+  claimAptTasks: (apt: number, ids: number[]) =>
+    f(`/api/apartment/apartments/${apt}/claims`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ids }) }).then(j<AptBoard>),
+  claimAptTask: (apt: number, id: number) =>
+    f(`/api/apartment/apartments/${apt}/tasks/${id}/claim`, { method: "POST" }).then(j<AptBoard>),
+  undoAptClaim: (apt: number, claim: number) =>
+    f(`/api/apartment/apartments/${apt}/claims/${claim}`, { method: "DELETE" }).then(j<AptBoard>),
+  aptShopping: (apt: number, all = false) =>
+    f(`/api/apartment/apartments/${apt}/shopping${all ? "?all=true" : ""}`).then(j<AptShopList>),
+  addAptShopping: (apt: number, name: string) =>
+    f(`/api/apartment/apartments/${apt}/shopping`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name }) })
+      .then(j<AptShopList>),
+  setAptBought: (apt: number, ids: number[], bought: boolean) =>
+    f(`/api/apartment/apartments/${apt}/shopping/bought`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ids, bought }) })
+      .then(j<AptShopList>),
+  deleteAptShopping: (apt: number, id: number) =>
+    f(`/api/apartment/apartments/${apt}/shopping/${id}`, { method: "DELETE" }).then(j<AptShopList>),
+  aptExpenses: (apt: number, all = false) =>
+    f(`/api/apartment/apartments/${apt}/expenses${all ? "?all=true" : ""}`).then(j<AptExpenseList>),
+  addAptExpense: (apt: number, body: AptExpenseBody) =>
+    f(`/api/apartment/apartments/${apt}/expenses`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) })
+      .then(j<AptExpenseList>),
+  updateAptExpense: (apt: number, id: number, body: AptExpenseBody) =>
+    f(`/api/apartment/apartments/${apt}/expenses/${id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) })
+      .then(j<AptExpenseList>),
+  setAptPaidBack: (apt: number, ids: number[], paid: boolean) =>
+    f(`/api/apartment/apartments/${apt}/expenses/paid`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ids, paid }) })
+      .then(j<AptExpenseList>),
+  deleteAptExpense: (apt: number, id: number) =>
+    f(`/api/apartment/apartments/${apt}/expenses/${id}`, { method: "DELETE" }).then(j<AptExpenseList>),
   calendarSharingUsers: () => f("/api/calendar/calendars/sharing/users").then(j<string[]>),
   setCalendarSharing: (id: number, people: Record<string, string>) =>
     f(`/api/calendar/calendars/${id}/sharing`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ people }) })

@@ -305,6 +305,8 @@ export function MoviesPanel() {
   // overlay asking what to do with each.
   const [conflicts, setConflicts] = useState<Clash[] | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
+  // A phone: the disk ring tapped -- its readout (name, free of total) shown under the row.
+  const [spaceOpen, setSpaceOpen] = useState(false);
   const running = jobs.find((j) => j.state === "running") ?? null;
   const waiting = jobs.filter((j) => j.state === "queued");
   const busyQueue = !!running || waiting.length > 0;
@@ -907,6 +909,16 @@ export function MoviesPanel() {
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("click", close); window.removeEventListener("keydown", key); };
   }, [queueOpen]);
+
+  // The disk's readout closes on any tap elsewhere, or Escape.
+  useEffect(() => {
+    if (!spaceOpen) return;
+    const close = () => setSpaceOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setSpaceOpen(false);
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("click", close); window.removeEventListener("keydown", key); };
+  }, [spaceOpen]);
 
   const lastRunning = useRef<string | null>(null);
   useEffect(() => {
@@ -1916,7 +1928,25 @@ export function MoviesPanel() {
       <Icon name="trash" size={16} className="" />
     </button>
   );
-  const diskRing = (
+  const spaceText = space && (space.quota
+    ? <span className="mv-spacetext"><b>{gbShort(space.free)} / {gbShort(space.total)} GB</b></span>
+    : (
+      <span className="mv-spacetext">
+        <b>{space.name}</b>
+        <small>{tr("mv_free_of", { free: fmtSize(space.free), total: fmtSize(space.total) })}</small>
+      </span>
+    ));
+  const diskRing = narrow ? (
+    // A phone: just the ring, which shows how much is left when tapped.
+    space ? (
+      <button type="button" className={"ghost mv-space mv-spacebtn" + (spaceOpen ? " open" : "")} aria-expanded={spaceOpen}
+              aria-label={space.quota ? tr("mv_free_of", { free: fmtSize(space.free), total: fmtSize(space.total) }) : space.name}
+              onClick={(e) => { e.stopPropagation(); setSpaceOpen((o) => !o); }}>
+        <DiskRing used={space.total ? 1 - space.free / space.total : 1} />
+        {spaceOpen && <span className="mv-spacepop" onClick={(e) => e.stopPropagation()}>{spaceText}</span>}
+      </button>
+    ) : null
+  ) : (
     <span
       className="mv-space"
       title={space ? (space.quota
@@ -1926,15 +1956,8 @@ export function MoviesPanel() {
       {space && (
         <>
           <DiskRing used={space.total ? 1 - space.free / space.total : 1} />
-          {space.quota ? (
-            // The user's own space: just what is free of what they have.
-            <span className="mv-spacetext"><b>{gbShort(space.free)} / {gbShort(space.total)} GB</b></span>
-          ) : (
-            <span className="mv-spacetext">
-              <b>{space.name}</b>
-              <small>{tr("mv_free_of", { free: fmtSize(space.free), total: fmtSize(space.total) })}</small>
-            </span>
-          )}
+          {/* The user's own space (quota): just what is free of what they have. */}
+          {spaceText}
         </>
       )}
     </span>

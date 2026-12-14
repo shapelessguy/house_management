@@ -185,6 +185,259 @@ html:not(.phone) .env-tabs > button { font-size: inherit; }
  * tab row's tabs are the button's own height. */
 html:not(.phone) .env-tabs, html:not(.phone) .mv-sources { align-items: center; }
 .env-tabs > button > .tm-icon { margin-right: 5px; }
+/* Home's Apartment tab: which apartment, on the right of the tab row. */
+.apt-picker { margin-left: auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.apt-picker > select { width: auto; min-width: 140px; max-width: 220px; }
+.apt-picker > button { display: inline-flex; align-items: center; gap: 4px; }
+.apt-edit { padding: 4px 6px; }
+/* An apartment's settings (ApartmentSettings): the app's Settings look. */
+.modal.apt-settings-dialog { width: min(440px, 94vw); height: min(640px, 88vh); overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+/* The settings fill their page or dialog: the people take the room left
+ * (only their list scrolls), Organisation and Delete sit at the bottom. */
+.apt-settings-dialog > .apt-settings-body { flex: 1 1 auto; min-height: 0; }
+html.phone .modal-backdrop.settings-full:has(> .apt-settings-page) { padding: 0; overflow: hidden; }
+html.phone .settings-full-page.apt-settings-page { height: 100%; min-height: 0; overflow: hidden; }
+html.phone .apt-settings-page > .settings-full-body { box-sizing: border-box; }
+html.phone .apt-settings-page > .settings-full-body { flex: 1 1 auto; min-height: 0; }
+html.phone .apt-settings-page .apt-settings-body { flex: 1 1 auto; min-height: 0; }
+.apt-settings-body > * { flex: none; }
+.apt-settings-body > .apt-people { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.apt-people > * { flex: none; }
+.apt-people > .apt-people-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+                                 display: flex; flex-direction: column; gap: 4px; padding-right: 8px; scrollbar-gutter: stable; }
+.apt-settings-body { display: flex; flex-direction: column; gap: 6px; }
+.apt-name-row { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.apt-name-row > input { flex: 1 1 auto; min-width: 0; font-size: 1.05rem; }
+.apt-name { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1.25rem; font-weight: 600;
+            text-transform: none; letter-spacing: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apt-name-row .icon-btn { flex: none; width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; }
+.apt-ok:not(:disabled) { color: var(--accent); }
+.apt-group { margin: 12px 0 2px; padding-top: 12px; border-top: 1px solid var(--line);
+             font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.apt-row { min-height: 44px; }
+.apt-row .icon-btn { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); }
+.apt-invite > span { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); }
+.apt-invite select { min-height: 36px; }
+.apt-link { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0 4px; border: 0; border-radius: 8px;
+            text-align: left; font-size: inherit; }
+.apt-link-label { flex: 1 1 auto; }
+.apt-link-arrow { color: var(--muted); }
+.apt-stats-from .apt-link-label { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.apt-stats-from-field { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.apt-stats-from-field input { width: auto; height: 34px; min-height: 0; box-sizing: border-box; padding: 0 10px !important; }
+.apt-stats-from-field .icon-btn { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); flex: none; }
+.apt-delete-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 18px; }
+.apt-empty-row { margin: 4px 0; }
+html.phone .apt-settings-body { gap: 4px; }
+html.phone .apt-name { font-size: 1.4rem; }
+html.phone .apt-row, html.phone .apt-link { font-size: 1rem; min-height: 48px; }
+html.phone .apt-invite select { min-height: 40px; font-size: 1rem; }
+.apt-icon { display: block; flex: 0 0 auto; }
+.apt-edit { display: inline-flex; align-items: center; justify-content: center; }
+.panel.apartment { flex-direction: column; align-items: stretch; gap: 4px; }
+.panel.apartment > * { margin: 0; }
+.apt-one { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; }
+.apt-one > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apt-group-first { margin-top: 0; padding-top: 0; border-top: 0; }
+.apt-task-badge { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
+.apt-repeat { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apt-repeat-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.apt-repeat-row > label { flex: 1 1 140px; min-width: 0; }
+.apt-repeat-row > label.apt-num { flex: 0 0 64px; }
+.apt-repeat-row input, .apt-repeat-row select { width: 100%; box-sizing: border-box; }
+.apt-repeat-hint { margin: 0; }
+html.phone .apt-task-form > .apt-repeat-row, html.phone .apt-task-form > .apt-repeat-hint { grid-column: 1 / -1; }
+html.phone .apt-task-badge .apt-repeat { display: none; }
+.fin-cat-name-2 { display: flex; flex-direction: column; min-width: 0; }
+.fin-cat-detail { color: var(--muted); font-size: 0.8em; white-space: pre-line; overflow: hidden;
+                  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.apt-desc textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; color: var(--text, inherit); }
+html.phone .apt-task-form > .apt-desc { grid-column: 1 / -1; }
+.apt-board { display: flex; flex-direction: column; gap: 6px; }
+.apt-board-row { cursor: default; }
+.apt-board-row .apt-task-badge { flex-direction: column; align-items: flex-end; gap: 2px; }
+.apt-due { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+.apt-due.today { color: #f5b301; font-weight: 600; }
+.apt-due.late { color: #ff7b72; font-weight: 600; }
+.apt-claim { display: inline-flex; align-items: center; gap: 4px; flex: none; border-color: var(--accent); color: var(--accent); }
+.apt-claim-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px; }
+.apt-claim-what { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.apt-claim-what > b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apt-claim-row .icon-btn { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); }
+.apt-claim-gap { width: 36px; flex: none; }
+html.phone .apt-claim { width: 44px; height: 40px; padding: 0; justify-content: center; }
+html.phone .apt-claim > span { display: none; }
+/* The Apartment's own menu: tabs on top (wide), a bar at the bottom (phone). */
+.apt-nav { display: flex; gap: 6px; }
+.apt-nav-btn { display: inline-flex; align-items: center; gap: 6px; }
+.apt-nav-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.apt-nav-bottom {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; gap: 0;
+  background: var(--panel); border-top: 1px solid var(--line);
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+}
+.apt-nav-bottom .apt-nav-btn {
+  flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 6px 2px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted); font-size: 0.7rem;
+}
+.apt-nav-bottom .apt-nav-btn > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apt-nav-bottom .apt-nav-btn.active { background: transparent; color: var(--accent); }
+.apt-nav-bottom .apt-nav-btn.active .apt-icon { transform: scale(1.08); }
+/* A wide screen: the same bar, not stretched across it. */
+html:not(.phone) .apt-nav-bottom {
+  left: 50%; right: auto; transform: translateX(-50%); bottom: 12px; width: min(560px, calc(100vw - 24px));
+  border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); padding: 4px;
+}
+html:not(.phone) .apt-nav-bottom .apt-nav-btn { font-size: 0.75rem; }
+html:not(.phone) .apt-nav-bottom .apt-nav-btn:hover { color: var(--text, #fff); }
+.apt-big-claim {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin-bottom: 6px;
+  font-size: 1.1rem; font-weight: 600; border-radius: 12px; background: var(--accent); border-color: var(--accent); color: #fff;
+}
+.apt-big-claim:disabled { opacity: 0.5; }
+/* Due today: amber, late: red; both pulse until claimed. */
+.fin-cat-card.apt-flash.today { --apt-flash: #f5b301; }
+.fin-cat-card.apt-flash.late { --apt-flash: #ff5f56; }
+.fin-cat-card.apt-flash { border-color: var(--apt-flash); animation: apt-flash 1.4s ease-in-out infinite; }
+@keyframes apt-flash {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; background: var(--panel-2); }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--apt-flash) 45%, transparent);
+        background: color-mix(in srgb, var(--apt-flash) 16%, var(--panel-2)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fin-cat-card.apt-flash { animation: none; background: color-mix(in srgb, var(--apt-flash) 16%, var(--panel-2)); }
+}
+.apt-picker-body { display: flex; flex-direction: column; gap: 6px; }
+.apt-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px;
+              position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.apt-search > input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; min-height: 44px; font-size: 1rem; outline: none; }
+.apt-pick-row { text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.apt-pick-row > input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.fin-cat-card.apt-pick-row.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel-2)); }
+.apt-pick-parent .fin-cat-name { font-weight: 600; }
+.apt-pick-go { position: sticky; bottom: 0; margin: 8px 0 0; box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.35); }
+.panel.apartment.apt-with-bottom-nav { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+.apt-soon { margin: 12px 0; }
+/* Shopping: a checklist, the bought ones below and struck through. */
+.apt-shop-add { display: flex; gap: 8px; }
+.apt-shop-add input { flex: 1 1 auto; min-width: 0; min-height: 40px; box-sizing: border-box; }
+.apt-shop-add button { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+html.phone .apt-shop-add button > span { display: none; }
+.apt-shop-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.apt-shop-row { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 4px 0 10px;
+                background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.apt-shop-check { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; cursor: pointer; padding: 6px 0; }
+.apt-shop-check input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); cursor: pointer; }
+.apt-shop-what { display: flex; flex-direction: column; min-width: 0; }
+.apt-shop-what > b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apt-shop-row.bought { opacity: 0.6; }
+.apt-shop-row.picked { border-color: var(--accent); }
+.apt-shop-mark { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 4px;
+                 background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.apt-shop-mark:disabled { background: transparent; border-color: var(--line); color: var(--muted); font-weight: 400; }
+.apt-shop-row.bought .apt-shop-what > b { text-decoration: line-through; }
+.apt-shop-row .icon-btn { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); flex: none; }
+.apt-shop-head { margin: 14px 0 2px; }
+/* Expenses: rows like History's, the amount on the right; the form's item lines. */
+.apt-filters > input[type="search"] { flex: 1 1 0; min-width: 0; }
+.apt-exp-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px; width: 100%;
+               text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); }
+.apt-exp-total { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.apt-exp-sum { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 4px 2px 0; color: var(--muted); }
+.apt-exp-sum > b { color: var(--text); font-weight: 600; }
+.apt-exp-filters { flex-wrap: wrap; }
+.apt-exp-dates { align-items: center; gap: 6px; }
+.apt-exp-dates > input[type="date"] { flex: 1 1 0; min-width: 0; box-sizing: border-box; height: 40px; padding: 0 10px !important; color: var(--text); font-size: 0.95rem; }
+.apt-exp-dates > input[type="date"].empty { color: var(--muted); }
+.apt-exp-dash { flex: none; color: var(--muted); }
+.apt-exp-dates input[type="date"]::-webkit-calendar-picker-indicator { margin-left: 6px; cursor: pointer; opacity: 0.8; }
+.apt-exp-dates > .icon-btn { flex: none; width: 36px; height: 40px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); }
+.apt-exp-paid { flex: 0 0 20px; display: inline-grid; place-items: center; color: #3fb950; }
+.apt-exp-row.paid .apt-claim-what, .apt-exp-row.paid .apt-exp-total { opacity: 0.65; }
+.apt-exp-pay { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px;
+               border-color: #3fb950; color: #3fb950; }
+.apt-exp-paid-note { display: flex; align-items: center; gap: 6px; margin: 0; color: #3fb950; }
+.fin-form.apt-exp-form { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 10px; padding: 12px; }
+.apt-exp-head input[type="date"] { padding: 0 12px 0 10px !important; }
+.apt-exp-head input[type="date"]::-webkit-calendar-picker-indicator { margin-left: 8px; padding: 4px; cursor: pointer; opacity: 0.8; }
+.apt-exp-head select { padding-left: 10px; }
+.apt-exp-line input { padding: 0 10px; }
+.apt-exp-head { display: flex; gap: 8px; }
+.apt-exp-head > label { flex: 1 1 0; min-width: 0; }
+.apt-exp-head input, .apt-exp-head select { width: 100%; }
+.apt-exp-lines { display: flex; flex-direction: column; gap: 6px; }
+.apt-exp-line { display: flex; align-items: center; gap: 6px; }
+.apt-exp-line .apt-exp-name { flex: 1 1 auto; min-width: 0; }
+.apt-exp-price { flex: 0 0 6.5em; width: 6.5em; }
+.apt-exp-line .icon-btn { width: 36px; height: 34px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); flex: none; }
+.apt-exp-line .apt-claim-gap { width: 36px; }
+.apt-exp-total-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 2px;
+                     border-top: 1px solid var(--line); color: var(--text); font-size: 1rem; }
+.apt-exp-total-row b { font-size: 1.1rem; }
+.apt-snack {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: 60;
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 10px;
+  background: var(--panel-2, var(--panel)); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box;
+}
+.apt-with-bottom-nav .apt-snack { bottom: calc(80px + env(safe-area-inset-bottom)); }
+/* The Tasks page's shortcuts: four tiles fixed just over the menu. */
+.apt-shortcuts {
+  position: fixed; left: 0; right: 0; z-index: 49; bottom: calc(62px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 8px 6px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 22%);
+}
+html:not(.phone) .apt-shortcuts { left: 50%; right: auto; transform: translateX(-50%); width: min(560px, calc(100vw - 24px));
+                                   bottom: 84px; padding: 8px 0 4px; }
+.apt-shortcut {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 68px; padding: 6px 4px;
+  border-radius: 12px; border-color: var(--line); background: var(--panel-2); font-size: 0.72rem; line-height: 1.15;
+}
+.apt-shortcut > span:last-child { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+                                  text-align: center; overflow-wrap: anywhere; }
+.apt-shortcut > .cat-icon { width: 26px; height: 26px; font-size: 22px; line-height: 26px; text-align: center; }
+.apt-shortcut:active { background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); border-color: var(--accent); }
+.apt-shortcuts-gap { height: 84px; flex: none; }
+.apt-with-bottom-nav .apt-board:has(.apt-shortcuts) .apt-snack { bottom: calc(160px + env(safe-area-inset-bottom)); }
+html:not(.phone) .apt-board:has(.apt-shortcuts) .apt-snack { bottom: 176px; }
+.apt-snack > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apt-snack > button { color: var(--accent); flex: none; }
+.apt-filters { display: flex; gap: 8px; }
+.apt-filters > select { flex: 1 1 0; min-width: 0; }
+.apt-more { align-self: center; margin-top: 8px; }
+.apt-periods { display: flex; gap: 4px; }
+.apt-periods > button { flex: 1 1 0; }
+.apt-periods > button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.apt-stat-row { display: grid; grid-template-columns: minmax(70px, 140px) minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 40px; }
+.apt-stat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apt-stat-bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.apt-stat-bar > span { display: block; height: 100%; background: #f5b301; border-radius: 5px; }
+.apt-stat-num { display: inline-flex; align-items: center; gap: 3px; min-width: 36px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.apt-star-on { color: #f5b301; }
+html.phone .apt-filters select, html.phone .apt-periods > button { min-height: 40px; }
+.apt-effort { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apt-effort.none { color: var(--muted); }
+.apt-effort.none .apt-star-on { color: var(--line); }
+/* The effort to estimate: a small gold pill, not a dim button. */
+.apt-effort-btn { flex: none; display: inline-flex; align-items: center; min-height: 30px; padding: 2px 10px;
+                  border: 1px solid transparent; border-radius: 999px; font-size: 0.9rem; color: var(--text, #fff);
+                  background: color-mix(in srgb, #f5b301 12%, transparent); }
+.apt-effort-btn:hover { background: color-mix(in srgb, #f5b301 22%, transparent); }
+.apt-effort-btn.voted { border-color: color-mix(in srgb, #f5b301 70%, transparent); }
+.apt-effort-btn .apt-effort.none { color: var(--muted); }
+.apt-effort-btn .apt-effort.none .apt-star-on { color: color-mix(in srgb, #f5b301 55%, transparent); }
+/* A task's card with its badge: the name wraps instead of being cut. */
+.fin-cat-card:has(.apt-task-badge) .fin-cat-name { white-space: normal; overflow-wrap: anywhere; }
+.fin-cat-card:has(.apt-task-badge) .apt-task-badge { flex: none; }
+.apt-vote-pop { position: fixed; z-index: 1200; display: flex; flex-direction: column; gap: 8px; padding: 10px;
+                background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.apt-vote-head { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.apt-vote-row { display: flex; gap: 4px; }
+.apt-vote { display: inline-flex; align-items: center; gap: 2px; min-width: 42px; min-height: 40px; justify-content: center; padding: 0 6px; }
+.apt-vote.on { border-color: #f5b301; background: color-mix(in srgb, #f5b301 18%, var(--panel-2)); }
+.apt-vote-clear { align-self: flex-start; padding: 4px 8px; color: var(--accent); }
+.apt-person-row { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.apt-title { margin: 0; font-size: 1.15rem; text-transform: none; letter-spacing: normal; color: var(--text, inherit); }
 .env-tab-body { display: flex; gap: 20px; align-items: stretch; flex: 1 1 auto; min-height: 0; }
 .env-controls {
   flex: 0 0 240px;
@@ -3981,6 +4234,18 @@ html.phone .mv-sources .mv-queue { position: static; }
 html.phone .mv-queuemenu { left: 0; right: 0; width: auto; max-height: min(70dvh, 480px); }
 html.phone .mv-space { flex: 0 0 auto; width: auto; }
 html.phone .mv-spacetext { display: none; }
+/* A phone: no queue button (the queue is the desktop's), and the disk ring a
+   thicker button that shows what is left under the row. */
+html.phone .mv-sources .mv-queuebtn { display: none; }
+html.phone .mv-spacebtn { width: var(--tab-tool-h); height: var(--tab-tool-h); padding: 0; border: 0; overflow: visible;
+                          display: inline-grid; place-items: center; }
+html.phone .mv-spacebtn .mv-ring-disk { width: 30px; height: 30px; }
+html.phone .mv-spacebtn .mv-ring-disk circle { stroke-width: 5; }
+html.phone .mv-spacepop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; padding: 8px 12px;
+                          background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+                          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); white-space: nowrap; text-align: left; }
+html.phone .mv-spacepop .mv-spacetext { display: flex; font-size: 0.85rem; }
+html.phone .mv-spacepop .mv-spacetext small { font-size: 0.78rem; }
 html.phone .mv-searchslide { animation: mv-searchslide 0.2s ease-out; }
 /* The open box's focus is its own border, inside its edges: the browser's
  * ring sits outside them, where the library column's clip cut it off. */
@@ -4358,3 +4623,41 @@ html.share-window, html.share-window body { background: transparent; }
 .settings-row > :not(:first-child) { flex: none; }
 
 .share-nowhere { padding: 8px 20px 24px; line-height: 1.45; }
+/* The Apartment sheets on a wide screen: room between their content and the
+   scrollbar, which sits on the right when they scroll. */
+html:not(.phone) .fin-sheet-body:has(> .apt-settings-body, > .apt-picker-body, > .apt-exp-form) {
+  padding-right: 12px; scrollbar-gutter: stable;
+}
+/* A price or total that is not a number. */
+.apt-exp-form input[aria-invalid="true"] { border-color: #ff7b72 !important; }
+/* The tab rows tools (on the right of Home, Charts and Personal: the apartment
+   picker, the city and stock pickers, the portfolio buttons, the balances
+   ranges) all one height: the tab menu on a phone, the tabs on a desktop.
+   html first: weighs as html.phone .env-controls-btn, and comes after it. */
+:root { --tab-tool-h: 36px; }
+html:not(.phone) { --tab-tool-h: 39px; }
+html .tm-current,
+html .apt-picker > select, html .apt-picker > button,
+html .env-tabs .env-citypick > button, html .env-tabs .pf-btn, html .env-tabs .env-controls-btn,
+html .personal-tab-tools button, html .personal-tab-tools select {
+  height: var(--tab-tool-h); min-height: 0; box-sizing: border-box; padding-top: 0; padding-bottom: 0;
+}
+html .apt-picker > .apt-edit, html .env-tabs .env-controls-btn {
+  width: var(--tab-tool-h); padding: 0; display: inline-flex; align-items: center; justify-content: center;
+}
+/* The same for Personal and Media: the phone tab button (40px tall of its
+   own), Finance tools (40px squares), Media tab-row buttons. */
+html.phone .mv-tabcurrent, html .mv-sources > button {
+  height: var(--tab-tool-h); min-height: 0; box-sizing: border-box; padding-top: 0; padding-bottom: 0;
+}
+html.phone .fin-tools button { width: var(--tab-tool-h); height: var(--tab-tool-h); }
+/* Media and Food on a phone: the buttons of their bars, squares of the tab
+   rows height too (they were 40px, the queue button 26px). */
+html.phone .mv-sources .mv-searchbtn, html.phone .mv-sources .size-pop-btn, html.phone .mv-sources .mv-viewpick .icon-pick > button,
+html.phone .mv-sources .upload-pick, html.phone .mv-sources .mv-binbtn, html.phone .mv-sources .mv-queuebtn,
+html.phone .food-head .food-searchbtn, html.phone .food-head .size-pop-btn, html.phone .food-head .food-iconbtn {
+  width: var(--tab-tool-h); height: var(--tab-tool-h); min-width: 0; min-height: 0; padding: 0; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+html.phone .mv-sources .mv-jobpill { height: var(--tab-tool-h); box-sizing: border-box; }
+html.phone .food-head button { min-height: var(--tab-tool-h); }

@@ -3,6 +3,7 @@ import { sees } from "../api";
 import { forget, useNative } from "../native";
 import { useT } from "../i18n";
 import { usePhone } from "../narrow";
+import { ApartmentPicker, ApartmentView, useApartments } from "./ApartmentPanel";
 import { CalendarPanel } from "./CalendarPanel";
 import { MenuTab, TabIcon, TabMenu } from "./TabMenu";
 import { TINT } from "./icons";
@@ -41,6 +42,7 @@ export function HomePanel({ visible }: { visible: string[] | null }) {
   const allowed = TABS.filter((x) => sees(visible, x));
   const tab: HomeTab = allowed.includes(chosen) ? chosen : allowed[0];
   const change = (x: HomeTab) => { setChosen(x); saveTab(x); };
+  const apartments = useApartments(tab === "apartment");
   // An Apartment notification tapped on the phone (App brought this panel up).
   const opening = useNative<{ to: string }>("open");
   useEffect(() => {
@@ -66,18 +68,9 @@ export function HomePanel({ visible }: { visible: string[] | null }) {
             {x.label}
           </button>
         ))}
+        {tab === "apartment" && <ApartmentPicker state={apartments} />}
       </div>
-      {tab === "calendar" ? <CalendarPanel /> : <ApartmentView />}
-    </div>
-  );
-}
-
-/** The Apartment tab: only its place for now, the content comes next. */
-function ApartmentView() {
-  const { t } = useT();
-  return (
-    <div className="panel apartment">
-      <p className="muted">{t("home_apartment_soon")}</p>
+      {tab === "calendar" ? <CalendarPanel /> : <ApartmentView state={apartments} />}
     </div>
   );
 }
