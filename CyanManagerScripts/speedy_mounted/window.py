@@ -26,7 +26,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
-                               QMessageBox, QProgressBar, QPushButton, QSplitter, QTreeWidget, QTreeWidgetItem,
+                               QMessageBox, QProgressBar, QPushButton, QSplitter, QTabWidget, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -94,6 +94,128 @@ class Bus(QObject):
     unmounted = Signal(bool, str)
 
 
+KINDS = {"new": ("New", GREEN, "Copied to SPEEDY: not there yet."),
+         "overwrite": ("Overwrite", AMBER, "On SPEEDY already, but the PC's file differs (size or modification time): "
+                                           "SPEEDY's copy is replaced."),
+         "remove": ("Remove", RED, "On SPEEDY, gone from the PC: removed from SPEEDY if you allow it.")}
+
+
+def _when(p: Path) -> tuple[str, float]:
+    try:
+        t = p.stat().st_mtime
+    except OSError:
+        return "", 0.0
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(t)), t
+
+
+class SortItem(QTreeWidgetItem):
+    """Sorted by the number kept in UserRole (sizes, times), else by the text; folders first."""
+
+    def __lt__(self, other: QTreeWidgetItem) -> bool:
+        c = self.treeWidget().sortColumn() if self.treeWidget() else 0
+        a, b = self.data(c, Qt.ItemDataRole.UserRole), other.data(c, Qt.ItemDataRole.UserRole)
+        fa, fb = self.childCount() > 0, other.childCount() > 0
+        if c == 0 and fa != fb:
+            return fa
+        if a is not None and b is not None:
+            return a < b
+        return self.text(c).lower() < other.text(c).lower()
+
+
+class FilesDialog(QDialog):
+    """The files a backup of one path would add, overwrite or remove, folder by folder."""
+
+    def __init__(self, parent: QWidget, pl: Plan, which: str = "") -> None:
+        super().__init__(parent)
+        self.setWindowTitle(f"{pl.path}: what a backup changes")
+        self.resize(820, 560)
+        lay = QVBoxLayout(self)
+        head = QLabel(f"<b>{pl.path}</b>")
+        lay.addWidget(head)
+        tabs = QTabWidget()
+        for kind, (title, color, explain) in KINDS.items():
+            files = pl.items.get(kind, [])
+            if not files:
+                continue
+            page = QWidget()
+            pv = QVBoxLayout(page)
+            note = QLabel(explain); note.setStyleSheet(f"color: {GREY}")
+            pv.addWidget(note)
+            pv.addWidget(self._tree(pl, kind, files))
+            tabs.addTab(page, f"{title} ({len(files):,})")
+            if kind == which:
+                tabs.setCurrentWidget(page)
+        if not tabs.count():
+            lay.addWidget(QLabel("Nothing to change: SPEEDY's copy is up to date."))
+        lay.addWidget(tabs, 1)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def _tree(self, pl: Plan, kind: str, files: list[tuple[str, int]]) -> QTreeWidget:
+        over = kind == "overwrite"
+        tree = QTreeWidget()
+        cols = ["Name", "Files", "Size"] + (["Modified on PC", "Modified on SPEEDY"] if over else [])
+        tree.setHeaderLabels(cols)
+        hv = tree.header()
+        hv.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for c in range(1, len(cols)):
+            hv.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
+        folders: dict[str, QTreeWidgetItem] = {}
+        totals: dict[str, list[int]] = {}       # folder: [files, bytes]
+
+        def folder(path: str) -> QTreeWidgetItem | None:
+            if not path:
+                return None
+            if path not in folders:
+                up, _, name = path.rpartition("/")
+                it = SortItem([name + "/"])
+                parent = folder(up)
+                (parent.addChild(it) if parent else tree.addTopLevelItem(it))
+                folders[path] = it
+                totals[path] = [0, 0]
+            return folders[path]
+
+        for name, size in files:
+            pc, sp = sb.file_paths(pl, name)
+            if kind == "remove":
+                try:
+                    size = sp.stat().st_size
+                except OSError:
+                    pass
+            up, _, base = name.rpartition("/")
+            it = SortItem([base, "", human(size)])
+            it.setData(2, Qt.ItemDataRole.UserRole, size)
+            it.setToolTip(0, name)
+            if over:
+                (a, ta), (b, tb) = _when(pc), _when(sp)
+                it.setText(3, a); it.setData(3, Qt.ItemDataRole.UserRole, ta)
+                it.setText(4, b); it.setData(4, Qt.ItemDataRole.UserRole, tb)
+                if tb > ta:                       # SPEEDY's copy is the newer one: worth a look
+                    it.setForeground(4, QBrush(QColor(RED)))
+                    it.setToolTip(4, "SPEEDY's copy is newer than the PC's")
+            parent = folder(up)
+            (parent.addChild(it) if parent else tree.addTopLevelItem(it))
+            while up:
+                totals[up][0] += 1; totals[up][1] += size
+                up = up.rpartition("/")[0]
+        for path, it in folders.items():
+            n, b = totals[path]
+            it.setText(1, f"{n:,}"); it.setData(1, Qt.ItemDataRole.UserRole, n)
+            it.setText(2, human(b)); it.setData(2, Qt.ItemDataRole.UserRole, b)
+            f = it.font(0); f.setBold(True); it.setFont(0, f)
+        for c in range(1, len(cols)):
+            for it in folders.values():
+                it.setTextAlignment(c, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        tree.setSortingEnabled(True)
+        tree.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+        if len(files) <= 200:
+            tree.expandAll()
+        elif tree.topLevelItemCount() == 1:
+            tree.topLevelItem(0).setExpanded(True)
+        return tree
+
+
 class ConfirmDialog(QDialog):
     """Once per path: may it overwrite the files that differ, remove the files gone from the PC?"""
 
@@ -110,7 +232,10 @@ class ConfirmDialog(QDialog):
             if not (pl.overwrite or pl.remove):
                 continue
             name = QLabel(f"<b>{pl.path}</b>")
-            grid.addWidget(name, row, 0, 1, 2)
+            grid.addWidget(name, row, 0)
+            show = QPushButton("Show files…")
+            show.clicked.connect(lambda _=False, pl=pl: FilesDialog(self, pl, "overwrite" if pl.overwrite else "remove").exec())
+            grid.addWidget(show, row, 1, Qt.AlignmentFlag.AlignRight)
             row += 1
             ow = rm = None
             if pl.overwrite:
@@ -212,6 +337,8 @@ class SpeedyWindow(QWidget):
             hv.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.table.itemClicked.connect(self._table_clicked)
+        self.table.itemDoubleClicked.connect(lambda it, c: self._show_files(it.text(0), ""))
         rl.addWidget(self.table, 1)
 
         self.summary = QLabel(); self.summary.setWordWrap(True)
@@ -382,6 +509,10 @@ class SpeedyWindow(QWidget):
                 row.setText(3, f"{pl.new:,}" if pl.new else "")
                 row.setText(4, f"{pl.overwrite:,} ({pct(pl.overwrite_pct)})" if pl.overwrite else "")
                 row.setText(5, f"{pl.remove:,} ({pct(pl.remove_pct)})" if pl.remove else "")
+                for c, n in ((3, pl.new), (4, pl.overwrite), (5, pl.remove)):
+                    if n:
+                        f = row.font(c); f.setUnderline(True); row.setFont(c, f)
+                        row.setToolTip(c, "Click: the files, folder by folder")
                 row.setForeground(3, QBrush(QColor(GREEN)))
                 row.setForeground(4, QBrush(QColor(AMBER)))
                 row.setForeground(5, QBrush(QColor(RED)))
@@ -410,6 +541,15 @@ class SpeedyWindow(QWidget):
                 parts.append(f"<span style='color:{RED}'>{tot.remove:,} to remove</span>")
             self.summary.setText(f"<b>{tot.changes:,} changes</b>: " + ", ".join(parts)
                                  + f" — to copy: {human(tot.new_bytes + tot.overwrite_bytes)}")
+
+    def _table_clicked(self, it: QTreeWidgetItem, col: int) -> None:
+        if col in (3, 4, 5) and it.text(col):
+            self._show_files(it.text(0), {3: "new", 4: "overwrite", 5: "remove"}[col])
+
+    def _show_files(self, path: str, which: str) -> None:
+        pl = self.plans.get(path)
+        if pl is not None and not (pl.error and not pl.files):
+            FilesDialog(self, pl, which).exec()
 
     def _show_speedy(self) -> None:
         if not self.mounted:

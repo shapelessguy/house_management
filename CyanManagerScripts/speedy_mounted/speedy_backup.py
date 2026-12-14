@@ -28,7 +28,7 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -235,6 +235,8 @@ class Plan:
     overwrite_bytes: int = 0
     remove: int = 0
     error: str = ""
+    # the files themselves, relative to the chosen folder: {"new"|"overwrite"|"remove": [(name, bytes)]}
+    items: dict[str, list[tuple[str, int]]] = field(default_factory=lambda: {"new": [], "overwrite": [], "remove": []})
 
     @property
     def overwrite_pct(self) -> float:
@@ -266,6 +268,7 @@ def parse_dry_run(out: str, pl: Plan) -> Plan:
             name = line.split("|", 2)[-1] if "|" in line else line[len("*deleting"):].strip()
             if not name.endswith("/"):
                 pl.remove += 1
+                pl.items["remove"].append((name, 0))
             continue
         if m := re.match(r"Number of files: ([\d,]+)(?: \(reg: ([\d,]+))?", line):
             pl.files = _num(m.group(2) or m.group(1))
@@ -276,14 +279,16 @@ def parse_dry_run(out: str, pl: Plan) -> Plan:
         parts = line.split("|", 2)
         if len(parts) != 3 or len(parts[0]) < 3:
             continue
-        i, length = parts[0], parts[1]
+        i, length, name = parts
         if i[1] not in "fL" or i[0] not in "<>c":
             continue                         # folders; attribute changes only (".f..p...")
         n = int(length) if length.isdigit() else 0
         if "+++" in i:
             pl.new += 1; pl.new_bytes += n
+            pl.items["new"].append((name, n))
         elif i[0] in "<>":                   # sent again: it differs (size or time)
             pl.overwrite += 1; pl.overwrite_bytes += n
+            pl.items["overwrite"].append((name, n))
     return pl
 
 
@@ -307,6 +312,13 @@ def stop_running() -> None:
     p = _running
     if p is not None and p.poll() is None:
         p.terminate()
+
+
+def file_paths(pl: Plan, name: str) -> tuple[Path, Path]:
+    """A file of the plan (name as in pl.items): its path on the PC and on SPEEDY."""
+    if pl.kind == "dir":
+        return Path(pl.path) / name, dest_for(pl.path) / name
+    return Path(pl.path), dest_for(pl.path)
 
 
 @dataclass
