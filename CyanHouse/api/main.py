@@ -85,7 +85,7 @@ EXPOSED_VERSION_HEADERS = [f"X-{name.capitalize()}-Version" for name in _VERSION
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    watch_users()  # users.json, read again when it changes (api/auth.py)
+    watch_users()  # users.db, read again when something else changes it (api/auth.py)
     for mod in ROUTER_MODULES:
         init = getattr(mod, "init", None)
         if callable(init):
@@ -191,13 +191,12 @@ async def version(request: Request, since: str | None = None, wait: float = 25,
 def me(user: str = Depends(require_user)):
     """One-shot, not polled: a client calls this once (at login / app start)
     to learn what it's allowed to show, rather than every panel finding out
-    the hard way from a 403 the first time it fetches its own data. null =
-    unrestricted (every panel); otherwise the explicit allowed list."""
+    the hard way from a 403 the first time it fetches its own data."""
     vis = visible_panels(user)
-    if vis is not None and "media" in vis:
+    if "media" in vis:
         vis = vis | {"movies"}   # the Media panel's old id, for apps built before the rename
     return {"username": user,
-            "visible_panels": sorted(vis) if vis is not None else None,
+            "visible_panels": sorted(vis),
             "permissions": granted(user),
             "has_password": has_password(user)}
 

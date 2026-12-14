@@ -73,13 +73,11 @@ def _load_json(path: Path) -> dict:
         return {}
 
 
-# users.json: {"<name>": {"token": ..., "permissions": {...}}}. Where it is
-# comes from config.json's USERS_FILE ("~" allowed); blank -> users.json at
-# the project's top level. api/auth.py's own DIARY_USERS-env-var override
-# still takes precedence over this -- see its _load_users().
+# users.json: where the users were before users.db (api/services/users.py
+# takes them from it once). config.json's USERS_FILE ("~" allowed); blank ->
+# users.json at the project's top level.
 _users_file = os.environ.get("USERS_FILE", "").strip()
 USERS_PATH = Path(_users_file).expanduser() if _users_file else PROJECT_DIR / "users.json"
-USERS_DATA: dict = _load_json(USERS_PATH)
 
 # Root for all generated/runtime data: api's sqlite DBs + food images, the
 # forecast cache (forecast/update.py), and the historical weather CSVs
@@ -96,6 +94,8 @@ SEED_DIR = API_DIR / "seed"
 API_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = Path(os.environ.get("DIARY_DB", API_DATA_DIR / "diary.db"))
+# Who may sign in and what each may do (api/services/users.py).
+USERS_DB = Path(os.environ.get("USERS_DB", API_DATA_DIR / "users.db"))
 
 # The user whose exported data (api/seed/personal_seed.json + food.json) is
 # restored on a fresh DB. Everyone else starts from the default schema / empty.

@@ -44,7 +44,7 @@ def init() -> None:
 
 
 def versions(user: str | None) -> dict[str, int]:
-    # Plus users.json's: who may see which folder changes the tabs too.
+    # Plus the users': who may see which folder changes the tabs too.
     from api import auth
     return {"prep": movie_prep.version() + auth.users_generation}
 

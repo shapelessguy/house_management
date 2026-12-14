@@ -5,7 +5,7 @@ monitor's shape.
 
 It signs in as this instance, as the CyanHouse service does (CYANHOUSE_URL, INSTANCE_ID and
 INSTANCE_TOKEN in the config folder's .env); that user needs `"system_stats": true` in its
-permissions (users.json, on the server). No SSH: nothing kept open, no key to touch.
+permissions (Settings → Users in CyanHouse). No SSH: nothing kept open, no key to touch.
 
 If the API does not answer (the server rebooting, the network), fetch() raises, and the
 sensors stop until it answers again.
@@ -31,7 +31,7 @@ def fetch():
         raise RuntimeError("set CYANHOUSE_URL, INSTANCE_ID and INSTANCE_TOKEN in .env")
     r = session.get(f"{url.rstrip('/')}/api/system/stats", auth=(user, token), timeout=TIMEOUT)
     if r.status_code == 403:
-        raise RuntimeError(f'{user} may not read the stats: "system_stats": true in its permissions (users.json)')
+        raise RuntimeError(f'{user} may not read the stats: give it "System stats" in CyanHouse, Settings → Users')
     r.raise_for_status()
     return {MACHINE: r.json()["sensors"]}
 

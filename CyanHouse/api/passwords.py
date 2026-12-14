@@ -1,5 +1,5 @@
 """Password hashes and the strength rule for users' own passwords (see
-api/auth.py, which keeps them in api/data/passwords.json).
+api/auth.py, which keeps them in users.db: api/services/users.py).
 
 Stored as "pbkdf2_sha256$<iterations>$<salt hex>$<hash hex>".
 """

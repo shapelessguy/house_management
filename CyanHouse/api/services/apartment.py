@@ -3,7 +3,7 @@ apartment: a group of CyanHouse users, an independent block where the
 apartment's things happen. Own DB (apartment.db), as calendar.py.
 
 Apartments are made and changed by users with the `apartment_manager`
-permission (users.json, permissions.apartment_manager: true). A manager
+permission (Settings → Users). A manager
 reaches the apartments they made or are a member of; anyone else only those
 they are a member of, and may not change them.
 

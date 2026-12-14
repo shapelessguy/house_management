@@ -77,19 +77,20 @@ cd .. && python -m api
 ## Auth
 
 Every `/api/*` route requires a **username + token** (HTTP Basic, or a
-`diary_auth` cookie holding `base64("user:token")`). Define users via either:
-
-- env var `DIARY_USERS='{"alice":{"token":"tok1","permissions":{}}}'`, or
-- `cp users.json.example users.json` and edit it (git-ignored; `USERS_FILE` in
-  `config.json` can point at one kept elsewhere)
+`diary_auth` cookie holding `base64("user:token")`). Users, their tokens and
+the matrix of their permissions live in `users.db` (`<DATA_DIR>/api/data/`,
+git-ignored; api/services/users.py), managed by an admin from Settings →
+Users. The very first start, with no users yet, takes them once from
+`users.json` (`cp users.json.example users.json`; `USERS_FILE` in
+`config.json` can point at one kept elsewhere), then renames it
+`users.json.migrated`.
 
 Signed in, each user can also set a password of their own (the key icon in the web
 top bar, "Password" in the Android menu: 9+ characters, an uppercase letter,
 a number). The sign-in screens then take it instead of the token -- the
 server swaps it for the token, which the device stores and uses as always.
-The hashes are kept in `passwords.json` beside `diary.db` (`<DATA_DIR>/api/data/`,
-git-ignored); `users.json` is never written. Lansi reads that file too, so
-the same password logs in there. Five wrong passwords in 15 minutes pause password sign-in
+The hashes are kept in `users.db` beside the token. Lansi reads that file
+too (read-only), so the same password logs in there. Five wrong passwords in 15 minutes pause password sign-in
 for that user; the token keeps working.
 
 The React UI has a sign-in screen and keeps the credential in the `diary_auth`

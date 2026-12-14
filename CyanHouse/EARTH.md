@@ -154,7 +154,7 @@ what is in it. The same folder is reached three ways:
 |---|---|
 | Address | `https://cyanhouselan.v6.navy/earth/` at home, `https://cyanhouse.v6.navy/earth/` from outside (either works anywhere the name resolves) |
 | Login | a CyanHouse user and its **password** (the one set from the account menu), or its token |
-| Who | everyone who may see Documents (`"Documents"` or `"*"` in `permissions.media`, users.json) |
+| Who | everyone with space in Documents (`doc_allocation` above 0, Settings → Users) |
 
 How it is wired:
 

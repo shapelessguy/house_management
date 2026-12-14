@@ -1,6 +1,6 @@
 """How much each user may still put into Images and Documents.
 
-A user's space in each is given in users.json (`image_allocation`,
+A user's space in each is given in users.db (`image_allocation`,
 `doc_allocation`, in GB of 1024³ bytes: api/auth.py). What they may still
 put there is the smaller of what is left of it and what is left on the
 disk the library is on, less DISK_RESERVE that always stays free.

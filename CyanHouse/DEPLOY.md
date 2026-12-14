@@ -90,11 +90,13 @@ created from its `.example`:
 
 - `config.json`: ports, hosts, folders, the Media panel's staging areas.
 - `secrets.json`: the API keys and tokens.
-- `users.json`: who may sign in, and what each of them sees. It may live
-  outside the project: set `USERS_FILE` in `config.json` to its path (e.g.
-  `~/Documents/users.json`); blank means the top-level `users.json`. Outside
-  the project, an edit to it needs `sudo systemctl restart cyanhouse-api`
-  (the auto-reload only watches the project folder).
+- `users.json`: the first users, only for the very first start: the API
+  takes them into `users.db` (`<DATA_DIR>/api/data/`) and renames the file
+  `users.json.migrated`. From then on users, tokens and permissions are
+  managed from Settings → Users (admins only). It may live outside the
+  project: set `USERS_FILE` in `config.json` to its path; blank means the
+  top-level `users.json`. Leave out `visibility` for yourself: a user with
+  every tab becomes an admin.
 
 ```bash
 cd ~/Documents/sharedCode/CyanHouse
@@ -118,9 +120,8 @@ Optional movie knobs, all with working defaults: `MOVIES_ENCODER`
 also how long a paused film survives), `MOVIES_SCAN_TTL` (`600` s between
 library rescans).
 
-And real user credentials in `users.json` — without at least one entry, the
-app falls back to `dev`/`dev` (logs a warning), not something you want exposed
-once this is live behind nginx:
+And real user credentials in `users.json` — without them nobody can sign
+in (there is no fallback user):
 
 ```bash
 python3 -c "import secrets; print(secrets.token_hex(16))"   # generate a token

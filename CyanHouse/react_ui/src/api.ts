@@ -239,6 +239,8 @@ export type BinKind = "documents" | "images";
 const BIN_BASE: Record<BinKind, string> = { documents: "/api/doc-bin", images: "/api/images-bin" };
 
 export interface Versions {
+  /** Moves on any change to the users (the admin page): /api/me again. */
+  users: number;
   diary: number;
   weather: number;
   food: number;
@@ -368,13 +370,26 @@ export interface Balances {
 // whether the frontend respects this -- see api/auth.py's require_panel.
 export interface Me {
   username: string;
+  /** The panels and tabs this user has (null only from an older server:
+   *  everything). */
   visible_panels: string[] | null;
-  /** Opt-in permissions, default off — unlike visible_panels, which narrows
-   *  a default of "everything". Used to hide actions the user cannot take
-   *  rather than letting them discover it from a 403. */
+  /** The flags this user holds (`admin` among them). Used to hide actions
+   *  the user cannot take rather than letting them discover it from a 403. */
   permissions: Record<string, boolean>;
   /** Whether they have set a password of their own (PasswordDialog). */
   has_password?: boolean;
+}
+
+/** The admin page (api/routers/admin.py): every user and the matrix of
+ *  their permissions -- true for a flag that is on, the GB for a space. */
+export interface AdminUser {
+  name: string; token: string; admin: boolean; has_password: boolean; created_at: string | null;
+  permissions: Record<string, boolean | number>;
+}
+export interface AdminPage {
+  me: string;
+  users: AdminUser[];
+  groups: { group: string; permissions: { name: string; kind: "flag" | "gb" }[] }[];
 }
 
 export type RecurFreq = "daily" | "weekly" | "monthly" | "yearly";
@@ -922,6 +937,17 @@ export const api = {
   financeDelete: (kind: FinKind, id: number) =>
     f(`/api/finance/${kind}/${id}`, { method: "DELETE" }).then(j<FinSnapshot>),
   me: () => f("/api/me").then(j<Me>),
+  adminUsers: () => f("/api/admin/users").then(j<AdminPage>),
+  adminAddUser: (name: string) =>
+    f("/api/admin/users", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name }) }).then(j<AdminPage>),
+  adminRemoveUser: (name: string) =>
+    f(`/api/admin/users/${encodeURIComponent(name)}`, { method: "DELETE" }).then(j<AdminPage>),
+  adminNewToken: (name: string) =>
+    f(`/api/admin/users/${encodeURIComponent(name)}/token`, { method: "POST" }).then(j<AdminPage>),
+  /** The page's Save: every change at once, or none of them. */
+  adminSave: (changes: { permissions: { user: string; name: string; value: boolean | number }[];
+                         admins: { user: string; admin: boolean }[] }) =>
+    f("/api/admin/users", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(changes) }).then(j<AdminPage>),
   balances: (days: number) => f(`/api/balances?days=${days}`).then(j<Balances>),
   setPassword: (password: string) =>
     f("/api/password", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ password }) })
@@ -1450,6 +1476,8 @@ export function useVisibility(): {
   const [visible, setVisible] = useState<string[] | null>(null);
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
+  // Asked again whenever the users change (an admin gave or took a tab).
+  const { users } = useVersionPoll("users");
 
   useEffect(() => {
     let alive = true;
@@ -1476,7 +1504,7 @@ export function useVisibility(): {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [users]);
 
   return { visible, loaded, permissions };
 }

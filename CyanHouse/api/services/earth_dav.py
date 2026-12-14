@@ -3,7 +3,7 @@
 
 nginx asks GET /api/earth/auth before every request to /earth/
 (auth_request), passing on the client's `Authorization: Basic` header. The
-login is a CyanHouse one: the user's password (passwords.json), or their
+login is a CyanHouse one: the user's password (users.db), or their
 token as the Android app sends it. Whoever may see Documents in the Media
 panel gets in.
 
@@ -64,7 +64,7 @@ def _token_matches(user: str, secret: str) -> bool:
 def _password_matches(user: str, secret: str) -> bool:
     """The slow check, unless this very password matched lately. Raises the
     429 of token_for_password's lockout."""
-    stored = auth._read_passwords().get(user)
+    stored = auth.password_hash(user)
     if not stored:
         return False
     key = hmac.new(_salt, f"{user}\0{secret}".encode("utf-8"), hashlib.sha256).digest()

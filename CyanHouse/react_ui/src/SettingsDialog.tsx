@@ -8,6 +8,7 @@ import { Icon } from "./panels/icons";
 import { api, sees } from "./api";
 import { inShell, NativeShare, NativeSync, PhoneSettings, send, useNative } from "./native";
 import { size } from "./ShareTarget";
+import { UsersAdmin } from "./UsersAdmin";
 
 /** The signed-in user's settings, behind the gear by their name: the
  *  app's language, and their password (its own dialog, over this one). In
@@ -24,6 +25,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const narrow = usePhone();
   // The phone page's password section: a header row, the form under it once tapped.
   const [pwShown, setPwShown] = useState(false);
+  // The admin page (an admin's only), over this one.
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  useEffect(() => { api.me().then((me) => setIsAdmin(!!me.permissions?.admin), () => {}); }, []);
   useBackToClose(onClose);
   // Images and Documents, whether this user has them at all (/api/me): the
   // folder sync is of Documents, the uploads go to either.
@@ -36,11 +41,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   useEffect(() => {
-    if (passwordOpen) return;  // Escape there closes only the password dialog
+    if (passwordOpen || adminOpen) return;  // Escape there closes only that one
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [passwordOpen, onClose]);
+  }, [passwordOpen, adminOpen, onClose]);
 
   // The phone's own settings in two groups: its notifications (calendar
   // alarms, the morning weather, the Apartment's), and the sync's and
@@ -102,6 +107,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <h5 className="settings-group">{t("settings_sync")}</h5>
             {syncRows}
           </>}
+          {isAdmin && <>
+            <h5 className="settings-group">{t("admin_group")}</h5>
+            <button type="button" className="ghost settings-full-section" onClick={() => setAdminOpen(true)}>
+              <span>{t("admin_users")}</span>
+              <Icon name="right" size={16} className="" />
+            </button>
+          </>}
           <h5 className="settings-group">{t("settings_account")}</h5>
           <button type="button" className="ghost settings-full-section" onClick={() => setPwShown(!pwShown)}>
             <span>{t("change_password")}</span>
@@ -118,6 +130,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </div>
+      {adminOpen && <UsersAdmin onClose={() => setAdminOpen(false)} />}
     </div>
   );
 
@@ -134,6 +147,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <span>{t("password")}</span>
             <button type="button" onClick={() => setPasswordOpen(true)}>{t("change_password")}</button>
           </div>
+          {isAdmin && (
+            <div className="settings-row">
+              <span>{t("admin_users")}</span>
+              <button type="button" onClick={() => setAdminOpen(true)}>{t("admin_manage")}</button>
+            </div>
+          )}
           {notifyRows}
           {syncRows}
           <div className="row-actions">
@@ -142,6 +161,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
+      {adminOpen && <UsersAdmin onClose={() => setAdminOpen(false)} />}
     </>
   );
 }

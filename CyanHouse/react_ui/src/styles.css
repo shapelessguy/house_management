@@ -4692,3 +4692,69 @@ html:not(.phone) .apt-board:has(.apt-shortcuts) .apt-snack { bottom: 198px; }
 .ctl-screens.on .ctl-mon { background: linear-gradient(135deg, #e8f4ff, #7cc4ff 55%, #3d8bfd);
                            box-shadow: 0 0 6px 1px rgba(110, 180, 255, 0.6); }
 .ctl-screens.off .ctl-mon { background: #15171b; }
+
+/* The admin page (UsersAdmin.tsx): users × permissions on a wide screen,
+ * the users and each one's page on a phone. */
+.modal.adm-dialog { width: fit-content; min-width: min(560px, 94vw); max-width: 96vw; height: min(780px, 90vh);
+                   display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.modal.adm-dialog.adm-dialog-user { width: min(520px, 94vw); }
+.adm-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.adm-back { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; }
+.adm-back h4 { margin: 0; }
+.adm-add { display: flex; gap: 8px; align-items: center; }
+.adm-add input { flex: 1 1 auto; min-width: 0; max-width: 260px; }
+.adm-add button { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+/* The matrix: users down, permissions across, a panel's columns together. */
+.adm-grid-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.adm-grid { border-collapse: separate; border-spacing: 0; font-size: 0.85rem; }
+.adm-grid th, .adm-grid td { padding: 0 7px; height: 34px; text-align: center; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.adm-grid tbody tr:last-child > * { border-bottom: 0; }
+.adm-grid thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom: 1px solid var(--line); }
+.adm-grid thead tr:nth-child(2) th { top: 30px; }
+.adm-grid .adm-group { height: 30px; font-weight: 600; color: var(--muted); text-transform: uppercase; font-size: 0.68rem;
+                       letter-spacing: 0.06em; white-space: nowrap; border-left: 1px solid var(--line); }
+.adm-grid .adm-first { border-left: 1px solid var(--line); }
+.adm-grid .adm-vert { vertical-align: bottom; height: 112px; padding-bottom: 8px; font-weight: 500; font-size: 0.8rem; color: var(--muted); }
+.adm-grid .adm-vert > span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.adm-grid .adm-user-col { position: sticky; left: 0; z-index: 2; background: var(--panel); text-align: left; padding: 0 10px 0 6px;
+                          border-right: 1px solid var(--line); }
+.adm-grid thead .adm-user-col { z-index: 3; }
+.adm-grid .adm-corner { vertical-align: bottom; padding-bottom: 8px; font-size: 0.68rem; font-weight: 600; color: var(--muted);
+                        text-transform: uppercase; letter-spacing: 0.06em; }
+.adm-grid tbody tr:nth-child(even) > * { background: color-mix(in srgb, var(--panel-2) 45%, var(--panel)); }
+.adm-grid tbody tr:hover > * { background: var(--panel-2); }
+.adm-grid input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.adm-grid input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
+.adm-user-btn { padding: 3px 6px !important; border: 0 !important; background: none !important; font-weight: 600; color: var(--text);
+                border-radius: 6px; }
+.adm-user-btn:hover { color: var(--accent); }
+.adm-gb { width: 3.4em !important; height: 26px; text-align: right; padding: 2px 6px !important; font-size: 0.85rem;
+          background: transparent !important; border-color: color-mix(in srgb, var(--line) 80%, transparent) !important; }
+.adm-gb:focus { border-color: var(--accent) !important; }
+.adm-list { display: flex; flex-direction: column; gap: 6px; }
+.adm-list-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;
+                border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); text-align: left; }
+.adm-list-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.adm-user { display: flex; flex-direction: column; gap: 8px; }
+.adm-token { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px;
+             border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.adm-token-label { font-weight: 600; }
+.adm-token-text { flex: 1 1 100%; order: 3; user-select: all; overflow-wrap: anywhere; font-size: 0.85rem; }
+.adm-token-actions { display: flex; gap: 6px; margin-left: auto; }
+.adm-token-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; }
+.adm-note { margin: 0; }
+.adm-section .settings-group { margin-top: 10px; }
+.adm-remove { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+html.phone .modal-backdrop.settings-full:has(> .adm-page) { padding: 0; }
+
+/* The admin page's changes not saved yet: marked, and the bar to save them. */
+.adm-grid td.adm-changed, .adm-grid tbody tr > td.adm-changed { background: color-mix(in srgb, #e3b341 22%, var(--panel)) !important; }
+.adm-user .settings-row.adm-changed { background: color-mix(in srgb, #e3b341 16%, transparent); border-radius: 8px;
+                                      margin: 0 -8px; padding: 0 8px; }
+.adm-savebar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none;
+               padding-top: 10px; border-top: 1px solid var(--line); }
+.adm-savebar > span { margin-right: auto; font-size: 0.85rem; }
+.adm-save { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #3fb950;
+            border-color: color-mix(in srgb, #3fb950 55%, transparent); background: color-mix(in srgb, #3fb950 16%, var(--panel-2)); }
+.adm-save:hover { background: color-mix(in srgb, #3fb950 28%, var(--panel-2)); }
+html.phone .adm-page .adm-savebar { position: sticky; bottom: 0; background: var(--bg); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }

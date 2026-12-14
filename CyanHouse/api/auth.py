@@ -3,55 +3,46 @@ holding `base64(user:token)` or as HTTP Basic (`Authorization: Basic
 base64(user:token)`). The browser SPA manages the cookie and it takes
 precedence; Android sends the Basic header (it has no cookie).
 
-Users come from, in order:
-  1. env var  DIARY_USERS='{"alice":{"token":"tok1","permissions":{}}}'
-  2. users.json (git-ignored; top level, or wherever config.json's
-     USERS_FILE says) -- see users.json.example. Read again whenever it
-     changes (watch_users): a user added, removed or given other
-     permissions counts within a couple of seconds, no restart needed.
-  3. dev fallback  {"dev": {"token": "dev", "permissions": {}}}  (logs a warning)
-
-Each user is `{"token": str, "permissions": dict}`:
-  * `permissions.visibility`, an optional list of the tabs a user is
-    restricted to: the ids in TABS below, one per tab inside a panel
+Users live in users.db (api/services/users.py), managed from the admin page
+in Settings (api/routers/admin.py): a name, a token, an admin flag, and a
+matrix of permissions -- one row per user and permission that is on, every
+one of them off unless given:
+  * the tabs: the ids in TABS (users.py), one per tab inside a panel
     ("weather_forecast", "finance", "calendar", ...), or the panel's own id
     for a panel without tabs ("controls", "food"). A panel shows when any of
-    its tabs does. Omitted entirely, a user sees/can call everything -- an
-    allowlist that only narrows things down when explicitly set. Each router
-    module's `PANEL` names the tab(s) whose data it serves. The Media panel
-    is not listed here: it is visible exactly when the user may see at least
-    one of its folders (below), and its tabs follow those folders.
-  * The Media panel's folders, each its own permission (no list of them):
-      - `movies`, `music`: true gives the film and the music library.
+    its tabs does. Each router module's `PANEL` names the tab(s) whose data
+    it serves. The Media panel is not one of them: it is visible exactly when
+    the user may see at least one of its folders (below), and its tabs
+    follow those folders.
+  * The Media panel's folders, each its own permission:
+      - `movies`, `music`: the film and the music library.
       - `image_allocation`, `doc_allocation`: the space in Images and in
-        Documents a user is given, in GB (a number; 0, omitted or not a
-        number: no access at all). Documents above 0 also gives the user's
-        own folder as a WebDAV drive (services/earth_dav.py, the phone's
-        folder sync) and the phone's Send to. (What may be put there is not
-        yet held to them.)
-      - `plex_libraries`: true gives the staging areas that are only a
-        library -- no inbox, nothing processed into them ("TV Series",
-        "Movies-GER"): PLEX_LIBRARIES.
-      - `media_editor`: true gives the processing: the staging areas with
-        an inbox ("Downloads", "Audio") and their outputs, "Extract tracks"'s
-        folder (EXTRACT_TO), and the Torrents and Downloads tabs (qBittorrent
-        and pyLoad). Not the Plex libraries: those only `plex_libraries` gives.
-  * other names, opt-in flags, off unless set true: `publish` (move things
-    between the Media panel's folders). Albums and Documents folders (folder_access.py) and
-    calendars (services/calendar.py) answer to their owners and whoever they
-    were shared with, never to a flag. `apartment_manager`: makes and changes
-    the Apartment tab's apartments (services/apartment.py); being put in one
-    gives a user that tab, listed or not.
+        Documents a user is given, in GB (0: no access at all). Documents
+        above 0 also gives the user's own folder as a WebDAV drive
+        (services/earth_dav.py, the phone's folder sync) and the phone's
+        Send to.
+      - `plex_libraries`: the staging areas that are only a library -- no
+        inbox, nothing processed into them ("TV Series", "Movies-GER"):
+        PLEX_LIBRARIES.
+      - `media_editor`: the processing: the staging areas with an inbox
+        ("Downloads", "Audio") and their outputs, "Extract tracks"'s folder
+        (EXTRACT_TO), and the Torrents and Downloads tabs (qBittorrent and
+        pyLoad). Not the Plex libraries: those only `plex_libraries` gives.
+  * other flags: `publish` (move things between the Media panel's folders),
+    `apartment_manager` (makes and changes the Apartment tab's apartments,
+    services/apartment.py; being put in one gives a user that tab),
+    `system_stats` (CyanManager's monitoring), `Lansi` (Lansi's sign-in).
+    Albums and Documents folders (folder_access.py) and calendars
+    (services/calendar.py) answer to their owners and whoever they were
+    shared with, never to a flag.
 
 A user may also give themselves a password, from the account menu of either
 app (PUT /api/password, signed in with the token). It lives hashed in
-passwords.json beside diary.db (API_DATA_DIR), never in users.json, and Lansi
-reads it too to let them in. It is only ever exchanged for
+users.db beside the token, and Lansi reads it too to let them in. It is only ever exchanged for
 the token (token_for_password, POST /api/token and /api/login), which the
 client then uses as always.
 """
 import base64
-import json
 import os
 import secrets
 import threading
@@ -62,79 +53,50 @@ from urllib.parse import unquote
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.requests import HTTPConnection
 
-from api.config import API_DATA_DIR, EXTRACT_TO, MOVIES_KEY, STAGING, USERS_DATA, USERS_PATH
+from api.config import EXTRACT_TO, MOVIES_KEY, STAGING, USERS_DB
 from api.passwords import hash_password, password_matches, password_problem
+from api.services import users as users_db
+from api.services.users import TABS
 
 
-def _load_users() -> dict[str, dict]:
-    raw = os.environ.get("DIARY_USERS")
-    if raw:
-        return {str(k): dict(v) for k, v in json.loads(raw).items()}
-
-    if USERS_DATA:
-        return {str(k): dict(v) for k, v in USERS_DATA.items()}
-
-    print("WARNING: no DIARY_USERS / users.json -- using dev/dev credentials")
-    return {"dev": {"token": "dev", "permissions": {}}}
-
-
-USERS = _load_users()
-
-
-# ── users.json, read again when it changes ─────────────────────────────────
-# USERS is updated in place, never replaced: every module that imported it
-# holds this same dict. A file that doesn't parse (saved half-way, a typo)
-# changes nothing; the next good save is taken.
+users_db.init_db()
+# Every user, {name: {token, password, admin, permissions}} (users_db.load).
+# Updated in place, never replaced: every module that imported it holds this
+# same dict.
+USERS: dict[str, dict] = users_db.load()
+# Moves on every change taken: what a user may see can have changed, so the
+# Media panel's version (routers/prep.py) moves with it and open pages fetch
+# their tabs again.
+users_generation = 0
 USERS_CHECK_SECONDS = 2
+_users_lock = threading.Lock()
 
 
 def _users_stamp() -> tuple[int, int] | None:
     try:
-        st = USERS_PATH.stat()
+        st = USERS_DB.stat()
         return st.st_mtime_ns, st.st_size
     except OSError:
         return None
 
 
 _users_seen = _users_stamp()
-# Moves on every users.json taken: what a user may see can have changed, so
-# the Media panel's version (routers/prep.py) moves with it and open pages
-# fetch their tabs again.
-users_generation = 0
 
 
-def reload_users() -> bool:
-    """Take users.json again if it changed since last read. True if it did."""
+def reload_users(force: bool = False) -> bool:
+    """Take users.db again if it changed since last read (force: whatever
+    the file says, after a change made here). True if it was read."""
     global _users_seen, users_generation
-    stamp = _users_stamp()
-    if stamp is None or stamp == _users_seen:
-        return False
-    _users_seen = stamp
-    try:
-        data = json.loads(USERS_PATH.read_text("utf-8"))
-        # Only a whole, valid file is taken: an object of users, each an
-        # object with a token, and permissions (if any) an object too.
-        if not isinstance(data, dict) or not data:
-            raise ValueError("it should be an object of users")
-        for name, entry in data.items():
-            if not isinstance(entry, dict):
-                raise ValueError(f"{name}: not an object")
-            if not isinstance(entry.get("token"), str) or not entry["token"]:
-                raise ValueError(f"{name}: no token")
-            if not isinstance(entry.get("permissions", {}), dict):
-                raise ValueError(f"{name}: permissions should be an object")
-        fresh = {str(k): dict(v) for k, v in data.items()}
-    except Exception as e:
-        print(f"WARNING: users.json not taken, keeping the users as they were: {e}")
-        return False
-    added = set(fresh) - set(USERS)
-    removed = set(USERS) - set(fresh)
-    USERS.clear()
-    USERS.update(fresh)
-    users_generation += 1
-    print(f"users.json read again: {len(fresh)} users"
-          + (f", added {sorted(added)}" if added else "")
-          + (f", removed {sorted(removed)}" if removed else ""))
+    with _users_lock:
+        stamp = _users_stamp()
+        if not force and (stamp is None or stamp == _users_seen):
+            return False
+        _users_seen = stamp
+        fresh = users_db.load()
+        added = set(fresh) - set(USERS)
+        USERS.clear()
+        USERS.update(fresh)
+        users_generation += 1
     if added:
         # A new user's diary starts as everyone's does (api/db.py).
         from api.db import _seed_all_users, connect  # db imports this module
@@ -144,20 +106,17 @@ def reload_users() -> bool:
 
 
 def watch_users() -> None:
-    """Keeps USERS in step with users.json, in a thread of its own -- not
-    when the users come from DIARY_USERS (or the dev fallback)."""
-    if os.environ.get("DIARY_USERS") or not USERS_DATA:
-        return
-
+    """Keeps USERS in step with users.db when something else writes it, in
+    a thread of its own."""
     def loop():
         while True:
             time.sleep(USERS_CHECK_SECONDS)
             try:
                 reload_users()
             except Exception as e:
-                print(f"WARNING: reading users.json again failed: {e}")
+                print(f"WARNING: reading users.db again failed: {e}")
 
-    threading.Thread(target=loop, name="users-json", daemon=True).start()
+    threading.Thread(target=loop, name="users-db", daemon=True).start()
 
 
 def _split(b64: str) -> tuple[str, str] | None:
@@ -204,37 +163,22 @@ def require_user(request: HTTPConnection) -> str:
 
 
 # ── passwords ──────────────────────────────────────────────────────────────
-# {"<user>": "<hash>"}, written only through set_password. Hashing and the
-# strength rule are in api/passwords.py.
-PASSWORDS_PATH = API_DATA_DIR / "passwords.json"
-_passwords_lock = threading.Lock()
-
-
-def _read_passwords() -> dict[str, str]:
-    try:
-        return json.loads(PASSWORDS_PATH.read_text("utf-8"))
-    except FileNotFoundError:
-        return {}
+# The hash is in users.db, written only through set_password. Hashing and
+# the strength rule are in api/passwords.py.
+def password_hash(user: str) -> str | None:
+    return (USERS.get(user) or {}).get("password")
 
 
 def has_password(user: str) -> bool:
-    return user in _read_passwords()
+    return bool(password_hash(user))
 
 
 def set_password(user: str, password: str | None) -> None:
     """Sets `user`'s password, or removes it (None). 400s a weak one."""
     if password is not None and (problem := password_problem(password)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"the password needs {problem}")
-    with _passwords_lock:
-        stored = _read_passwords()
-        if password is None:
-            stored.pop(user, None)
-        else:
-            stored[user] = hash_password(password)
-        tmp = PASSWORDS_PATH.with_suffix(".tmp")
-        tmp.write_text(json.dumps(stored, indent=2), "utf-8")
-        tmp.chmod(0o600)
-        tmp.replace(PASSWORDS_PATH)
+    users_db.set_password_hash(user, None if password is None else hash_password(password))
+    reload_users(force=True)
 
 
 # A password is weaker than a token, so wrong guesses are rationed per user:
@@ -256,7 +200,7 @@ def token_for_password(user: str, password: str) -> str:
         if len(recent) >= MAX_FAILURES:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                                 "too many wrong passwords, try again later")
-    stored = _read_passwords().get(user)
+    stored = password_hash(user)
     token = (USERS.get(user) or {}).get("token")
     if stored and token and password_matches(stored, password):
         return token
@@ -276,33 +220,15 @@ def basic_header(user: str) -> dict[str, str]:
     return {"Authorization": f"Basic {cred}"}
 
 
-# Each panel's tabs, by the ids `visibility` lists. A panel without tabs is
-# its own single tab. The web UI keeps the same ids (App.tsx and the panels).
-TABS: dict[str, tuple[str, ...]] = {
-    "controls": ("controls",),
-    "environment": ("weather_overview", "weather_forecast", "historical_weather", "stocks_charts"),
-    "personal": ("tables", "finance", "api_balances"),
-    "food": ("food",),
-    "home": ("calendar", "apartment"),
-}
-
-
-def visible_panels(user: str) -> set[str] | None:
-    """`None` means unrestricted (every panel and tab) -- a user with no
-    `visibility` entry in their permissions. Otherwise the tabs the list
-    allows, together with the panels holding at least one of them, plus the
-    Media panel when they may see any of its folders: "media" (or "movies",
-    its old name) in the list itself counts for nothing. Panel and tab ids
-    never clash, so one set holds both."""
+def visible_panels(user: str) -> set[str]:
+    """The tabs the user has, together with the panels holding at least one
+    of them, plus the Media panel when they may see any of its folders.
+    Panel and tab ids never clash, so one set holds both."""
     perms = (USERS.get(user) or {}).get("permissions") or {}
-    vis = perms.get("visibility")
-    if vis is None:
-        return None
-    known = {t for tabs in TABS.values() for t in tabs}
-    out = {t for t in vis if t in known}
+    out = {t for tabs in TABS.values() for t in tabs if perms.get(t)}
     if "apartment" not in out:
-        # In an apartment: its tab, whatever the list says (a manager invites
-        # any user -- api/services/apartment.py).
+        # In an apartment: its tab, whatever else (a manager invites any
+        # user -- api/services/apartment.py).
         from api.services import apartment  # it imports this module
         if user in apartment.member_users():
             out.add("apartment")
@@ -315,9 +241,7 @@ def visible_panels(user: str) -> set[str] | None:
 def has_permission(user: str, name: str) -> bool:
     """A named, opt-in permission from `permissions.<name>`.
 
-    Unlike `visibility`, which narrows a default of "everything", these
-    default to **off**: publishing moves files into the real library, so it
-    is granted deliberately or not at all."""
+    Off unless given (users.db)."""
     perms = (USERS.get(user) or {}).get("permissions") or {}
     return bool(perms.get(name))
 
@@ -328,7 +252,9 @@ def granted(user: str) -> dict[str, bool]:
     a 403. The spaces in GB are not flags; what the folder permissions give
     shows up as the folders /api/prep/areas lists and the `downloaders` flag."""
     perms = (USERS.get(user) or {}).get("permissions") or {}
-    out = {k: bool(v) for k, v in perms.items() if k not in ("visibility", "media", IMAGE_ALLOCATION, DOC_ALLOCATION)}
+    tabs = {t for ts in TABS.values() for t in ts}
+    out = {k: bool(v) for k, v in perms.items() if k not in tabs and users_db.KINDS.get(k) != users_db.GB}
+    out["admin"] = is_admin(user)
     out["downloaders"] = may_use_downloaders(user)
     # Whether the user has Images and Documents at all (space above 0): the
     # phone's Send to and folder sync leave out what they don't have.
@@ -452,16 +378,25 @@ def require_permission(name: str):
 def require_panel(panel: str | tuple[str, ...]):
     """Dependency factory for `app.include_router(..., dependencies=[...])`:
     401s an unauthenticated caller (via the nested require_user) same as
-    always, and additionally 403s an authenticated one whose visibility
-    doesn't include `panel` -- a panel or tab id, or a tuple of them, any one
+    always, and additionally 403s an authenticated one who hasn't got
+    `panel` -- a panel or tab id, or a tuple of them, any one
     of which will do (a router several tabs read from) -- so a restricted
     user can't reach this router's endpoints directly even knowing the URL,
     not just fail to see the tab for it."""
     wanted = (panel,) if isinstance(panel, str) else tuple(panel)
     def _dep(user: str = Depends(require_user)) -> str:
-        vis = visible_panels(user)
-        if vis is not None and not vis.intersection(wanted):
+        if not visible_panels(user).intersection(wanted):
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"not permitted to access {'/'.join(wanted)!r}")
         return user
     return _dep
 
+
+def is_admin(user: str) -> bool:
+    return bool((USERS.get(user) or {}).get("admin"))
+
+
+def require_admin(user: str = Depends(require_user)) -> str:
+    """Router dependency for the admin page (api/routers/admin.py)."""
+    if not is_admin(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "only an admin may")
+    return user
