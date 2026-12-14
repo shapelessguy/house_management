@@ -1,0 +1,16 @@
+// SPEEDY (Samsung 850 EVO, serial S21PNSAG264754R): no formatting, repartitioning or relabelling
+// through udisks without an administrator (sudo: the FIDO key). Fedora lets the desktop session
+// do these to any USB drive without asking: a program running as the user could wipe SPEEDY,
+// snapshots and all. Mounting, unmounting and powering off stay as they are.
+//
+// Installed with:
+//   sudo install -m 644 -o root -g root 48-speedy-protect.rules /etc/polkit-1/rules.d/
+// (polkit reads it at once: nothing to restart)
+
+polkit.addRule(function (action, subject) {
+    if ((action.id == "org.freedesktop.udisks2.modify-device" ||
+         action.id == "org.freedesktop.udisks2.modify-device-system") &&
+        action.lookup("drive.serial") == "S21PNSAG264754R") {
+        return polkit.Result.AUTH_ADMIN;
+    }
+});
