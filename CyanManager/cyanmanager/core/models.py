@@ -231,7 +231,8 @@ class AppPlacement:
 @dataclass
 class AppDefinition:
     """An application of the profile. `match`, `launch`, where its window goes
-    (`placements`) and whether it starts with CyanManager (`startups`) are per OS ("linux",
+    (`placements`), whether it starts with CyanManager (`startups`) and whether it is in
+    Monitoring's top row (`monitors`) are per OS ("linux",
     "windows"): the same profile serves both, each OS set on its own. Keys this version does not know
     (window placement, added later) are kept in `extra` and saved back. `custom`: defined
     by hand (a script, a program not running), not taken from an open window."""
@@ -242,7 +243,8 @@ class AppDefinition:
     placements: dict[str, AppPlacement | None] = field(default_factory=dict)
     custom: bool = False
     icon: str = ""                   # its own icon: a PNG's file name in <config_dir>/configurations/icons
-    monitor: bool = False            # its icon in Monitoring's top row: running or not, a click turns it on / off
+    # its icon in Monitoring's top row (per OS): running or not, a click turns it on / off
+    monitors: dict[str, bool] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
 
     def matcher(self, os_key: str) -> Matcher:
@@ -268,6 +270,12 @@ class AppDefinition:
     def set_startup(self, os_key: str, on: bool) -> None:
         self.startups[os_key] = bool(on)
 
+    def monitor_on(self, os_key: str) -> bool:
+        return self.monitors.get(os_key, self.monitors.get("*", False))
+
+    def set_monitor(self, os_key: str, on: bool) -> None:
+        self.monitors[os_key] = bool(on)
+
     def to_dict(self) -> dict:
         return {
             **self.extra,
@@ -277,7 +285,7 @@ class AppDefinition:
             "placement": {k: p.to_dict() if p else None for k, p in sorted(self.placements.items())},
             **({"custom": True} if self.custom else {}),
             **({"icon": self.icon} if self.icon else {}),
-            **({"monitor": True} if self.monitor else {}),
+            **({"monitor": {k: v for k, v in sorted(self.monitors.items())}} if self.monitors else {}),
         }
 
     @classmethod
@@ -293,6 +301,11 @@ class AppDefinition:
             startups = {str(k): bool(v) for k, v in st.items()}
         else:
             startups = {k: True for k in oses} if st else {}
+        mo = d.get("monitor", False)
+        if isinstance(mo, dict):
+            monitors = {str(k): bool(v) for k, v in mo.items()}
+        else:
+            monitors = {k: True for k in oses} if mo else {}
         if not pl:
             placements = {}
         elif "display_id" in pl:
@@ -307,7 +320,7 @@ class AppDefinition:
             placements=placements,
             custom=bool(d.get("custom", False)),
             icon=str(d.get("icon") or ""),
-            monitor=bool(d.get("monitor", False)),
+            monitors=monitors,
             extra={k: v for k, v in d.items() if k not in known},
         )
 

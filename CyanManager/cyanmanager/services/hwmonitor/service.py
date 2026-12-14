@@ -193,7 +193,7 @@ class HardwareMonitorService(BaseService):
         with self._apps_lock:
             now = time.monotonic()
             if self._apps_cache is None or now - self._apps_cache[0] > self.APPS_FRESH:
-                marked = [a for a in self.cm.store.list_apps() if a.monitor]
+                marked = [a for a in self.cm.store.list_apps() if a.monitor_on(self.cm.platform.key)]
                 status = {st.name: st for st in self.cm.scan().apps} if marked else {}
                 out = []
                 for a in marked:
@@ -215,7 +215,7 @@ class HardwareMonitorService(BaseService):
 
     def toggle_app(self, name: str) -> dict:
         """Start it if it is down, shut it down if it runs. Only one marked for Monitoring."""
-        if not any(a.name == name and a.monitor for a in self.cm.store.list_apps()):
+        if not any(a.name == name and a.monitor_on(self.cm.platform.key) for a in self.cm.store.list_apps()):
             raise ValueError(f"no application {name!r} in Monitoring")
         running = next((st.running for st in self.cm.scan().apps if st.name == name), False)
         if running:

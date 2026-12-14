@@ -107,3 +107,13 @@ def test_placement_and_startup_are_each_oses_own_and_old_profiles_give_each_os_a
     assert bare.placement_on("linux") is not None and bare.placement_on("windows") is not None
     bare.set_placement("linux", None)
     assert bare.placement_on("linux") is None and bare.placement_on("windows") is not None
+
+
+def test_show_in_monitoring_is_per_os():
+    from cyanmanager.core.models import AppDefinition
+    old = AppDefinition.from_dict("A", {"launch": {"linux": {}, "windows": {}}, "monitor": True})
+    assert old.monitor_on("linux") and old.monitor_on("windows")      # saved before: each OS its own copy
+    old.set_monitor("windows", False)
+    back = AppDefinition.from_dict("A", old.to_dict())
+    assert back.monitor_on("linux") and not back.monitor_on("windows")
+    assert not AppDefinition.from_dict("B", {}).monitor_on("linux")
