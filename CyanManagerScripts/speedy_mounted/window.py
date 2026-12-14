@@ -36,6 +36,7 @@ from speedy_backup import Avail, Plan   # noqa: E402
 POLL_MS = 3000                      # how often it looks whether the paths and SPEEDY are still there
 GREEN, RED, AMBER, GREY = "#3c9", "#e55", "#e9a23b", "#888"
 TITLE = "SPEEDY backup"
+BITWARDEN = "Bitwarden vault"       # its Outcome's path: copied at each backup (speedy_backup.bitwarden_backup)
 
 CENTER_ON_MOUSE = """
 const c = workspace.cursorPos;
@@ -561,9 +562,11 @@ class SpeedyWindow(QWidget):
             if sb.prepared():
                 snaps = sb.snapshots()
                 self.state.setText(f"<span style='color:{GREEN}'>● mounted</span>  {free}")
+                bw = _when(sb.BW_DEST / "data.json")[0]
                 self.speedy_info.setText(f"{len(snaps)} snapshot{'s' if len(snaps) != 1 else ''}"
                                          + (f", latest {snaps[-1]}" if snaps else "")
-                                         + f" · mirror in {sb.BACKUP / sb.OS_KEY}")
+                                         + f" · mirror in {sb.BACKUP / sb.OS_KEY}"
+                                         + f" · Bitwarden vault: {bw or 'not copied yet'}")
             else:
                 self.state.setText(f"<span style='color:{AMBER}'>● mounted, not prepared</span>  {free}")
                 self.speedy_info.setText("Prepare SPEEDY once (a backup folder and its snapshots, yours) "
@@ -583,7 +586,8 @@ class SpeedyWindow(QWidget):
         self.prepare_btn.setEnabled(not self.busy)
         self.open_btn.setEnabled(self.mounted)
         self.unmount_btn.setEnabled(self.mounted and not self.busy and not self.checking)
-        self.backup_btn.setEnabled(ready and changes and not self.busy and not self.checking)
+        self.backup_btn.setEnabled(ready and not self.busy and not self.checking)   # Bitwarden: every time
+        self.backup_btn.setToolTip("" if changes else "No file changed: copies the Bitwarden vault and takes a snapshot")
         self.check_btn.setEnabled(not self.busy and not self.checking)
         for b in (self.add_dir_btn, self.add_file_btn):
             b.setEnabled(not self.busy)
@@ -628,9 +632,9 @@ class SpeedyWindow(QWidget):
     def start_backup(self) -> None:
         if self.busy:
             return
-        todo = [pl for p in self._paths() if (pl := self.plans.get(p)) and pl.changes and self.avail[p].ok]
-        if not todo:
+        if not (self.mounted and sb.prepared()):
             return
+        todo = [pl for p in self._paths() if (pl := self.plans.get(p)) and pl.changes and self.avail[p].ok]
         answers = {}
         if any(pl.overwrite or pl.remove for pl in todo):
             dlg = ConfirmDialog(self, todo)
@@ -643,8 +647,6 @@ class SpeedyWindow(QWidget):
             size = pl.new_bytes + (pl.overwrite_bytes if ow else 0)
             if pl.new or (ow and pl.overwrite) or (rm and pl.remove):
                 jobs.append((pl, ow, rm, size))
-        if not jobs:
-            return
         total = sum(j[3] for j in jobs) or 1
         self.busy = True
         self._cancel = False
@@ -655,6 +657,9 @@ class SpeedyWindow(QWidget):
 
         def work():
             outcomes, before = [], 0
+            self.bus.progress.emit(0, total, "Bitwarden: syncing the vault and copying it…")
+            ok, said = sb.bitwarden_backup()           # every backup, even with no file changed
+            outcomes.append(sb.Outcome(BITWARDEN, ok, said))
             for pl, ow, rm, size in jobs:
                 if self._cancel:
                     break
@@ -664,7 +669,7 @@ class SpeedyWindow(QWidget):
                 outcomes.append(o)
                 before += size
             snap = ""
-            if outcomes and any(o.ok for o in outcomes):
+            if any(o.ok or o.path == BITWARDEN and "copied" in o.text for o in outcomes):
                 self.bus.progress.emit(total, total, "Taking a snapshot…")
                 ok, said = sb.snapshot()
                 snap = f"snapshot {said}" if ok else f"no snapshot: {said}"
@@ -686,13 +691,17 @@ class SpeedyWindow(QWidget):
     def _finished(self, outcomes: list, snap: str) -> None:
         self.busy = False
         self.cancel_btn.hide(); self.bar.hide()
-        bad = [o for o in outcomes if not o.ok]
+        bw = next((o for o in outcomes if o.path == BITWARDEN), None)
+        outcomes = [o for o in outcomes if o.path != BITWARDEN]
+        bad = [o for o in outcomes if not o.ok] + ([bw] if bw and not bw.ok else [])
         if self._cancel:
             text = "Cancelled"
-        elif bad:
+        elif any(not o.ok for o in outcomes):
             text = f"{len(outcomes) - len(bad)} of {len(outcomes)} done"
         else:
             text = f"Done: {len(outcomes)} path{'s' if len(outcomes) != 1 else ''}"
+        if bw and bw.ok:
+            text += f" · Bitwarden: {bw.text}"
         text += f" · {snap}" if snap else ""
         lines = [text] + [f"<span style='color:{RED}'>{o.path}: {o.text}</span>" for o in bad]
         self._result = "<br>".join(lines)

@@ -221,6 +221,191 @@ def unmount() -> tuple[bool, str]:
     return True, "Unmounted: SPEEDY can be unplugged."
 
 
+# ------------------------------------------------------------------ Bitwarden
+
+# The Bitwarden CLI keeps the whole vault, encrypted with the master password, in its data
+# file. Each backup syncs it (no password needed) and copies it to SPEEDY without what could
+# log in to the account: the API key is dropped and the access token is replaced by an
+# expired, unsigned one (bw still sees an account it can unlock: without any token it says
+# "unauthenticated" and refuses). Nothing asks for the master password here: it is typed
+# only when restoring, into bw itself (README.txt next to the copy says how).
+#
+# Next to it, bw: the standalone Bitwarden CLI (no node needed) of the same version as the bw
+# here that wrote the data, so the copy opens offline. When that version changes, the backup
+# downloads the matching standalone build from Bitwarden's GitHub release, checks its SHA-256
+# against the one GitHub publishes for it, and replaces bw. Each snapshot then keeps a data.json
+# with the bw that reads it.
+
+BW_DATA = Path.home() / ".config" / "Bitwarden CLI" / "data.json"
+BW_DEST = BACKUP / "bitwarden"
+BW_BIN = BW_DEST / "bw"
+BW_BIN_VERSION = BW_DEST / "bw.version"       # "<version>\n<release file> <sha256:...>"
+BW_REPO = "bitwarden/clients"
+BW_README = """Bitwarden vault, as the Bitwarden CLI keeps it: encrypted with the master password.
+Login tokens are removed: this copy cannot sign in to the account.
+
+To open it, offline too: ./bw next to this file is the Bitwarden CLI {version}, standalone
+(no node or npm needed; official release file {asset}, checked against its SHA-256).
+
+    mkdir -p ~/bw-restore && cp data.json bw ~/bw-restore/ && cd ~/bw-restore
+    export BITWARDENCLI_APPDATA_DIR=~/bw-restore
+    export BW_SESSION="$(./bw unlock --raw)"        # asks for the master password
+    ./bw export --format json --output ~/bitwarden_restored.json
+    ./bw lock
+
+("Unable to fetch ServerConfig ... Refresh Access token error" is expected: this copy cannot log in.
+A wrong password says "Invalid master password"; with --raw, success prints nothing.)
+
+Older copies, each with the bw of its time: /mnt/SPEEDY/snapshots/<date>/bitwarden/
+"""
+
+
+def _bw() -> str | None:
+    import shutil
+    found = shutil.which("bw")
+    if found:
+        return found
+    local = Path.home() / ".local" / "bin" / "bw"
+    return str(local) if local.exists() else None
+
+
+def _bw_version(bw: str) -> str | None:
+    try:
+        r = subprocess.run([bw, "--version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    v = r.stdout.strip()
+    return v if r.returncode == 0 and re.fullmatch(r"\d+\.\d+\.\d+", v) else None
+
+
+def speedy_bw() -> tuple[str, str] | None:
+    """The standalone bw on SPEEDY: (version, release file), from bw.version."""
+    try:
+        lines = BW_BIN_VERSION.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    return (lines[0].strip(), lines[1].split()[0]) if len(lines) >= 2 and BW_BIN.exists() else None
+
+
+def update_speedy_bw(version: str) -> tuple[bool, str]:
+    """Put the standalone bw of this version on SPEEDY: from the GitHub release cli-v<version>,
+    its SHA-256 checked against the digest GitHub gives for the file."""
+    import hashlib
+    import platform
+    import urllib.request
+    import zipfile
+    arch = {"x86_64": "", "amd64": "", "aarch64": "-arm64", "arm64": "-arm64"}.get(platform.machine().lower())
+    if arch is None or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return False, f"no standalone bw for {platform.machine()} {version}"
+    name = f"bw-bit-linux{arch}-{version}.zip"
+    head = {"User-Agent": "speedy-backup", "Accept": "application/vnd.github+json"}
+    zip_tmp, bin_tmp = BW_DEST / "bw.zip.tmp", BW_DEST / "bw.tmp"
+    try:
+        url = f"https://api.github.com/repos/{BW_REPO}/releases/tags/cli-v{version}"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=30) as r:
+            assets = json.load(r).get("assets", [])
+        asset = next((a for a in assets if a.get("name") == name), None)
+        if asset is None:
+            return False, f"{name} is not in the release"
+        digest = str(asset.get("digest") or "")
+        if not digest.startswith("sha256:"):
+            return False, f"no SHA-256 published for {name}"
+        h = hashlib.sha256()
+        with urllib.request.urlopen(urllib.request.Request(asset["browser_download_url"],
+                                                           headers={"User-Agent": "speedy-backup"}), timeout=60) as r, \
+                open(zip_tmp, "wb") as f:
+            while chunk := r.read(1 << 20):
+                h.update(chunk); f.write(chunk)
+                if f.tell() > 400 << 20:
+                    return False, f"{name} is larger than expected"
+        if "sha256:" + h.hexdigest() != digest:
+            return False, f"{name}: SHA-256 does not match the published one: not used"
+        with zipfile.ZipFile(zip_tmp) as z, z.open("bw") as src, open(bin_tmp, "wb") as dst:
+            while chunk := src.read(1 << 20):
+                dst.write(chunk)
+        os.chmod(bin_tmp, 0o755)
+        if _bw_version(str(bin_tmp)) != version:
+            return False, f"the downloaded bw does not say {version}: not used"
+        bin_tmp.replace(BW_BIN)
+        BW_BIN_VERSION.write_text(f"{version}\n{name} {digest}\n", encoding="utf-8")
+        return True, f"bw {version} stored"
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
+        return False, f"bw {version} not downloaded: {e}"
+    finally:
+        for t in (zip_tmp, bin_tmp):
+            t.unlink(missing_ok=True)
+
+
+def _neutral_token(token: str) -> str:
+    """The access token with its times in 2001 and no signature: no server takes it."""
+    import base64
+    try:
+        head, body, _ = token.split(".")
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    except (ValueError, TypeError):
+        claims = {}
+        head = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').decode().rstrip("=")
+    claims.update(exp=1_000_000_000, nbf=1_000_000_000, iat=1_000_000_000)
+    body = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"{head}.{body}.x"
+
+
+def bitwarden_backup() -> tuple[bool, str]:
+    """bw sync, then the vault's data file onto SPEEDY, its login tokens taken out.
+    Not ok also when the copy was made but bw sync failed (offline): then it is the last sync's."""
+    if not BW_DATA.exists():
+        return False, "no Bitwarden CLI data (bw login first)"
+    bw = _bw()
+    synced = "not synced: bw not found"
+    if bw:
+        try:
+            r = subprocess.run([bw, "sync"], capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL,
+                               env={k: v for k, v in ENV.items() if k != "BW_SESSION"})
+            out = (r.stdout + r.stderr).strip().splitlines()
+            synced = "synced" if r.returncode == 0 else f"not synced: {out[-1] if out else r.returncode}"
+        except subprocess.TimeoutExpired:
+            synced = "not synced: bw did not answer"
+    try:
+        data = json.loads(BW_DATA.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return False, f"cannot read {BW_DATA}: {e}"
+    for k in list(data):
+        if k.endswith(("_token_apiKeyClientId", "_token_apiKeyClientSecret", "_token_refreshToken")):
+            del data[k]
+        elif k.endswith("_token_accessToken") and isinstance(data[k], str):
+            data[k] = _neutral_token(data[k])
+    vaults = [v for k, v in data.items() if k.endswith("_ciphers_ciphers") and isinstance(v, dict)]
+    if not vaults:
+        return False, "the Bitwarden data has no vault in it (bw sync never ran?)"
+    try:
+        BW_DEST.mkdir(mode=0o700, exist_ok=True)
+        os.chmod(BW_DEST, 0o700)
+        tmp = BW_DEST / "data.json.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        tmp.replace(BW_DEST / "data.json")
+    except OSError as e:
+        return False, f"cannot write to SPEEDY: {e}"
+    said, ok = [f"{sum(map(len, vaults))} items copied", synced], synced == "synced"
+    here = _bw_version(bw) if bw else None          # the bw that wrote the data
+    stored = speedy_bw()
+    if here and (stored is None or stored[0] != here):
+        done, text = update_speedy_bw(here)
+        said.append(text)
+        ok = ok and done
+        stored = speedy_bw()
+    elif not here:
+        said.append("bw version unknown: standalone bw not checked")
+        ok = False
+    try:
+        (BW_DEST / "README.txt").write_text(BW_README.format(version=stored[0] if stored else "(missing)",
+                                                             asset=stored[1] if stored else "-"), encoding="utf-8")
+    except OSError:
+        pass
+    return ok, ", ".join(said)
+
+
 # ------------------------------------------------------------------ plan and run
 
 @dataclass
