@@ -3,6 +3,12 @@
     python app.py           the real Prime Web (the buttons book for real)
     python app.py --fake    a simulated Prime Web, for trying the page: nothing is booked
     python app.py --fake --fake-hours 9.5   simulated, booked in 9.5 h ago (the warnings)
+    python app.py --fake --fake-empty       simulated, nothing booked yet (the morning alarm, 8-12)
+    python app.py --fake --fake-hours 10.2 --fake-fail-out   the automatic Gehen failing
+    python app.py --no-alarms               the page only: no alarm windows, no automatic Gehen
+
+Alarm windows (alarms.py, PySide6): book in 8:00-12:00 while nothing is booked today, book out
+from 8 h worked, and at 9:40 h worked the server books Gehen by itself (5 tries, 5 minutes apart).
 
 Prime Web credits at most 10 h a day, and 30 min less for a stretch longer than 5 h (lunch);
 the page counts the same way. Prime Web is read every 5 minutes, so the page knows the day's bookings after a restart
@@ -20,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import signal
 import threading
 import time
 from datetime import datetime, timedelta
@@ -83,8 +90,12 @@ class FakePrimeWeb:
     fake = True
     DELAY = 1.5        # a real call logs in first: about this long
 
-    def __init__(self, hours: float | None = None):
+    def __init__(self, hours: float | None = None, empty: bool = False, fail_out: bool = False):
         now = datetime.now()
+        self.fail_out = fail_out
+        if empty:                      # nothing booked today yet
+            self.rows = []
+            return
         if hours is not None:          # booked in that long ago, in one stretch
             since = now - timedelta(hours=hours)
             self.rows = [{"Kommen": since.strftime("%H:%M") + "/VK", "Gehen": ""}]
@@ -113,6 +124,9 @@ class FakePrimeWeb:
         return self._answer()
 
     def book_out(self) -> dict:
+        if self.fail_out:
+            time.sleep(self.DELAY)
+            raise RuntimeError("Prime Web did not record the booking: still booked in (simulated)")
         self.rows[-1]["Gehen"] = datetime.now().strftime("%H:%M")
         return self._answer()
 
@@ -161,7 +175,23 @@ class Booking:
     def refresh(self) -> None:
         self._call("refresh", self.source.buchungen)
 
-    def book(self, direction: str) -> None:
+    def read_date(self):
+        """The day the bookings held were read on (None before the first read)."""
+        return datetime.fromtimestamp(self.read_at).date() if self.read_at else None
+
+    def worked_min(self, now: datetime) -> int:
+        """Credited minutes today as the page counts them: the open stretch runs until now."""
+        raw, total = self.raw or {}, 0
+        rows = raw.get("Buchungen") or []
+        for i, r in enumerate(rows):
+            k, g = _minutes(r.get("Kommen")), _minutes(r.get("Gehen"))
+            if g is None and raw.get("Eingebucht") and i == len(rows) - 1:
+                g = now.hour * 60 + now.minute
+            if k is not None and g is not None and g >= k:
+                total += _credit(g - k)
+        return min(DAY_MAX, total)
+
+    def book(self, direction: str, auto: bool = False) -> None:
         """Reads first: a click on a state Prime Web is already in books nothing."""
         self.refresh()
         if self.error:
@@ -174,11 +204,12 @@ class Booking:
             self._call("out", self.source.book_out)
         else:
             return
+        what = ("automatic " if auto else "") + ("Kommen" if direction == "in" else "Gehen")
         if self.error:
-            self.book_error = f"{'Kommen' if direction == 'in' else 'Gehen'} at {datetime.now():%H:%M} failed: {self.error}"
+            self.book_error = f"{what} at {datetime.now():%H:%M} failed: {self.error}"
             _log(self.book_error)
         else:
-            _log(f"{'Kommen' if direction == 'in' else 'Gehen'} booked")
+            _log(f"{what} booked")
         self.refresh()                        # what Prime Web holds now, whatever happened
 
     def state(self) -> dict:
@@ -251,11 +282,23 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fake", action="store_true", help="a simulated Prime Web: nothing is booked")
     ap.add_argument("--fake-hours", type=float, help="with --fake: booked in that many hours ago")
+    ap.add_argument("--fake-empty", action="store_true", help="with --fake: nothing booked today yet")
+    ap.add_argument("--fake-fail-out", action="store_true", help="with --fake: every Gehen fails")
+    ap.add_argument("--no-alarms", action="store_true", help="no alarm windows, no automatic Gehen")
     ap.add_argument("--port", type=int, default=PORT)
     args = ap.parse_args()
-    booking = Booking(FakePrimeWeb(args.fake_hours) if args.fake else RealPrimeWeb())
+    source = (FakePrimeWeb(args.fake_hours, empty=args.fake_empty, fail_out=args.fake_fail_out)
+              if args.fake else RealPrimeWeb())
+    booking = Booking(source)
     threading.Thread(target=poll, args=(booking,), daemon=True).start()
-    uvicorn.run(create_app(booking), host="127.0.0.1", port=args.port, log_level="warning")
+    server = uvicorn.Server(uvicorn.Config(create_app(booking), host="127.0.0.1", port=args.port, log_level="warning"))
+    if args.no_alarms:
+        server.run()
+        return
+    threading.Thread(target=server.run, daemon=True).start()   # Qt wants the main thread
+    signal.signal(signal.SIGINT, signal.SIG_DFL)                # Ctrl+C still ends it from a console
+    import alarms
+    alarms.run(booking)
 
 
 if __name__ == "__main__":

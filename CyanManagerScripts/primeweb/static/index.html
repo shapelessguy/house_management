@@ -40,8 +40,9 @@
 
   .counter { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
     padding: 6px 12px 8px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
-  .head { display: flex; align-items: center; gap: 10px; }
-  .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-left: auto; }
+  .head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .head .time { flex: none; }
+  .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-left: auto; min-width: 0; flex: 0 1 auto; }
   .unused-title { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .pill { font-size: 11px; font-weight: 600; padding: 0 8px; white-space: nowrap; border-radius: 999px; background: var(--panel2); color: var(--muted);
     display: inline-flex; align-items: center; gap: 5px; }
@@ -49,7 +50,7 @@
   .pill.in { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
   .pill.fake { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
   .pill.fake::before { display: none; }
-  #read { font-size: 11px; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--mono); }
+  #read { font-size: 11px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--mono); }
   #read:hover { color: var(--cyan); }
   #read.err { color: var(--err); }
 
@@ -183,9 +184,10 @@ function render() {
   const read = $("read");
   read.className = s.error ? "err" : "";
   read.textContent = s.busy ? (s.busy === "refresh" ? "reading…" : "booking…")
-    : s.error ? "Prime Web: " + s.error.split("\n")[0].slice(0, 60)
+    : s.error ? "disconnected"
     : s.read_at ? "read " + clock(s.read_at) : "reading…";
-  read.title = s.error || ("Read Prime Web now" + (s.next_read_at ? ` (next by itself ${clock(s.next_read_at)})` : ""));
+  read.title = s.error ? `Prime Web not reachable${s.read_at ? " (last read " + clock(s.read_at) + ")" : ""}; a click tries again:\n\n${s.error}`
+    : "Read Prime Web now" + (s.next_read_at ? ` (next by itself ${clock(s.next_read_at)})` : "");
 
   for (const dir of ["in", "out"]) {
     const b = $(dir);
