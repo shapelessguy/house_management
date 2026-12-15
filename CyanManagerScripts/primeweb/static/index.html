@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prime Web · CyanManager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#0d1117">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --panel2: #1b2330; --line: #263040;
+    --text: #dbe4ee; --muted: #8b98a8; --cyan: #22d3ee; --err: #f2777a; --amber: #f0b45e; --green: #3ddc97;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }      /* over .pill's display: the hidden ones stay hidden */
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); overflow: hidden;
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; padding: 8px; gap: 8px; }
+
+  .buttons { display: flex; gap: 8px; flex: 0 0 auto; }
+  button.book { width: 84px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
+    color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    transition: border-color .15s, background .15s, opacity .15s; }
+  button.book svg { width: 26px; height: 26px; }
+  button.book .sub { font-size: 11px; font-weight: 400; color: var(--muted); }
+  #in  { --c: var(--green); }
+  #out { --c: var(--amber); }
+  button.book:not(:disabled) { border-color: var(--c); color: var(--c); }
+  button.book:not(:disabled):hover { background: color-mix(in srgb, var(--c) 12%, var(--panel)); }
+  button.book:disabled { cursor: default; opacity: .45; }
+  button.book.working { opacity: 1; border-color: var(--c); color: var(--c); }
+  button.book.working svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .counter { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 6px 12px 8px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .head { display: flex; align-items: center; gap: 10px; }
+  .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-left: auto; }
+  .unused-title { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .pill { font-size: 11px; font-weight: 600; padding: 0 8px; white-space: nowrap; border-radius: 999px; background: var(--panel2); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 5px; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.in { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+  .pill.fake { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+  .pill.fake::before { display: none; }
+  #read { font-size: 11px; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--mono); }
+  #read:hover { color: var(--cyan); }
+  #read.err { color: var(--err); }
+
+  .time { font-family: var(--mono); font-size: 36px; font-weight: 600; line-height: 1.1; letter-spacing: .02em;
+    font-variant-numeric: tabular-nums; }
+  .time .sec { color: var(--muted); font-size: 20px; }
+  body.in .time { color: var(--green); }
+  .facts { display: flex; gap: 12px; font-size: 12px; align-items: baseline; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .facts b { color: var(--text); font-weight: 600; font-family: var(--mono); }
+  .facts b.neg { color: var(--amber); }
+  .facts b.pos { color: var(--green); }
+  .bar { height: 4px; border-radius: 2px; background: var(--panel2); overflow: hidden; margin-top: 4px; }
+  .bar div { height: 100%; width: 0; background: var(--cyan); }
+  body.in .bar div { background: var(--green); }
+  #limit { font-weight: 600; }
+  #bookErr { color: var(--err); font-weight: 600; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+  body[data-level=warn] .time, body[data-level=warn] #limit { color: var(--amber); }
+  body[data-level=max] .time, body[data-level=max] #limit { color: var(--err); }
+  body[data-level=max] .bar div { background: var(--err); }
+</style>
+</head>
+<body>
+  <div class="buttons">
+    <button class="book" id="in" disabled title="Book KOMMEN now">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+      Kommen
+    </button>
+    <button class="book" id="out" disabled title="Book GEHEN now">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+      Gehen
+    </button>
+  </div>
+
+  <div class="counter">
+    <div class="head">
+      <div class="time" id="time" title="Booked today">--:--<span class="sec">:--</span></div>
+      <div class="pills">
+        <span class="pill" id="status">…</span>
+        <span class="pill fake" id="fake" hidden>simulated</span>
+        <button id="read" title="Read Prime Web now">reading…</button>
+      </div>
+    </div>
+    <div>
+      <div class="facts">
+        <span>Saldo <b id="saldo">–</b></span>
+        <span>of <b id="target">–</b></span>
+        <span id="sinceWrap">since <b id="since">–</b></span>
+        <span id="limit" hidden></span>
+        <span id="bookErr" hidden></span>
+      </div>
+      <div class="bar"><div id="bar"></div></div>
+    </div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+const STATE_EVERY = 20_000;          // this page asks the local server; the server asks Prime Web every 5 min
+let state = null, clockSkew = 0;     // server time - this page's time, in seconds
+
+const hm = min => { const s = min < 0 ? "-" : ""; min = Math.abs(Math.round(min));
+  return `${s}${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`; };
+const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function nowMinutes() {              // minutes after local midnight, with seconds
+  const d = new Date(Date.now() + clockSkew * 1000);
+  return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+}
+
+// What Prime Web credits: a stretch booked in for more than 5 h loses 30 min (lunch),
+// the day no more than 10 h. Past 9 h the page warns.
+const LUNCH_AFTER = 300, LUNCH = 30, DAY_MAX = 600, WARN_FROM = 540;
+const credit = d => d - Math.min(LUNCH, Math.max(0, d - LUNCH_AFTER));
+
+function worked() {                  // credited minutes today, with seconds
+  if (!state || !state.loaded) return null;
+  let m = 0;
+  for (const r of state.rows) {
+    if (r.in == null) continue;
+    const end = r.out != null ? r.out : (state.booked_in ? nowMinutes() : null);
+    if (end != null && end >= r.in) m += credit(end - r.in);
+  }
+  return Math.min(DAY_MAX, m);
+}
+
+function maxReachedAt(w) {           // when, staying in, the 10 h are full (minutes after midnight)
+  if (!state.booked_in || state.open_since_min == null || w >= DAY_MAX) return null;
+  const now = nowMinutes(), open = now - state.open_since_min;
+  let left = DAY_MAX - w, t = now;
+  if (open < LUNCH_AFTER + LUNCH) {  // the lunch pause still ahead or running: it adds its rest
+    const toLunch = Math.max(0, LUNCH_AFTER - open);
+    if (left > toLunch) t += LUNCH - Math.max(0, open - LUNCH_AFTER);
+  }
+  return t + left;
+}
+
+function tick() {
+  const w = worked();
+  if (w == null) return;
+  const secs = Math.floor(w * 60);
+  const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = secs % 60;
+  $("time").innerHTML = `${h}:${String(m).padStart(2, "0")}<span class="sec">:${String(s).padStart(2, "0")}</span>`;
+  const saldo = w - state.target_min;
+  const sb = $("saldo");
+  sb.textContent = (saldo > 0 ? "+" : "") + hm(saldo);
+  sb.className = saldo < 0 ? "neg" : "pos";
+  $("bar").style.width = Math.min(100, 100 * w / state.target_min) + "%";
+  const level = w >= DAY_MAX ? "max" : w >= WARN_FROM ? "warn" : "";
+  document.body.dataset.level = level;
+  const end = maxReachedAt(w);
+  $("time").title = level === "max" ? "10 h booked: more is not booked"
+    : "Booked today (5 h at a stretch: 30 min less for lunch; at most 10 h)";
+  $("limit").hidden = !level;
+  $("limit").textContent = level === "max" ? "max 10 h" : end != null ? "10 h at " + hm(end) : "over 9 h";
+}
+
+function render() {
+  const s = state;
+  document.body.classList.toggle("in", !!s.booked_in);
+  $("fake").hidden = !s.fake;
+  const st = $("status");
+  st.className = "pill" + (s.booked_in ? " in" : "");
+  st.textContent = !s.loaded ? "unknown" : s.booked_in ? "in" : "out";
+  $("target").textContent = hm(s.target_min);
+  $("sinceWrap").hidden = !(s.booked_in && s.open_since_min != null);
+  if (s.open_since_min != null) $("since").textContent = hm(s.open_since_min);
+
+  const be = $("bookErr");
+  be.hidden = !s.book_error;
+  be.textContent = s.book_error ? "booking failed" : "";
+  be.title = s.book_error || "";
+  const read = $("read");
+  read.className = s.error ? "err" : "";
+  read.textContent = s.busy ? (s.busy === "refresh" ? "reading…" : "booking…")
+    : s.error ? "Prime Web: " + s.error.split("\n")[0].slice(0, 60)
+    : s.read_at ? "read " + clock(s.read_at) : "reading…";
+  read.title = s.error || ("Read Prime Web now" + (s.next_read_at ? ` (next by itself ${clock(s.next_read_at)})` : ""));
+
+  for (const dir of ["in", "out"]) {
+    const b = $(dir);
+    const applies = s.loaded && (dir === "in" ? !s.booked_in : s.booked_in);
+    b.classList.toggle("working", s.busy === dir);
+    b.disabled = !applies || !!s.busy;
+  }
+  if (!s.loaded) { $("time").innerHTML = '--:--<span class="sec">:--</span>'; return; }
+  tick();
+}
+
+function take(s) {
+  state = s;
+  clockSkew = s.now - Date.now() / 1000;
+  render();
+}
+
+async function load() {
+  try { take(await (await fetch("/api/state")).json()); }
+  catch { $("read").className = "err"; $("read").textContent = "server not reachable"; }
+}
+
+async function post(path, busy) {
+  if (state) { state.busy = busy; render(); }
+  try {
+    const r = await fetch(path, { method: "POST" });
+    take(await r.json());
+  } catch { await load(); }
+}
+
+$("in").onclick  = () => post("/api/book/in", "in");
+$("out").onclick = () => post("/api/book/out", "out");
+$("read").onclick = () => post("/api/refresh", "refresh");
+
+load();
+setInterval(load, STATE_EVERY);
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
