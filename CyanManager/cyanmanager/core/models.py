@@ -173,26 +173,31 @@ class LaunchSpec:
     """The application's program on one OS, as the old path + arguments + proc_name:
     what Start runs, and what is looked for to tell it is running (program.py).
     An installed entry (InstalledApp.id) or a command line; `process` names the
-    process it runs as, when the command does not say it."""
+    process it runs as, when the command does not say it. `stop`: a command Stop runs
+    instead of ending its processes (wsl --shutdown, a script's --close...)."""
     entry: str = ""
     command: list[str] = field(default_factory=list)
     cwd: str = ""
     elevated: bool = False
     process: str = ""
     args: list[str] = field(default_factory=list)   # given to an installed entry (a folder to open...)
+    stop: list[str] = field(default_factory=list)
 
     @property
     def empty(self) -> bool:
         return not (self.entry or self.command)
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        if not self.stop:       # saved only when set: profiles without it stay as they were
+            del d["stop"]
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "LaunchSpec":
         return cls(entry=d.get("entry", ""), command=list(d.get("command", [])),
                    cwd=d.get("cwd", ""), elevated=bool(d.get("elevated", False)), process=d.get("process", ""),
-                   args=list(d.get("args", [])))
+                   args=list(d.get("args", [])), stop=list(d.get("stop", [])))
 
 
 @dataclass

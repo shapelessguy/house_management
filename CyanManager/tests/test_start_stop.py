@@ -100,3 +100,39 @@ def test_a_window_shown_after_a_splash_that_closes_is_placed_too(cm):
     wl.append(WindowInfo("dialog", "Friends", "org.kde.kcalc", 900, Rect(0, 0, 200, 100), "DP-1"))
     time.sleep(0.6)
     assert next(x for x in wl if x.id == "main").rect == moved
+
+
+def test_an_application_with_a_stop_command_is_stopped_by_it_not_ended(cm):
+    """wsl --shutdown and the like: Stop runs the command and waits for the application to be
+    down; its processes are not ended. Saved only when set."""
+    from cyanmanager.core.models import ProcessInfo
+    procs = cm.platform.processes.process_list
+    procs.append(ProcessInfo(500, "vmmemWSL", "", ()))
+    spec = LaunchSpec(command=["wsl.exe", "-d", "Ubuntu", "--exec", "sleep", "infinity"], process="vmmemWSL",
+                      stop=["wsl.exe", "--shutdown"])
+    cm.store.put_app(AppDefinition("WSL", launch={"linux": spec}))
+    assert cm.store.get_app("WSL").launch["linux"].stop == ["wsl.exe", "--shutdown"]   # kept through a save
+
+    launch = cm.platform.launcher.launch
+    def run(s):                     # the stop command takes the VM down
+        if s.command == ["wsl.exe", "--shutdown"]:
+            procs[:] = [p for p in procs if p.pid != 500]
+        return launch(s)
+    cm.platform.launcher.launch = run
+    r = cm.stop_app("WSL")
+    assert r == {"closed": 0, "terminated": [], "left": [], "stop": ["wsl.exe", "--shutdown"]}
+    assert cm.platform.launcher.launched[-1].command == ["wsl.exe", "--shutdown"]
+    assert not next(a for a in cm.scan().apps if a.name == "WSL").running
+
+
+def test_a_stop_command_that_does_not_take_it_down_says_what_is_left(cm):
+    from cyanmanager.core.models import ProcessInfo
+    cm.platform.processes.process_list.append(ProcessInfo(501, "stubborn", "", ()))
+    cm.store.put_app(AppDefinition("Stubborn", launch={"linux": LaunchSpec(command=["x"], process="stubborn", stop=["true"])}))
+    cm.stop_wait = 0.3
+    assert cm.stop_app("Stubborn")["left"] == [501]
+
+
+def test_the_stop_command_is_not_written_when_empty():
+    assert "stop" not in LaunchSpec(command=["x"]).to_dict()
+    assert LaunchSpec.from_dict({"command": ["x"], "stop": ["y", "--close"]}).stop == ["y", "--close"]

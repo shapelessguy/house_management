@@ -337,3 +337,19 @@ def test_a_mangohud_config_of_the_users_is_left_alone(tmp_path):
     conf.write_text("fps_only\n")
     readings, notes = MangoHudFps(tmp_path / "logs", conf).read()
     assert readings == [] and "not CyanManager's" in notes[0] and conf.read_text() == "fps_only\n"
+
+
+def test_fps_off_leaves_the_framerate_sources_unread():
+    """A PC without games (Monitoring's "FPS" off): its FPS source is not even asked (on
+    Windows, the admin helper), so nothing is said about it either."""
+    class Fps:
+        title, fps = "FPS", True
+        def read(self):
+            raise AssertionError("read although FPS is off")
+    class Fine:
+        title = "System"
+        def read(self):
+            return [{"id": "cpu:load", "group": "CPU", "name": "CPU", "unit": "%", "value": 1.0}], []
+    assert Combined(Fps(), Fine()).read(fps=False) == ([{"id": "cpu:load", "group": "CPU", "name": "CPU", "unit": "%", "value": 1.0}], [])
+    readings, notes = Combined(Fps(), Fine()).read()
+    assert len(readings) == 1 and notes and notes[0].startswith("FPS:")

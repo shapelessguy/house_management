@@ -38,6 +38,8 @@ class HardwareMonitorService(BaseService):
         Param("History", "integer", "minutes of readings kept", default=60),
         Param("Plugins", "string", "Python scripts with fetch(), for other machines' sensors, "
               "separated by ; (empty: none)", required=False, default=""),
+        Param("FPS", "boolean", "read a game's framerate (on Windows through the admin helper); "
+              "off: not read, nothing asked", default=True),
     )
 
     def __init__(self, cm, sensors: "SensorsBackend | None"):
@@ -131,7 +133,7 @@ class HardwareMonitorService(BaseService):
 
     def tick(self) -> None:
         start = time.thread_time()
-        readings, notes = self.sensors.read()
+        readings, notes = self.sensors.read() if self.setting("FPS") else self.sensors.read(fps=False)
         cost = (time.thread_time() - start) * 1000
         # each plugin's last answer (its fetch() runs in its own thread: not this one's cost);
         # what goes wrong with one: in the log (plugin.py)

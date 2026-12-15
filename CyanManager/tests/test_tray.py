@@ -64,3 +64,11 @@ def test_server_thread_port_taken_is_an_error(cm):
         server = ServerThread(cm, "127.0.0.1", busy.getsockname()[1])
         with pytest.raises(RuntimeError, match="already running"):
             server.start(timeout=20)
+
+
+def test_restart_starts_the_same_command_again():
+    from cyanmanager.tray import restart_command
+    assert restart_command([r"C:\x\cyanmanager\__main__.py", "tray"], r"C:\venv\python.exe") == \
+        [r"C:\venv\python.exe", "-m", "cyanmanager", "tray"]
+    assert restart_command(["/x/cyanmanager/__main__.py", "tray", "--port", "9000"], "/venv/python") == \
+        ["/venv/python", "-m", "cyanmanager", "tray", "--port", "9000"]

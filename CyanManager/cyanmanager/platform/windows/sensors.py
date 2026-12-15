@@ -174,6 +174,7 @@ class PresentMon:
 class Helper:
     """PresentMon, read by the admin helper."""
     title = "FPS"
+    fps = True
 
     def __init__(self, helper):
         self.helper = helper

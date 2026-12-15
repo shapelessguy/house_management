@@ -44,9 +44,12 @@ class Combined:
     def __init__(self, *sources: Source):
         self.sources = sources
 
-    def read(self) -> tuple[list[dict], list[str]]:
+    def read(self, fps: bool = True) -> tuple[list[dict], list[str]]:
+        """`fps` False: the framerate's sources (their `fps` True) are not read at all."""
         readings, notes = [], []
         for s in self.sources:
+            if not fps and getattr(s, "fps", False):
+                continue
             try:
                 r, n = s.read()
             except Exception as e:

@@ -58,6 +58,12 @@
   .chip.off { opacity: .4; }
   .chip.off i { background: none !important; box-shadow: 0 0 0 1px currentColor inset; }
   .chip.gone .v { color: var(--muted); font-weight: 400; font-size: 12px; }
+  /* many lines (every CPU core...): the legend in columns, smaller, so the plot keeps its room */
+  .graph.many .ghead { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); grid-auto-rows: max-content;
+    column-gap: 12px; row-gap: 1px; max-height: 45%; overflow-y: auto; flex: none; scrollbar-width: none; }
+  .graph.many .ghead::-webkit-scrollbar { display: none; }      /* still scrolls with the wheel */
+  .graph.many .chip { font-size: 11px; gap: 4px; }
+  .graph.many .chip .v { font-size: 11px; min-width: 0 !important; }
   canvas { display: block; width: 100%; cursor: crosshair; }
   /* Auto height: the graphs share the window's height, each row as tall as the others */
   body.auto-h { display: flex; flex-direction: column; overflow: hidden; }
@@ -125,6 +131,8 @@
 <main id="graphs"></main>
 <aside id="panel"></aside>
 <script>
+const PAGE_LOADED = Date.now();     // app icons are cached for one page load, not across
+const MANY = 4;                     // a graph with more lines than this has its legend in columns
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -240,10 +248,11 @@ function layout() {
   }
   for (const g of cfg.graphs) {
     const el = document.createElement("section");
-    el.className = "graph" + (editing === g.uid ? " editing" : "");
+    const many = g.sensors.length > MANY, short = many ? shortNames(g) : null;
+    el.className = "graph" + (many ? " many" : "") + (editing === g.uid ? " editing" : "");
     el.dataset.uid = g.uid;
     el.innerHTML = `<span class="title" title="${esc(g.title)}">${esc(g.title)}</span><div class="ghead">${g.sensors.map((s) => `
-      <span class="chip${shown(g, s.id) ? "" : " off"}" data-id="${esc(s.id)}"><i style="background:${esc(s.color)}"></i><span class="nm">${esc(chipName(g, s.id))}</span>
+      <span class="chip${shown(g, s.id) ? "" : " off"}" data-id="${esc(s.id)}"><i style="background:${esc(s.color)}"></i><span class="nm">${esc(many ? short.get(s.id) : chipName(g, s.id))}</span>
       <span class="v" style="min-width:${WIDTH[names.get(s.id)?.unit] ?? 8}ch"></span></span>`).join("")}</div><canvas></canvas>`;
     box.appendChild(el);
     // a click on a legend entry shows or hides its line; a double click shows only it (again: all)
@@ -274,6 +283,19 @@ function setShown(g, on) {
   localStorage.setItem("hidden", JSON.stringify([...hidden]));
   for (const chip of document.querySelectorAll(`.graph[data-uid="${g.uid}"] .chip`)) chip.classList.toggle("off", !shown(g, chip.dataset.id));
   draw();
+}
+
+function shortNames(g) {
+  // a legend in columns: the words every line's name has ("usage" in "CPU1 usage", "CPU2 usage"...)
+  // are left out too; a renamed line keeps its name
+  const words = new Map(g.sensors.map((s) => [s.id, chipName(g, s.id).split(/\s+/)]));
+  const auto = g.sensors.filter((s) => !cfg.names?.[s.id]).map((s) => words.get(s.id).map((w) => w.toLowerCase()));
+  const common = auto.length > 1 ? new Set(auto[0].filter((w) => auto.every((ws) => ws.includes(w)))) : new Set();
+  return new Map(g.sensors.map((s) => {
+    if (cfg.names?.[s.id]) return [s.id, cfg.names[s.id]];
+    const kept = words.get(s.id).filter((w) => !common.has(w.toLowerCase())).join(" ");
+    return [s.id, kept || words.get(s.id).join(" ")];
+  }));
 }
 
 function chipName(g, id) {
@@ -657,7 +679,7 @@ function renderApps(list) {
       b.dataset.name = a.name;
       const img = document.createElement("img");
       img.alt = "";
-      img.src = `/api/apps/${encodeURIComponent(a.name)}/icon`;
+      img.src = `/api/apps/${encodeURIComponent(a.name)}/icon?v=${PAGE_LOADED}`;   // an icon changed since: seen at the next load
       img.onerror = () => img.removeAttribute("src");
       b.append(img);
       b.onclick = () => toggleApp(b);

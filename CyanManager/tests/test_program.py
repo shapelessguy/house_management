@@ -34,6 +34,10 @@ def test_runs_as_names_the_process():
     assert runs(proxy, P(1, "chrome.exe"), WIN) and not runs(proxy, P(1, "chrome_proxy.exe"), WIN)
     entry = program_of(LaunchSpec(entry="Spotify", process="Spotify.exe"), WIN)
     assert runs(entry, P(1, "Spotify.exe"), WIN)
+    # a launcher script (wsl_hidden.py starting WSL): running is the process it names, not the script
+    hidden = program_of(LaunchSpec(command=["C:/venv/pythonw.exe", "C:/s/wsl_hidden.py", "-d", "U"], process="vmmemWSL"), WIN)
+    assert runs(hidden, P(1, "vmmemWSL"), WIN)
+    assert not runs(hidden, P(2, "pythonw.exe", "C:/venv/pythonw.exe", "C:/venv/pythonw.exe", "C:/s/wsl_hidden.py", "-d", "U"), WIN)
 
 
 def test_an_installed_entry_runs_its_exec():

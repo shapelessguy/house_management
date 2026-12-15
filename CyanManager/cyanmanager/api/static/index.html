@@ -1152,6 +1152,7 @@ function appDetail(box, a) {
       ${ifield("Args", input('data-f="args"', joinWords(progArgs(l)), "mono"))}
       <div class="row2">${ifield("Folder", input('data-f="cwd"', l.cwd, "mono"))}
       ${ifield("Process", input('data-f="process"', l.process, "mono", "if not the program's"))}</div>
+      ${ifield("Stop", input('data-f="stop" title="Stop runs this instead of ending the program (wsl --shutdown, a script\'s --close...)"', joinWords(l.stop), "mono", "empty: Stop ends the program"))}
       <div class="chks"><label class="chk"><input type="checkbox" data-f="elevated" ${l.elevated ? "checked" : ""} title="Saving a new or changed program to run as administrator asks for the password, to register it">Run as administrator</label>
       <label class="chk"><input type="checkbox" data-f="startup" ${startupOn(def) ? "checked" : ""} title="On ${osKey}: each OS has its own">Start with CyanManager</label>
       <label class="chk"><input type="checkbox" data-f="monitor" ${monitorOn(def) ? "checked" : ""} title="Its icon in Monitoring's top row on ${osKey} (each OS has its own): green while it runs, a click starts or shuts it down">Show in Monitoring</label></div></div>
@@ -1203,6 +1204,7 @@ function appDetail(box, a) {
     else if (hit) { L.entry = hit.id; L.command = []; L.args = args; }
     else { L.entry = ""; L.command = [...words(prog), ...args]; L.args = []; }
     L.elevated = F("elevated").checked; L.cwd = F("cwd").value.trim(); L.process = F("process").value.trim();
+    const stopCmd = words(F("stop").value.trim()); if (stopCmd.length) L.stop = stopCmd; else delete L.stop;
     M.title = F("title").value.trim(); delete M.title_include; delete M.title_exclude;
     d.startup = { ...(d.startup && typeof d.startup === "object" ? d.startup : {}), [osKey]: F("startup").checked };
     d.monitor = { ...(d.monitor && typeof d.monitor === "object" ? d.monitor : {}), [osKey]: F("monitor").checked };

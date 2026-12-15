@@ -149,6 +149,7 @@ class MangoHudFps:
     what it says, kept when the game ends (its last values). The logs before the last one,
     and MangoHud's summaries, are deleted: one game's log at most is kept."""
     title = "MangoHud"
+    fps = True
 
     def __init__(self, folder: Path = MANGOHUD_LOGS, conf: Path = MANGOHUD_CONF):
         self.folder, self.conf = folder, conf

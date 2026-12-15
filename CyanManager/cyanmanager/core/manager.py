@@ -365,13 +365,19 @@ class CyanManager:
                     end = time.monotonic() + self.place_follow
                 placed |= ids
 
+    stop_wait = 20.0        # how long an application's own stop command is given to take it down
+
     def stop_app(self, name: str, grace: float = 3.0) -> dict:
         """Close its windows (as their close button does); whatever of it still runs after
-        `grace` seconds is ended, politely then by force."""
-        self._app(name)
+        `grace` seconds is ended, politely then by force. An application with a stop command
+        (LaunchSpec.stop) has that run instead, and is waited for to be down."""
+        app = self._app(name)
         st = next((a for a in self.scan().apps if a.name == name), None)
         if st is None or not st.running:
             return {"closed": 0, "terminated": [], "left": []}
+        spec = app.launcher(self.platform.key)
+        if spec.stop:
+            return self._stop_by_command(name, spec)
         closed = 0
         for w in st.windows:
             try:
@@ -387,6 +393,19 @@ class CyanManager:
             alive = self.platform.processes.alive(pids)
         left = self.platform.processes.terminate(alive) if alive else []
         return {"closed": closed, "terminated": [p for p in alive if p not in left], "left": left}
+
+    def _stop_by_command(self, name: str, spec: LaunchSpec) -> dict:
+        if self.platform.launcher is None:
+            raise ProfileError("this platform cannot start programs yet")
+        self.platform.launcher.launch(LaunchSpec(command=list(spec.stop), cwd=spec.cwd))
+        end = time.monotonic() + self.stop_wait
+        while True:
+            st = next((a for a in self.scan().apps if a.name == name), None)
+            if st is None or not st.running:
+                return {"closed": 0, "terminated": [], "left": [], "stop": list(spec.stop)}
+            if time.monotonic() >= end:
+                return {"closed": 0, "terminated": [], "left": list(st.pids), "stop": list(spec.stop)}
+            time.sleep(self.place_poll)
 
     def app_from_window(self, window_id: str, name: str | None = None, save: bool = True) -> AppDefinition:
         """Make an application of an open window, placed in the layout where the window is

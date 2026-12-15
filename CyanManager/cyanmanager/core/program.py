@@ -7,7 +7,7 @@ proc_name): the same description starts it and tells whether it is running.
 - a program (a file, or an installed entry, whose command gives the program): running
   when a process runs that file, or has that name;
 - `process` ("Runs as", the old proc_name) names the process when the command does not
-  say it: an entry that starts something else, a launcher that runs the real program...
+  say it: an entry that starts something else, a launcher (a script too) that runs the real program...
 
 Windows or not: a tray program or a script with no window is still running. What a run
 starts is the application's too (a wrapper script's program, a launcher's children).
@@ -54,6 +54,7 @@ def program_of(spec: LaunchSpec, rules: ProgramRules, entry_command: str = "") -
             names.add(rules.base_name(first))
     if spec.process:
         names = {rules.base_name(spec.process)}
+        script = ()             # a launcher script: what runs is the process named, not the script
     return Program(exe=exe, names=frozenset(n for n in names if n), script=script)
 
 

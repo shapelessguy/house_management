@@ -1,5 +1,5 @@
 """CyanManager in the tray: the web API and the profile's services (as `serve`), with an
-icon in the system tray to open the page, switch profile, start at login, or quit.
+icon in the system tray to open the page, switch profile, start at login, restart or quit.
 
 Qt's tray icon is the same on every OS (a StatusNotifierItem on KDE, the notification area
 on Windows): what differs (starting at login) is the platform's `autostart`.
@@ -10,7 +10,9 @@ SIGTERM at logout) stops the server, which stops the services and the admin help
 from __future__ import annotations
 
 import logging
+import os
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -69,6 +71,20 @@ class ServerThread:
         self.thread.join(timeout)
 
 
+def restart_command(argv: list[str] | None = None, executable: str | None = None) -> list[str]:
+    """The command this CyanManager was started with (python -m cyanmanager tray ...), to start it again."""
+    argv = sys.argv if argv is None else argv
+    return [executable or sys.executable, "-m", "cyanmanager", *argv[1:]]
+
+
+def start_again() -> None:
+    """A new CyanManager, on its own (not this one's child: it outlives it), started once this
+    one's server has let go of its port."""
+    flags = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
+    subprocess.Popen(restart_command(), cwd=os.getcwd(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, close_fds=True, **flags)   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+
+
 def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
     from PySide6.QtCore import QTimer
     from PySide6.QtGui import QAction, QActionGroup, QIcon
@@ -112,6 +128,12 @@ def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
             login.setChecked(cm.platform.autostart.enabled())
         login.toggled.connect(lambda on: on != cm.platform.autostart.enabled() and set_login(on))
     menu.addSeparator()
+    restarting = []
+
+    def restart() -> None:
+        restarting.append(True)
+        app.quit()
+    menu.addAction("Restart", restart)
     menu.addAction("Quit", app.quit)
 
     def switch(name: str) -> None:
@@ -166,6 +188,11 @@ def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
         app.exec()
     finally:
         tray.hide()
-        log.info("CyanManager stopping")
+        log.info("CyanManager %s", "restarting" if restarting else "stopping")
         server.stop()
+        if restarting:
+            try:
+                start_again()
+            except Exception:
+                log.exception("CyanManager did not start again")
     return 0
