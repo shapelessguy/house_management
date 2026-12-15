@@ -1859,7 +1859,6 @@ function renderServices() {
       <div class="name"><img class="rico" alt="" ${s.thumbnail ? `src="/api/services/${encodeURIComponent(s.name)}/thumbnail"` : ""}><div class="title"><span class="pill ${status}"><i></i>${SV_TEXT[status] || status}</span>${esc(s.name)}</div>
         <div class="meta">${esc(s.error || s.why || s.description)}</div></div>
       ${hasSettings ? `<button class="ico fold${unfolded ? " open" : ""}" data-fold title="${unfolded ? "Hide its settings" : "Show its settings"}">${CHEVRON}</button>` : ""}
-      ${s.page ? `<a class="btn" href="${esc(s.page)}" target="_blank" rel="noopener" title="Its page, in a new tab">Open</a>` : ""}
       ${s.log ? `<button data-log>${openLogs.has(s.name) ? "Hide log" : "Log"}</button>` : ""}
       ${canInstall ? `<button data-install ${s.installing ? "disabled" : ""}>Install</button>`
         : `<button data-restart ${s.running || s.error ? "" : "disabled"}>Restart</button>`}
