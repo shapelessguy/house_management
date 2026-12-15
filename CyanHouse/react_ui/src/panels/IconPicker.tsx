@@ -16,11 +16,24 @@ import { Icon } from "./icons";
 //          stored as "fluent:<name>" ("fluent:money-bag").
 // Or a picture of one's own (uploaded): shrunk here to a small PNG and
 // stored whole, as its data: URL.
+// Any of these can carry a badge: a second icon, smaller, in the bottom right
+// corner (a robot with a water drop): stored as "<icon>|<badge>".
 type IconSet = "line" | "color";
 type IconEntry = { name: string; category: string; tags: string; svg: string };
 
 const FILES: Record<IconSet, string> = { line: "tabler-icons.json", color: "fluent-icons.json" };
 const FLUENT = "fluent:";
+const BADGE = "|";
+
+// Drawn here, in Fluent's flat style, for what the set has no emoji for;
+// offered among the colour icons (stored as "fluent:<name>" like them).
+const EXTRA_COLOR: IconEntry[] = [{
+  name: "grease-filter", category: "Objects", tags: "grease filter hood mesh kitchen extractor",
+  svg: '<rect x="2" y="3" width="28" height="26" rx="3" fill="#9b9b9b"/><rect x="5" y="6" width="22" height="20" rx="1" fill="#d3d3d3"/>'
+    + '<path fill="#998ea4" d="M8 6h1v20H8zm3 0h1v20h-1zm3 0h1v20h-1zm3 0h1v20h-1zm3 0h1v20h-1zm3 0h1v20h-1z'
+    + 'M5 9h22v1H5zm0 3h22v1H5zm0 3h22v1H5zm0 3h22v1H5zm0 3h22v1H5zm0 3h22v1H5z"/>'
+    + '<rect x="13" y="27" width="6" height="2" rx="1" fill="#636363"/>',
+}];
 
 const loading: Partial<Record<IconSet, Promise<Map<string, IconEntry>>>> = {};
 
@@ -28,10 +41,21 @@ function loadSet(set: IconSet): Promise<Map<string, IconEntry>> {
   // Under the app's base (/ui/ behind nginx), not the site's root.
   return loading[set] ??= fetch(import.meta.env.BASE_URL + FILES[set])
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((d: { icons: [string, string, string, string][] }) =>
-      new Map(d.icons.map(([name, category, tags, svg]) => [name, { name, category, tags, svg }])))
+    .then((d: { icons: [string, string, string, string][] }) => {
+      const map = new Map(d.icons.map(([name, category, tags, svg]) => [name, { name, category, tags, svg }]));
+      if (set === "color") for (const e of EXTRA_COLOR) map.set(e.name, e);
+      return map;
+    })
     .catch((e) => { delete loading[set]; throw e; });   // a later call tries again
 }
+
+/** A stored icon's own icon and its badge ("" for none). */
+function splitBadge(icon: string): [string, string] {
+  const i = icon.indexOf(BADGE);
+  return i < 0 ? [icon, ""] : [icon.slice(0, i), icon.slice(i + 1)];
+}
+/** A badge needs an icon to sit on: without one it goes too. */
+const joinBadge = (main: string, badge: string) => (main && badge ? main + BADGE + badge : main);
 
 function useIconSet(set: IconSet | null): Map<string, IconEntry> | null {
   const [icons, setIcons] = useState<{ set: IconSet; map: Map<string, IconEntry> } | null>(null);
@@ -100,8 +124,21 @@ function Svg({ set, svg, fit = false }: { set: IconSet; svg: string; fit?: boole
   );
 }
 
-/** A stored icon, drawn from its set; an old emoji shows as it is. */
+/** A stored icon, drawn from its set; an old emoji shows as it is. With a
+ *  badge: the icon a little smaller, a round bite out of its corner, and
+ *  the badge in that (styles.css, .cat-badged). */
 export function CatIcon({ icon }: { icon: string }) {
+  const [main, badge] = splitBadge(icon);
+  if (badge) return (
+    <span className="cat-icon cat-badged">
+      <span className="cat-badged-main"><OneIcon icon={main} /></span>
+      <span className="cat-badged-badge"><OneIcon icon={badge} /></span>
+    </span>
+  );
+  return <OneIcon icon={icon} />;
+}
+
+function OneIcon({ icon }: { icon: string }) {
   const parsed = parse(icon);
   const icons = useIconSet(parsed?.set ?? null);
   if (!icon) return null;
@@ -121,11 +158,14 @@ const BATCH = 300;
 
 /** A button showing the current icon; tapped, a box with the two sets
  *  (line / colour), a search over the shown one (names, tags and groups),
- *  and a grid of every match — the whole set when nothing is typed. */
+ *  and a grid of every match — the whole set when nothing is typed. Above
+ *  them, what a pick sets: the icon itself or its badge. */
 export function IconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
   const { t } = useT();
+  const [main, badge] = splitBadge(value);
   const [open, setOpen] = useState(false);
-  const [set, setSet] = useState<IconSet>(() => parse(value)?.set ?? "color");
+  const [target, setTarget] = useState<"main" | "badge">("main");
+  const [set, setSet] = useState<IconSet>(() => parse(main)?.set ?? "color");
   const [query, setQuery] = useState("");
   const icons = useIconSet(open ? set : null);
   const [limit, setLimit] = useState(BATCH);
@@ -177,9 +217,22 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (icon
     return () => seen.disconnect();
   }, [limit, matches.length]);
 
-  const pick = (icon: string) => { onChange(icon); setOpen(false); };
-  const current = parse(value);
+  // A badge on a badge is not a thing: picking one keeps only its own icon.
+  const pick = (icon: string) => {
+    const one = splitBadge(icon)[0];
+    onChange(target === "badge" ? joinBadge(main, one) : joinBadge(one, badge));
+    setOpen(false);
+  };
+  const current = parse(target === "badge" ? badge : main);
   const content = <>
+    <span className="icon-picker-sets">
+      {(["main", "badge"] as const).map((x) => (
+        <button type="button" key={x} className={x === target ? "active" : ""} disabled={x === "badge" && !main}
+                onClick={() => setTarget(x)}>
+          {t(x === "main" ? "fin_icon" : "fin_icon_badge")}
+        </button>
+      ))}
+    </span>
     <span className="icon-picker-sets">
       {(["color", "line"] as IconSet[]).map((s) => (
         <button type="button" key={s} className={s === set ? "active" : ""} onClick={() => setSet(s)}>
@@ -220,7 +273,8 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (icon
   return (
     <span className="icon-picker" ref={box}>
       <button type="button" ref={btn} className={"ghost icon-picker-btn" + (open ? " active" : "")}
-              title={!value ? t("fin_icon_none") : value.startsWith(IMAGE) ? t("fin_icon_uploaded") : value} onClick={() => setOpen(!open)}>
+              title={!value ? t("fin_icon_none") : main.startsWith(IMAGE) ? t("fin_icon_uploaded") : value}
+              onClick={() => { if (!open) setTarget("main"); setOpen(!open); }}>
         {value ? <CatIcon icon={value} /> : <span className="muted">—</span>}
       </button>
       {open && !phone && <Floating anchor={btn} ref={pop} className="icon-picker-pop" maxHeight={460}>{content}</Floating>}

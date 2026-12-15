@@ -53,12 +53,30 @@ export type CatTree<T extends TreeItem> = ReturnType<typeof useCategoryTree<T>>;
 /** One list over the page: a dialog on a wide screen, the whole screen with
  *  a back bar on a phone. Back closes it either way. `action` sits at the
  *  title's right (a "+" for a new one). */
-export function FinSheet({ title, onClose, action, wide, children }: {
-  title: string; onClose: () => void; action?: ReactNode; wide?: boolean; children: ReactNode;
+export function FinSheet({ title, onClose, action, wide, bottom, children }: {
+  title: string; onClose: () => void; action?: ReactNode; wide?: boolean;
+  /** On a phone: a sheet over the bottom of the screen (at most 400px), not
+   *  a whole page; a tap above it closes it. For something short to read. */
+  bottom?: boolean;
+  children: ReactNode;
 }) {
   const { t } = useT();
   const narrow = usePhone();
   useBackToClose(onClose);
+  if (narrow && bottom) return (
+    <div className="modal-backdrop fin-bottom-backdrop" onClick={onClose}>
+      <div className="fin-bottom-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="fin-sheet-head">
+          <h4>{title}</h4>
+          {action}
+          <button className="ghost icon-only" title={t("close")} aria-label={t("close")} onClick={onClose}>
+            <Icon name="close" size={16} className="" />
+          </button>
+        </div>
+        <div className="fin-sheet-body">{children}</div>
+      </div>
+    </div>
+  );
   if (narrow) return (
     <div className="modal-backdrop settings-full">
       <div className="settings-full-page fin-sheet-page">
@@ -146,7 +164,7 @@ function flatten<T extends TreeItem>(cats: T[], parent: number | null, depth: nu
  *  parents). Saved on drop. Archived ones (with whatever sits under them)
  *  wait in a closed drawer at the bottom. `form` is a card's edit form while
  *  it is open. */
-export function CategoryCards<T extends TreeItem>({ cats, actions, form, onMove, badge, detail }: {
+export function CategoryCards<T extends TreeItem>({ cats, actions, form, onMove, badge, detail, onOpen }: {
   cats: T[]; actions?: (id: number) => ReactNode; form?: (cat: T) => ReactNode;
   /** Without it the cards only show (no dragging). */
   onMove?: (parent: number | null, ids: number[]) => Promise<unknown>;
@@ -154,6 +172,9 @@ export function CategoryCards<T extends TreeItem>({ cats, actions, form, onMove,
   badge?: (cat: T) => ReactNode;
   /** A smaller line under a card's name (the Apartment's tasks: their description). */
   detail?: (cat: T) => ReactNode;
+  /** A tap on a card (not on a button in it): the Apartment's tasks, for a
+   *  member, open its details. */
+  onOpen?: (cat: T) => void;
 }) {
   const { t } = useT();
   // The categories as moved, from the drop until the saved ones come back.
@@ -296,8 +317,11 @@ export function CategoryCards<T extends TreeItem>({ cats, actions, form, onMove,
     <div key={r.cat.id} className="fin-cat-row" style={{ paddingLeft: r.depth * INDENT, display: hidden ? "none" : undefined }}>
       {form?.(r.cat) || (
         <div ref={ghost ? undefined : (el) => { if (el) cards.current.set(r.cat.id, el); else cards.current.delete(r.cat.id); }}
-             className={"fin-cat-card" + (draggable ? " draggable" : "")}
-             onPointerDown={draggable ? (e) => startDrag(e, r.cat, r.depth) : undefined}>
+             className={"fin-cat-card" + (draggable ? " draggable" : "") + (onOpen ? " openable" : "")}
+             onPointerDown={draggable ? (e) => startDrag(e, r.cat, r.depth) : undefined}
+             onClick={onOpen ? (e) => {
+               if (!(e.target as HTMLElement).closest("button, input, select, a, form")) onOpen(r.cat);
+             } : undefined}>
           <CatIcon icon={r.cat.icon} />
           {detail?.(r.cat)
             ? <span className="fin-cat-name fin-cat-name-2">{r.cat.name}<small className="fin-cat-detail">{detail(r.cat)}</small></span>

@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { CSSProperties, ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, Apartment, Apartments, AptBoard, AptClaim, AptExpense, AptExpenseBody, AptExpenseList, AptShopItem, AptShopList, AptStats, AptTask, useVersionPoll } from "../api";
 import { useBackToClose } from "../backClose";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -10,6 +10,33 @@ import { Icon, IconName } from "./icons";
 import { CatIcon, IconPicker } from "./IconPicker";
 
 const CHOSEN_KEY = "home.apartment";
+
+/** Where an element's content sits across the screen (its left edge and
+ *  width, padding left out), followed as it resizes: on a wide screen the
+ *  fixed menu and shortcuts line up with the list above them. Pass the
+ *  returned setter as the element's ref. */
+type Box = { x: number; w: number; ox: number };   // ox: its own left edge, padding and all
+function useBox(): [(el: HTMLElement | null) => void, Box | null] {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [box, setBox] = useState<Box | null>(null);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      const pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
+      const x = Math.round(r.left + pl), w = Math.round(r.width - pl - pr), ox = Math.round(r.left);
+      setBox((b) => (b && b.x === x && b.w === w && b.ox === ox ? b : { x, w, ox }));
+    };
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    window.addEventListener("resize", measure);
+    return () => { seen.disconnect(); window.removeEventListener("resize", measure); };
+  }, [el]);
+  return [setEl, box];
+}
+const boxStyle = (box: Box | null, extra: Record<string, string | number> = {}) =>
+  (box ? { "--apt-x": `${box.x}px`, "--apt-w": `${box.w}px`, "--apt-ox": `${box.ox}px`, ...extra } : undefined) as CSSProperties | undefined;
 const NEW = "new";
 
 function loadChosen(): number | null {
@@ -179,7 +206,7 @@ function ApartmentSettings({ apartment, onClose, onChanged, onTasks }: {
 
   const nameRow = renaming ? (
     <form className="apt-name-row" onSubmit={(e) => { e.preventDefault(); rename(); }}>
-      <input autoFocus value={name} maxLength={80} placeholder={t("apt_name_ph")} aria-label={t("apt_name")}
+      <input value={name} maxLength={80} placeholder={t("apt_name_ph")} aria-label={t("apt_name")}
              onChange={(e) => setName(e.target.value)}
              onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); cancelRename(); } }} />
       <button type="button" className="ghost icon-btn" title={t("cancel")} aria-label={t("cancel")} onClick={cancelRename}>
@@ -308,6 +335,7 @@ const SECTIONS: { key: Section; icon: IconName; label: Key }[] = [
 export function ApartmentView({ state }: { state: ApartmentsState }) {
   const { t } = useT();
   const { data, error, current } = state;
+  const [panelRef, panelBox] = useBox();
   // Always Tasks first: coming back to the tab (or the app) starts there.
   const [section, setSection] = useState<Section>("tasks");
   const pick = (s: Section) => {
@@ -324,7 +352,8 @@ export function ApartmentView({ state }: { state: ApartmentsState }) {
     );
   }
   const nav = (
-    <nav className="apt-nav apt-nav-bottom" aria-label={t("home_tab_apartment")}>
+    <nav className={"apt-nav apt-nav-bottom" + (panelBox ? " apt-fit" : "")} aria-label={t("home_tab_apartment")}
+         style={boxStyle(panelBox)}>
       {SECTIONS.map((x) => (
         <button key={x.key} className={"apt-nav-btn" + (section === x.key ? " active" : "")}
                 aria-current={section === x.key ? "page" : undefined} onClick={() => pick(x.key)}>
@@ -335,7 +364,7 @@ export function ApartmentView({ state }: { state: ApartmentsState }) {
     </nav>
   );
   return (
-    <div className="panel apartment apt-with-bottom-nav">
+    <div className="panel apartment apt-with-bottom-nav" ref={panelRef}>
       {section === "tasks" && <Board apartment={current} />}
       {section === "history" && <History apartment={current} manager={data.manager} />}
       {section === "stats" && <Stats apartment={current} />}
@@ -366,7 +395,10 @@ function Board({ apartment }: { apartment: Apartment }) {
   const [busy, setBusy] = useState(false);
   const [justClaimed, setJustClaimed] = useState<AptClaim[] | null>(null);
   const [picking, setPicking] = useState(false);
+  // The task whose details are open (by id: it follows the board as it comes again).
+  const [openId, setOpenId] = useState<number | null>(null);
   const tree = useCategoryTree(board?.tasks ?? []);
+  const [boardRef, boardBox] = useBox();
 
   useEffect(() => {
     let alive = true;
@@ -413,7 +445,8 @@ function Board({ apartment }: { apartment: Apartment }) {
     const path = o.label.includes(" › ") ? o.label.slice(0, o.label.lastIndexOf(" › ")) : "";
     const n = o.cat.next_due ? daysTo(o.cat.next_due) : 1;
     return (
-      <div key={o.cat.id} className={"fin-cat-card apt-board-row" + (n < 0 ? " apt-flash late" : n === 0 ? " apt-flash today" : "")}>
+      <div key={o.cat.id} className={"fin-cat-card apt-board-row openable" + (n < 0 ? " apt-flash late" : n === 0 ? " apt-flash today" : "")}
+           onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a, input")) setOpenId(o.cat.id); }}>
         <CatIcon icon={o.cat.icon} />
         <span className="fin-cat-name fin-cat-name-2">
           {o.cat.name}
@@ -433,15 +466,19 @@ function Board({ apartment }: { apartment: Apartment }) {
 
   // The shortcuts: this user's most claimed tasks, filled up (at first: all)
   // with others in an order of their own that stays put.
+  // As many as fit across: one per SHORTCUT_W of the list's width, at least
+  // four (a phone held upright), at most SHORTCUTS_MAX.
+  const many = !boardBox ? SHORTCUTS
+    : Math.max(SHORTCUTS, Math.min(SHORTCUTS_MAX, Math.floor((boardBox.w + 6) / (SHORTCUT_W + 6))));
   const isLeaf = new Set(leaves.map((o) => o.cat.id));
-  const top = board.my_top.filter((id) => isLeaf.has(id)).slice(0, SHORTCUTS);
+  const top = board.my_top.filter((id) => isLeaf.has(id)).slice(0, many);
   const rest = leaves.map((o) => o.cat.id).filter((id) => !top.includes(id))
     .sort((a, b) => scramble(`${board.me}:${a}`) - scramble(`${board.me}:${b}`));
-  const shortcuts = [...top, ...rest].slice(0, SHORTCUTS)
+  const shortcuts = [...top, ...rest].slice(0, many)
     .map((id) => leaves.find((o) => o.cat.id === id)!);
 
   return (
-    <div className="apt-board">
+    <div className="apt-board" ref={boardRef}>
       {error && <p className="error small">{error}</p>}
       <button className="apt-big-claim" disabled={busy || leaves.length === 0} onClick={() => setPicking(true)}>
         <Icon name="tick" size={22} className="apt-icon" /><span>{t("apt_claim_task")}</span>
@@ -449,13 +486,17 @@ function Board({ apartment }: { apartment: Apartment }) {
       {leaves.length === 0 ? <p className="muted">{t("apt_tasks_none_member")}</p>
         : dated.length === 0 ? <p className="muted">{t("apt_nothing_scheduled")}</p>
         : dated.map(row)}
+      {openId != null && board.tasks.some((x) => x.id === openId) && (
+        <TaskDetails task={board.tasks.find((x) => x.id === openId)!} onClose={() => setOpenId(null)} />
+      )}
       {picking && (
         <ClaimPicker tasks={tree.ordered} leaves={new Set(leaves.map((o) => o.cat.id))} onClose={() => setPicking(false)}
                      onPick={(ids) => { setPicking(false); claim(ids); }} dueLabel={dueLabel} />
       )}
       {shortcuts.length > 0 && <>
         <div className="apt-shortcuts-gap" aria-hidden />
-        <div className="apt-shortcuts" role="group" aria-label={t("apt_shortcuts")}>
+        <div className={"apt-shortcuts" + (boardBox ? " apt-fit" : "")} role="group" aria-label={t("apt_shortcuts")}
+             style={boxStyle(boardBox, { "--apt-n": shortcuts.length })}>
           <h3 className="apt-shortcuts-title" aria-hidden>{t("apt_shortcuts")}</h3>
           {shortcuts.map((o) => (
             <button key={o.cat.id} className="apt-shortcut" disabled={busy} title={t("apt_claim_this", { name: o.label })}
@@ -522,7 +563,7 @@ function ClaimPicker({ tasks, leaves, onClose, onPick, dueLabel }: {
       <div className="apt-picker-body">
         <label className="apt-search">
           <Icon name="search" size={18} className="apt-icon" />
-          <input autoFocus type="search" value={query} placeholder={t("apt_search_tasks")}
+          <input type="search" value={query} placeholder={t("apt_search_tasks")}
                  onChange={(e) => setQuery(e.target.value)} />
         </label>
         {!visible.some(Boolean) && <p className="muted">{t("apt_search_none")}</p>}
@@ -561,6 +602,8 @@ function ClaimPicker({ tasks, leaves, onClose, onPick, dueLabel }: {
 }
 
 const SHORTCUTS = 4;
+const SHORTCUTS_MAX = 12;   // what the server sends of this user's most claimed
+const SHORTCUT_W = 140;     // px a tile gets at least, on a wide screen
 /** A number from a text, the same each time: an order that looks random but
  *  doesn't move about. */
 function scramble(text: string): number {
@@ -1137,9 +1180,12 @@ function ApartmentInfo({ apartment, onClose }: { apartment: Apartment; onClose: 
   const { apartment_groups: version } = useVersionPoll("apartment_groups");
   const [tasks, setTasks] = useState<AptTask[] | null>(null);
   const [error, setError] = useState("");
+  // The task whose details are open (by id: it follows the list as it comes again).
+  const [openId, setOpenId] = useState<number | null>(null);
   useEffect(() => {
     api.aptTasks(apartment.id).then(setTasks).catch((e) => setError(String(e).replace(/^Error:\s*/, "")));
   }, [apartment.id, version]);
+  const open = tasks?.find((x) => x.id === openId) ?? null;
   return (
     <FinSheet title={apartment.name} onClose={onClose}>
       <div className="apt-settings-body">
@@ -1147,11 +1193,32 @@ function ApartmentInfo({ apartment, onClose }: { apartment: Apartment; onClose: 
         {error && <p className="error small">{error}</p>}
         {!tasks ? !error && <p className="muted small">{t("loading")}</p>
           : tasks.length === 0 ? <p className="muted small apt-empty-row">{t("apt_tasks_none_member")}</p>
-          : <CategoryCards cats={tasks} detail={(x) => x.description}
+          : <CategoryCards cats={tasks} onOpen={(x) => setOpenId(x.id)}
                            badge={(x) => <TaskBadge task={x} leaf={!tasks.some((y) => y.parent_id === x.id)}
                                                     onVote={(v) => api.voteAptEffort(apartment.id, x.id, v).then(setTasks)} />} />}
         <h5 className="apt-group">{t("apt_people")}</h5>
         {apartment.members.map((u) => <div key={u} className="apt-row apt-person-row">{u}</div>)}
+      </div>
+      {open && <TaskDetails task={open} onClose={() => setOpenId(null)} />}
+    </FinSheet>
+  );
+}
+
+/** One task, for whoever tapped it (in the list of the apartment's tasks,
+ *  or on the Tasks page): how often it comes and what to do. */
+function TaskDetails({ task, onClose }: { task: AptTask; onClose: () => void }) {
+  const { t } = useT();
+  return (
+    <FinSheet title={task.name} onClose={onClose} bottom>
+      <div className="apt-task-details">
+        <div className="apt-task-details-head">
+          <CatIcon icon={task.icon} />
+          <span className="muted">{repeatText(t, task) || t("apt_repeat_none")}</span>
+        </div>
+        <h5 className="apt-group">{t("apt_description")}</h5>
+        {task.description
+          ? <p className="apt-task-details-text">{task.description}</p>
+          : <p className="muted">{t("apt_no_description")}</p>}
       </div>
     </FinSheet>
   );
@@ -1362,14 +1429,14 @@ function TaskForm({ task, tree, onSave, onCancel }: {
       });
     }}>
       <div className="fin-field">{t("fin_icon")}<IconPicker value={icon} onChange={setIcon} /></div>
-      <label>{t("fin_name")}<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+      <label>{t("fin_name")}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
       <div className="fin-cat-under">
         <label>{t("fin_parent")}
           <CategorySelect tree={tree} value={parent} onChange={setParent} empty="—" exclude={task?.id} />
         </label>
       </div>
       <label className="apt-desc">{t("apt_description")}
-        <textarea rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <textarea rows={4} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
       </label>
       <div className="apt-repeat-row">
         <label>{t("cal_repeat")}
