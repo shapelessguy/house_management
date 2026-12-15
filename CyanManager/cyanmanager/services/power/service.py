@@ -7,7 +7,10 @@
 - While running, every 2 s: the pointer moving (or a key, the page, the phone: any action)
   is someone at the PC. Within the idle window ("Idle from".."Idle to"), nobody for
   "Idle for (min)" does "When idle" (shut down, restart or sleep), in a minute that any
-  movement cancels. Outside it, "Mouse Jiggle" nudges the pointer after a minute
+  movement cancels; or "Lower volume": one level down then, and one more every
+  FADE_EVERY, down to 0, then the idle wait starts over. The volume changed by anyone
+  else (the Volume service's change events, while it runs) counts as someone there, as
+  the pointer moving. Outside it, "Mouse Jiggle" nudges the pointer after a minute
   of nobody, so the PC does not lock or sleep (not at the lock screen, as the old one).
 - When the session ends: the desk lights off and Screen 1 primary again (core/devices.py
   service's); the lights on again if the end is called off.
@@ -32,10 +35,11 @@ if TYPE_CHECKING:
     from .port import PowerBackend
 
 NAME = "Power"
-IDLE_ACTIONS = ("Nothing", "Shutdown", "Restart", "Sleep")
+IDLE_ACTIONS = ("Nothing", "Lower volume", "Shutdown", "Restart", "Sleep")
 log = logging.getLogger(__name__)
 COUNTDOWN = 60          # seconds between announcing the idle action and doing it
 JIGGLE_AFTER = 60       # seconds of nobody before the pointer is nudged
+FADE_EVERY = 600        # seconds between two levels down of "Lower volume"
 SESSION_END_TIMEOUT = 3  # the OS gives an application only a few seconds at the session's end
 
 
@@ -79,6 +83,9 @@ class PowerService(BaseService):
         self._lit: bool | None = None      # the lights, as we last left them (None: not known)
         self._turning = threading.Lock()   # one on / off at a time: the ceiling light's "rgb" is a toggle
         self._started = False              # the start's screens and lights: once, when CyanManager starts
+        self._fade_next: float | None = None   # "Lower volume" running: when the next level down is due
+        self._own_until = 0.0              # monotonic: volume changes until then are our own step down
+        self._fade_from = 0.0              # when it began: anyone there since ends it
 
     @property
     def available(self) -> str | None:
@@ -97,6 +104,9 @@ class PowerService(BaseService):
     def on_stop(self) -> None:
         if self.shutdown_at is not None:
             self._cancel()
+        v = self._volume()
+        if v is not None and self._volume_event in v.listeners:
+            v.listeners.remove(self._volume_event)
         try:
             self.backend.unwatch_session_end()
         except Exception:
@@ -230,6 +240,9 @@ class PowerService(BaseService):
         now = time.time()
         s = self.cm.services.settings(self.name)
         window = in_window(datetime.now().time(), _hm(s["Idle from"]), _hm(s["Idle to"]))
+        v = self._volume()
+        if v is not None and self._volume_event not in v.listeners:   # its changes: someone there
+            v.listeners.append(self._volume_event)
         if self._moved():
             self.cm.services.touch()
             self._since = now
@@ -242,9 +255,57 @@ class PowerService(BaseService):
                 self.input.move(-1, 0)
         else:
             self._since = max(self._since, self.cm.services.last_interaction)
-        if s["When idle"] != "Nothing" and window and now - self._since > 60 * s["Idle for (min)"]:
-            self._idle(s["When idle"].casefold())
-            self._since = time.time()
+        if self._fade_next is not None:
+            self._fading(now)
+        elif s["When idle"] != "Nothing" and window and now - self._since > 60 * s["Idle for (min)"]:
+            if s["When idle"] == "Lower volume":
+                self._fade_next = self._fade_from = now
+                self._fading(now)
+            else:
+                self._idle(s["When idle"].casefold())
+                self._since = time.time()
+
+    # ------------------------------------------------------------ lower the volume
+
+    def _volume(self):
+        try:
+            v = self.cm.services.get("Volume")
+        except KeyError:
+            return None
+        return v if getattr(v, "backend", None) is not None else None
+
+    def _volume_event(self, os_level: float, muted: bool) -> None:
+        """The volume changed (the Volume service says so, from the OS's events): someone there,
+        unless it is our own step down."""
+        if time.monotonic() >= self._own_until:
+            self.cm.services.touch()
+
+    def _fade_stop(self, why: str) -> None:
+        log.warning("Power: volume lowering stopped (%s)", why)
+        self._fade_next = None
+        self._since = time.time()          # the idle wait starts over
+
+    def _fading(self, now: float) -> None:
+        """One level down when due, down to 0; anyone there (the volume changed too) stops it."""
+        if self.cm.services.last_interaction > self._fade_from:
+            return self._fade_stop("someone is there")
+        if now < self._fade_next:
+            return
+        v = self._volume()
+        try:
+            if v is None or v.current() == 0:       # nothing to lower: not even the symbol shown
+                return self._fade_stop("nothing to lower")
+            self._own_until = time.monotonic() + 2   # its events come a moment later
+            n = v.down()
+            self._own_until = time.monotonic() + 2
+        except Exception:
+            log.exception("Power: cannot lower the volume")
+            return self._fade_stop("volume failed")
+        log.warning("Power: nobody there, volume down to %s", n)
+        if n <= 0:
+            self._fade_stop("at 0")
+        else:
+            self._fade_next = now + FADE_EVERY
 
     def _idle(self, action: str) -> None:
         """shutdown, restart or sleep, in COUNTDOWN s unless someone shows up."""

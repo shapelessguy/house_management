@@ -857,3 +857,51 @@ def test_an_old_profile_reads_start_and_shutdown_as_power():
     d = {"services": {"Start&Shutdown": {"settings": {"Shutdown": False}}}}
     _upgrade(d)
     assert d["services"]["Power"]["settings"] == {"When idle": "Nothing"}
+
+
+def test_idle_lowers_the_volume_level_by_level(cm):
+    import cyanmanager.services.power.service as ps
+    power, vol = cm.services.get("Power"), cm.services.get("Volume")
+    cm.services.set_settings("Power", {"When idle": "Lower volume", "Idle for (min)": 1,
+                                       "Idle from": "00:00", "Idle to": "23:59"})
+    power._last_pos = cm.platform.backends["Power"].pos
+
+    def nobody_for_long():
+        power._since = cm.services.last_interaction = time.time() - 120
+
+    vol.go(3)
+    power.tick()
+    assert power._volume_event in vol.listeners
+    nobody_for_long()
+    power.tick()
+    assert vol.current() == 2 and power._fade_next is not None      # one level down at once
+    vol._changed_elsewhere(vol.backend.level(), False)              # the event of our own step
+    power.tick()
+    assert vol.current() == 2 and power._fade_next is not None      # not someone there
+    power._fade_next = time.time() - 1                              # FADE_EVERY later
+    power.tick()
+    assert vol.current() == 1 and power._fade_next is not None
+
+    power._own_until = 0                                            # a while after our own step
+    vol.backend.set_level(0.9)                                      # changed by someone: as the mouse
+    vol._changed_elsewhere(0.9, False)                              # (the OS's event)
+    power.tick()
+    assert power._fade_next is None and time.time() - power._since < 2
+    assert time.time() - cm.services.last_interaction < 2
+    power.tick()
+    assert vol.backend.level() == 0.9                               # the idle wait starts over
+
+    vol.go(1)
+    power.tick()
+    nobody_for_long()
+    power.tick()
+    assert vol.current() == 0 and power._fade_next is None          # down to 0: done
+    power._own_until = 0
+    vol.go(3)                                                       # up again by someone, at 0
+    vol._changed_elsewhere(vol.backend.level(), False)
+    power.tick()
+    assert time.time() - power._since < 2                           # a new idle wait
+    nobody_for_long()
+    power.tick()
+    assert vol.current() == 2                                       # and it lowers it again
+    assert "Lower volume" in ps.IDLE_ACTIONS

@@ -67,6 +67,7 @@ class VolumeService:
         self._running = False
         self._lock = threading.Lock()
         self._map: tuple[float, tuple, lv.OsMap] | None = None     # (when, the dB, the map): asked often
+        self.listeners: list = []          # f(OS level, muted) on every change of the volume, while running
 
     # ------------------------------------------------------------ lifecycle
 
@@ -220,6 +221,11 @@ class VolumeService:
     def _changed_elsewhere(self, os_level: float, muted: bool) -> None:
         m = self.os_map()
         self._show(m.nearest(os_level), m.count, muted)
+        for f in list(self.listeners):
+            try:
+                f(os_level, muted)
+            except Exception:
+                log.exception("volume: a listener failed")
 
     # ------------------------------------------------------------ calibration
 
