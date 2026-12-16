@@ -920,8 +920,32 @@ export interface FinSnapshot {
 
 export type FinKind = "categories" | "forecasts" | "executed";
 
+/** The server monitor (MonitorPage, api/routers/monitor.py). */
+export interface MonitorOverview {
+  now: number; since: number; hours: number; step: number;
+  summary: { requests: number; ips: number; users: number; errors: number; writes: number; suspect: number; suspect_ips: number };
+  endpoints: { endpoint: string; label: string; requests: number; ips: number; last: number; users: string[]; failed: number }[];
+  users: { user: string; requests: number; writes: number; last: number; ips: string[]; endpoints: string[]; only_inferred: boolean;
+           last_op: { method: string; path: string; endpoint: string; status: number; last_ts: number } | null }[];
+  ever: { user: string; first_ts: number; last_ts: number; last_ip: string; last_host: string; last_method: string;
+          last_path: string; last_endpoint: string; total: number }[];
+  suspects: { ip: string; requests: number; first: number; last: number; hosts: string[]; statuses: number[]; ua: string;
+              claimed: string[]; paths: string[]; known_user: string | null }[];
+  timeline: { t: number; requests: number; activity: number; suspect: number }[];
+}
+export interface MonitorRow {
+  last_ts: number; ip: string; user: string; inferred: number; host: string; method: string; path: string; status: number;
+  endpoint: string; kind: string; n: number; bytes: number; rt_max: number; ua: string; claimed: string;
+}
+
 export const api = {
   version: () => f("/api/version").then(j<Versions>),
+  monitor: (hours: number) => f(`/api/monitor?hours=${hours}`).then(j<MonitorOverview>),
+  monitorRequests: (hours: number, kinds: string[], filter: { user?: string; ip?: string; endpoint?: string }) => {
+    const q = new URLSearchParams({ hours: String(hours), kinds: kinds.join(",") });
+    for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v);
+    return f(`/api/monitor/requests?${q}`).then(j<{ rows: MonitorRow[] }>);
+  },
 
   // Every finance change replies with the full snapshot.
   finance: () => f("/api/finance").then(j<FinSnapshot>),

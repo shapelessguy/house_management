@@ -23,11 +23,15 @@ http {
     # stdout, which is gone whenever the container is recreated. The folder
     # is docker/logs/nginx on the host (docker-compose.yml); logrotate and
     # fail2ban read it from there (DEPLOY.md). "combined", which fail2ban's
-    # filters already parse, with the name asked for and the time taken after.
+    # filters already parse, with the name asked for and the time taken after,
+    # then the user the API signed in (by cookie as well as Basic): its
+    # X-Cyan-User, logged and never passed on. The monitor at the site's root
+    # reads all of it (api/services/access_log.py).
     log_format cyan '$remote_addr - $remote_user [$time_local] "$request" '
                     '$status $body_bytes_sent "$http_referer" "$http_user_agent" '
-                    '$ssl_server_name $request_time';
+                    '$ssl_server_name $request_time $upstream_http_x_cyan_user';
     access_log /var/log/cyanhouse/access.log cyan;
+    proxy_hide_header X-Cyan-User;
 
     # Password guessing at the sign-in routes, per address: five tries at
     # once, then one every ten seconds; the rest get a 429.
@@ -91,6 +95,17 @@ ${SITE_ACCESS}
         location / {
             root /usr/share/nginx/html;
             index index.html;
+        }
+
+        # The root itself is the server monitor (react_ui's MonitorPage, behind
+        # the same sign-in as /ui/, for users with "System stats"): the SPA's
+        # index.html, whose assets it asks for under /ui/.
+        location = / {
+            proxy_pass http://127.0.0.1:${API_PORT}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
         }
 
         # Bare /ui (no trailing slash) -> /ui/

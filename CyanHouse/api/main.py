@@ -141,6 +141,11 @@ app.add_middleware(
 async def version_headers(request, call_next):
     response = await call_next(request)
     path = request.url.path
+    # Who this was, for nginx's access log (the monitor, api/services/access_log.py):
+    # nginx logs it and drops it before the client.
+    signed_in = getattr(request.state, "username", None)
+    if signed_in:
+        response.headers["X-Cyan-User"] = signed_in
     # Static asset responses (e.g. stored food images) don't need the version
     # headers and shouldn't pay for a DB read per request; skip them so their
     # own Cache-Control survives untouched.
