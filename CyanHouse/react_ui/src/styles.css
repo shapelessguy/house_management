@@ -283,7 +283,13 @@ html.phone .apt-claim > span { display: none; }
   flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 6px 2px; border: 0; border-radius: 10px;
   background: transparent; color: var(--muted); font-size: 0.7rem;
 }
-.apt-nav-bottom .apt-nav-btn > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apt-nav-icon { position: relative; display: inline-flex; }
+.apt-nav-badge {
+  position: absolute; top: -5px; left: calc(100% - 9px); min-width: 16px; height: 16px; padding: 0 4px;
+  box-sizing: border-box; border-radius: 8px; background: var(--accent); color: #fff;
+  font-size: 0.65rem; font-weight: 700; line-height: 16px; text-align: center; pointer-events: none;
+}
+.apt-nav-bottom .apt-nav-btn > span:not(.apt-nav-icon) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apt-nav-bottom .apt-nav-btn.active { background: transparent; color: var(--accent); }
 .apt-nav-bottom .apt-nav-btn.active .apt-icon { transform: scale(1.08); }
 /* A wide screen: the same bar, not stretched across it. */

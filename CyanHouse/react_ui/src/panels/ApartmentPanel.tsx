@@ -329,6 +329,22 @@ const SECTIONS: { key: Section; icon: IconName; label: Key }[] = [
   { key: "shopping", icon: "cart", label: "apt_nav_shopping" },
   { key: "expenses", icon: "euro", label: "apt_nav_expenses" },
 ];
+/** How many things are on the apartment's shopping list, still to buy: the
+ *  badge on Shopping in the menu. Fetched again on any apartment change. */
+function useToBuyCount(apartmentId: number | undefined): number {
+  const { apartment_groups: version } = useVersionPoll("apartment_groups");
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (apartmentId == null) { setN(0); return; }
+    let alive = true;
+    api.aptShopping(apartmentId)
+      .then((s) => { if (alive) setN(s.items.filter((x) => !x.bought_at).length); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [apartmentId, version]);
+  return n;
+}
+
 /** The Apartment tab's body: the chosen apartment's sections, picked in its
  *  own menu: a bar fixed at the bottom of the screen (on a wide one, a
  *  narrower bar in the middle). */
@@ -338,6 +354,7 @@ export function ApartmentView({ state }: { state: ApartmentsState }) {
   const [panelRef, panelBox] = useBox();
   // Always Tasks first: coming back to the tab (or the app) starts there.
   const [section, setSection] = useState<Section>("tasks");
+  const toBuy = useToBuyCount(current?.id);
   const pick = (s: Section) => {
     setSection(s);
     window.scrollTo({ top: 0 });
@@ -357,7 +374,10 @@ export function ApartmentView({ state }: { state: ApartmentsState }) {
       {SECTIONS.map((x) => (
         <button key={x.key} className={"apt-nav-btn" + (section === x.key ? " active" : "")}
                 aria-current={section === x.key ? "page" : undefined} onClick={() => pick(x.key)}>
-          <Icon name={x.icon} size={22} className="apt-icon" />
+          <span className="apt-nav-icon">
+            <Icon name={x.icon} size={22} className="apt-icon" />
+            {x.key === "shopping" && toBuy > 0 && <b className="apt-nav-badge">{toBuy > 99 ? "99+" : toBuy}</b>}
+          </span>
           <span>{t(x.label)}</span>
         </button>
       ))}
