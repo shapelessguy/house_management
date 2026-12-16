@@ -79,7 +79,7 @@ _MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun",
 _STATIC = re.compile(r"(/assets/|\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|webmanifest)$)", re.I)
 # Asked over and over by open pages and apps: not something someone did. The
 # signed-in users' ones nginx doesn't even log (docker/nginx.conf.template, $cyan_poll).
-POLLS = {"/api/version", "/api/system/stats", "/api/me", "/api/phone-sync", "/api/controls/info", "/api/prep/jobs",
+POLLS = {"/api/version", "/api/system/stats", "/api/monitor", "/api/monitor/requests", "/api/me", "/api/phone-sync", "/api/controls/info", "/api/prep/jobs",
          "/api/music/auto", "/api/qbt/api/v2/sync/maindata", "/api/pyload/json/links", "/api/pyload/json/status"}
 READS = {"GET", "HEAD", "OPTIONS", "PROPFIND"}
 

@@ -32,7 +32,7 @@ http {
                     '$ssl_server_name $request_time $upstream_http_x_cyan_user';
     # Not logged: what signed-in users' apps and open pages ask by themselves
     # over and over -- CyanManager's server stats every second, the pages'
-    # wait for changes (/api/version) and their timed refreshes (Controls,
+    # wait for changes (/api/version) and their timed refreshes (the monitor, Controls,
     # the remux jobs, music matching, qBittorrent's and pyLoad's lists), the
     # phone's sync checks, a sync client's Earth folder listings (PROPFIND,
     # sent on to the API as /_earth_propfind). Someone not signed in asking
@@ -41,6 +41,8 @@ http {
     map "$request_method $uri" $cyan_poll {
         default                                  0;
         "GET /api/system/stats"                  1;
+        "GET /api/monitor"                       1;
+        "GET /api/monitor/requests"              1;
         "GET /api/version"                       1;
         "GET /api/phone-sync"                    1;
         "GET /api/controls/info"                 1;
