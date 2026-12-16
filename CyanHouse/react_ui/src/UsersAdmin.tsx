@@ -4,7 +4,7 @@ import { useBackToClose } from "./backClose";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Key, useT } from "./i18n";
 import { usePhone } from "./narrow";
-import { Icon, IconName } from "./panels/icons";
+import { Icon, IconName, TINT } from "./panels/icons";
 
 /** The admin page, from Settings: every user, their token, whether they are
  *  an admin, and the matrix of their permissions (api/routers/admin.py).
@@ -21,15 +21,21 @@ const PERM_LABEL: Record<string, Key> = {
   publish: "perm_publish", image_allocation: "perm_image_allocation", doc_allocation: "perm_doc_allocation",
   system_stats: "perm_system_stats", Lansi: "perm_Lansi",
 };
-/** Each permission's icon, beside its name in the matrix and a user's page. */
-const PERM_ICON: Record<string, IconName> = {
-  controls: "panelControls", weather_overview: "sunCloud", weather_forecast: "cloudRain",
-  historical_weather: "thermometer", stocks_charts: "panelCharts", tables: "table", finance: "euro",
-  api_balances: "coins", food: "panelFood", calendar: "calendars", apartment: "sofa", apartment_manager: "settings",
-  movies: "film", music: "music", plex_libraries: "tv", media_editor: "edit", publish: "share",
-  image_allocation: "image", doc_allocation: "files", system_stats: "chart", Lansi: "lock",
+/** Each permission's icon and its tint, beside its name in the matrix and a user's page. */
+const PERM_ICON: Record<string, [IconName, keyof typeof TINT]> = {
+  admin: ["shield", "orange"],
+  controls: ["panelControls", "teal"], weather_overview: ["sunCloud", "amber"], weather_forecast: ["cloudRain", "sky"],
+  historical_weather: ["thermometer", "coral"], stocks_charts: ["panelCharts", "green"], tables: ["table", "blue"],
+  finance: ["euro", "green"], api_balances: ["coins", "amber"], food: ["panelFood", "green"],
+  calendar: ["calendars", "blue"], apartment: ["sofa", "violet"], apartment_manager: ["settings", "orange"],
+  movies: ["film", "coral"], music: ["music", "pink"], plex_libraries: ["tv", "amber"], media_editor: ["edit", "sky"],
+  publish: ["share", "teal"], image_allocation: ["image", "pink"], doc_allocation: ["files", "amber"],
+  system_stats: ["chart", "blue"], Lansi: ["lock", "violet"],
 };
-const permIcon = (name: string) => PERM_ICON[name] && <Icon name={PERM_ICON[name]} size={16} className="adm-perm-icon" />;
+const permIcon = (name: string) => {
+  const it = PERM_ICON[name];
+  return it && <span className="adm-perm-icon" style={{ color: TINT[it[1]] }}><Icon name={it[0]} size={16} className="" /></span>;
+};
 const GROUP_LABEL: Record<string, Key> = {
   controls: "panel_controls", environment: "panel_environment", personal: "panel_personal", food: "panel_food",
   home: "panel_home", media: "panel_media", other: "admin_group_other",
@@ -145,7 +151,7 @@ export function UsersAdmin({ onClose }: { onClose: () => void }) {
               <thead>
                 <tr>
                   <th rowSpan={2} className="adm-user-col adm-corner">{t("admin_users")}</th>
-                  <th rowSpan={2} className="adm-vert"><span>{t("admin_admin")}</span><Icon name="shield" size={16} className="adm-perm-icon" /></th>
+                  <th rowSpan={2} className="adm-vert"><span>{t("admin_admin")}</span>{permIcon("admin")}</th>
                   {page.groups.map((g) => (
                     <th key={g.group} colSpan={g.permissions.length} className="adm-group">
                       {GROUP_LABEL[g.group] ? t(GROUP_LABEL[g.group]) : g.group}

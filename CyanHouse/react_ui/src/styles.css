@@ -4749,8 +4749,12 @@ html:not(.phone) .apt-board:has(.apt-shortcuts) .apt-snack { bottom: 218px; }
                    display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
 .modal.adm-dialog.adm-dialog-user { width: min(520px, 94vw); }
 .adm-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
-.adm-back { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; }
-.adm-back h4 { margin: 0; }
+.adm-back { display: inline-flex; align-items: center; gap: 10px; padding: 4px 14px 4px 4px !important;
+  border: 1px solid var(--line) !important; border-radius: 999px !important; background: var(--panel-2) !important; }
+.adm-back > svg { width: 28px; height: 28px; padding: 6px; box-sizing: border-box; border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); transition: background .15s, color .15s; }
+.adm-back:hover > svg { background: var(--accent); color: #fff; }
+.adm-back h4 { margin: 0; font-size: 1rem; }
 .adm-add { display: flex; gap: 8px; align-items: center; }
 .adm-add input { flex: 1 1 auto; min-width: 0; max-width: 260px; }
 .adm-add button { display: inline-flex; align-items: center; gap: 6px; flex: none; }
@@ -4766,8 +4770,8 @@ html:not(.phone) .apt-board:has(.apt-shortcuts) .apt-snack { bottom: 218px; }
 .adm-grid .adm-first { border-left: 1px solid var(--line); }
 .adm-grid .adm-vert { vertical-align: bottom; height: 112px; padding-bottom: 8px; font-weight: 500; font-size: 0.8rem; color: var(--muted); }
 .adm-grid .adm-vert > span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
-.adm-grid .adm-vert > .adm-perm-icon { display: block; margin: 6px auto 0; }
-.adm-perm-icon { flex: none; color: var(--muted); }
+.adm-grid .adm-vert > .adm-perm-icon { display: flex; justify-content: center; margin-top: 6px; }
+.adm-perm-icon { flex: none; display: inline-flex; }
 .adm-perm-name { display: inline-flex; align-items: center; gap: 8px; }
 .adm-grid .adm-user-col { position: sticky; left: 0; z-index: 2; background: var(--panel); text-align: left; padding: 0 10px 0 6px;
                           border-right: 1px solid var(--line); }
