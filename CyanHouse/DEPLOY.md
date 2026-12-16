@@ -258,24 +258,27 @@ for those.
 ### The access log
 
 nginx writes who came to `docker/logs/nginx/access.log` (gitignored), in
-nginx's "combined" format with the name asked for and the time taken after.
-`goaccess docker/logs/nginx/access.log --log-format=COMBINED` reads it. Nobody
-rotates it inside the container, so the host does, weekly, keeping eight
-weeks — `/etc/logrotate.d/cyanhouse-nginx`:
+nginx's "combined" format with the name asked for, the time taken and the
+user the API signed in after (`$upstream_http_x_cyan_user`). What signed-in
+users' apps and pages ask by themselves over and over (stats, sync checks,
+timed refreshes, Earth folder listings: `$cyan_poll` in the template) is not
+logged at all. The server monitor at the site's root reads it as it grows
+(`api/services/access_log.py`, the last 60 days in `access.db`).
 
+Every day at 00:05 UTC `scripts/archive_nginx_log.sh` moves the log aside,
+has nginx open a new one, and files its lines by day in
+`docker/logs/nginx/archive/access-YYYY-MM-DD.log`; days older than 60 are
+gzipped, older than two years deleted. It runs from a systemd timer, as
+claudio (docker group, for `docker exec … nginx -s reopen`):
+
+```bash
+sudo cp systemd/cyanhouse-nginx-logs.service systemd/cyanhouse-nginx-logs.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cyanhouse-nginx-logs.timer
 ```
-/home/claudio/Documents/sharedCode/CyanHouse/docker/logs/nginx/*.log {
-    weekly
-    rotate 8
-    compress
-    delaycompress
-    missingok
-    notifempty
-    postrotate
-        docker exec cyanhouse-nginx nginx -s reopen >/dev/null 2>&1 || true
-    endscript
-}
-```
+
+`goaccess docker/logs/nginx/archive/access-*.log --log-format=COMBINED`
+still reads them (the fields after the user agent are ignored).
 
 
 ## 11. Mount the Earth drive (NTFS, USB dock)

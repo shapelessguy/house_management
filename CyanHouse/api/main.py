@@ -266,6 +266,7 @@ def earth_auth(request: Request, response: Response):
         if exc.status_code == 401:
             exc.headers = {"WWW-Authenticate": 'Basic realm="Earth", charset="UTF-8"'}
         raise
+    request.state.username = user  # X-Cyan-User, for nginx's log
     # Room for what is written (a PUT, by its size) or copied (a COPY, by
     # what it copies) in the user's Documents (api/services/quota.py).
     # nginx passes on only a 401 or a 403 of this answer.
@@ -288,6 +289,7 @@ def earth_auth(request: Request, response: Response):
 @app.delete("/api/earth/delete", tags=["meta"], status_code=204)
 def earth_delete(request: Request):
     user = earth_dav.check(request.headers.get("authorization", ""))
+    request.state.username = user
     raw = request.headers.get("x-earth-path", "").split("?", 1)[0]
     if not raw.startswith("/earth/"):
         raise HTTPException(400, "not a path of the drive")
@@ -313,6 +315,7 @@ def earth_delete(request: Request):
 @app.api_route("/api/earth/propfind", methods=["PROPFIND"], include_in_schema=False)
 async def earth_propfind(request: Request):
     user = await run_in_threadpool(earth_dav.check, request.headers.get("authorization", ""))
+    request.state.username = user
     raw = request.headers.get("x-earth-path", "")
     if not raw.startswith("/earth/"):
         raise HTTPException(400, "not a path of the drive")

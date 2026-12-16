@@ -9,7 +9,7 @@ import { currentUsername, logout } from "./auth";
 export const isMonitorPage = window.location.pathname === "/";
 
 const RANGES: { label: string; hours: number }[] = [
-  { label: "1h", hours: 1 }, { label: "24h", hours: 24 }, { label: "7d", hours: 24 * 7 }, { label: "30d", hours: 24 * 30 },
+  { label: "1h", hours: 1 }, { label: "24h", hours: 24 }, { label: "7d", hours: 24 * 7 }, { label: "30d", hours: 24 * 30 }, { label: "60d", hours: 24 * 60 },
 ];
 const KINDS: { key: string; label: string; hint: string }[] = [
   { key: "write", label: "Writes", hint: "anything but a read: saves, uploads, deletes" },

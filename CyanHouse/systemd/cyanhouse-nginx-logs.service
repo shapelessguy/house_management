@@ -1,0 +1,11 @@
+# nginx's access log archived by the day (scripts/archive_nginx_log.sh).
+# Installed in /etc/systemd/system with its .timer (DEPLOY.md, "The access log").
+[Unit]
+Description=CyanHouse: archive nginx's access log by the day
+After=docker.service
+
+[Service]
+Type=oneshot
+User=claudio
+Group=claudio
+ExecStart=/home/claudio/Documents/sharedCode/CyanHouse/scripts/archive_nginx_log.sh

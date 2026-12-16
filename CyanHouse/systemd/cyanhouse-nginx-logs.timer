@@ -1,0 +1,11 @@
+# Every day just after midnight UTC (the log's own times), and at the next
+# boot if the server was off then.
+[Unit]
+Description=CyanHouse: archive nginx's access log every day
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

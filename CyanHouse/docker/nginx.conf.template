@@ -30,7 +30,32 @@ http {
     log_format cyan '$remote_addr - $remote_user [$time_local] "$request" '
                     '$status $body_bytes_sent "$http_referer" "$http_user_agent" '
                     '$ssl_server_name $request_time $upstream_http_x_cyan_user';
-    access_log /var/log/cyanhouse/access.log cyan;
+    # Not logged: what signed-in users' apps and open pages ask by themselves
+    # over and over -- CyanManager's server stats every second, the pages'
+    # wait for changes (/api/version) and their timed refreshes (Controls,
+    # the remux jobs, music matching, qBittorrent's and pyLoad's lists), the
+    # phone's sync checks, a sync client's Earth folder listings (PROPFIND,
+    # sent on to the API as /_earth_propfind). Someone not signed in asking
+    # the same still is. The same list is in api/services/access_log.py
+    # (POLLS) and was taken out of the archived logs when this came in.
+    map "$request_method $uri" $cyan_poll {
+        default                                  0;
+        "GET /api/system/stats"                  1;
+        "GET /api/version"                       1;
+        "GET /api/phone-sync"                    1;
+        "GET /api/controls/info"                 1;
+        "GET /api/prep/jobs"                     1;
+        "GET /api/music/auto"                    1;
+        "GET /api/qbt/api/v2/sync/maindata"      1;
+        "POST /api/pyload/json/links"            1;
+        "POST /api/pyload/json/status"           1;
+        "PROPFIND /_earth_propfind"              1;
+    }
+    map "$cyan_poll:$upstream_http_x_cyan_user" $cyan_log {
+        default 1;
+        "~^1:." 0;
+    }
+    access_log /var/log/cyanhouse/access.log cyan if=$cyan_log;
     proxy_hide_header X-Cyan-User;
 
     # Password guessing at the sign-in routes, per address: five tries at

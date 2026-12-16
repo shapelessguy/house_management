@@ -1,6 +1,6 @@
 """Who is using the server: nginx's access log (docker/logs/nginx/access.log,
 every request to every name it serves, and the unknown ones it drops) read
-into access.db, for the monitor dashboard at the site's root (/api/monitor,
+into access.db (the last KEEP_DAYS), for the monitor dashboard at the site's root (/api/monitor,
 api/routers/monitor.py).
 
 Read as it grows, by a thread: the bytes after the last offset, every few
@@ -35,7 +35,7 @@ from api.config import API_DATA_DIR, PROJECT_DIR
 
 ACCESS_LOG = Path(os.environ.get("ACCESS_LOG", PROJECT_DIR / "docker" / "logs" / "nginx" / "access.log"))
 ACCESS_DB = Path(os.environ.get("ACCESS_DB", API_DATA_DIR / "access.db"))
-KEEP_DAYS = 30
+KEEP_DAYS = 60
 INFER_SECONDS = 2 * 3600
 POLL_SECONDS = 5
 
@@ -77,8 +77,10 @@ CREATE TABLE IF NOT EXISTS seen_ips (
 _LINE = re.compile(r'^(\S+) - (\S+) \[([^\]]+)\] "((?:[^"\\]|\\.)*)" (\d{3}) (\d+) "(?:[^"\\]|\\.)*" "((?:[^"\\]|\\.)*)" (\S+) (\S+)(?: (\S+))?')
 _MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
 _STATIC = re.compile(r"(/assets/|\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|webmanifest)$)", re.I)
-# Asked over and over by open pages and apps: not something someone did.
-POLLS = {"/api/version", "/api/system/stats", "/api/me", "/api/phone-sync/state"}
+# Asked over and over by open pages and apps: not something someone did. The
+# signed-in users' ones nginx doesn't even log (docker/nginx.conf.template, $cyan_poll).
+POLLS = {"/api/version", "/api/system/stats", "/api/me", "/api/phone-sync", "/api/controls/info", "/api/prep/jobs",
+         "/api/music/auto", "/api/qbt/api/v2/sync/maindata", "/api/pyload/json/links", "/api/pyload/json/status"}
 READS = {"GET", "HEAD", "OPTIONS", "PROPFIND"}
 
 ENDPOINTS = {
@@ -249,8 +251,41 @@ def _set_meta(conn, key: str, value) -> None:
                  (key, str(value)))
 
 
+def _read_from(conn, reader: _Reader, path: Path, inode: int, offset: int, floor: int) -> int:
+    """Reads `path` from `offset` to its last whole line, keeping where it
+    got to (inode, offset); how many lines."""
+    done = 0
+    with open(path, "rb") as fh:
+        fh.seek(offset)
+        while True:
+            chunk = fh.readlines(8 << 20)
+            if not chunk:
+                break
+            if not chunk[-1].endswith(b"\n"):
+                # A line still being written: next time.
+                fh.seek(-len(chunk[-1]), 1)
+                chunk.pop()
+                if not chunk:
+                    break
+            rows = []
+            for raw in chunk:
+                r = reader.parse(raw.decode("utf-8", "replace").rstrip("\n"))
+                if r and r[0] >= floor:
+                    rows.append(r)
+            if rows:
+                _flush(conn, rows)
+            done += len(chunk)
+            _set_meta(conn, "inode", inode)
+            _set_meta(conn, "offset", fh.tell())
+            conn.commit()
+    return done
+
+
 def read_new(reader: _Reader) -> int:
-    """Reads what the log gained since last time; how many lines."""
+    """Reads what the log gained since last time; how many lines. The day's
+    archiving (scripts/archive_nginx_log.sh) moves the log to
+    access.log.rotating and waits a while before taking it apart: what was
+    left of it is read from there first, then the new log from its start."""
     try:
         st = ACCESS_LOG.stat()
     except OSError:
@@ -258,36 +293,20 @@ def read_new(reader: _Reader) -> int:
     conn = _connect()
     try:
         inode, offset = _meta(conn, "inode"), int(_meta(conn, "offset", "0") or 0)
-        first = not inode
-        if inode != str(st.st_ino) or st.st_size < offset:
-            offset = 0  # rotated or truncated: the new file from its start
-        if st.st_size == offset:
-            return 0
-        floor = int(time.time()) - KEEP_DAYS * 86400 if first else 0
+        floor = int(time.time()) - KEEP_DAYS * 86400 if not inode else 0
         done = 0
-        with open(ACCESS_LOG, "rb") as fh:
-            fh.seek(offset)
-            while True:
-                chunk = fh.readlines(8 << 20)
-                if not chunk:
-                    break
-                if not chunk[-1].endswith(b"\n"):
-                    # A line still being written: next time.
-                    fh.seek(-len(chunk[-1]), 1)
-                    chunk.pop()
-                    if not chunk:
-                        break
-                rows = []
-                for raw in chunk:
-                    r = reader.parse(raw.decode("utf-8", "replace").rstrip("\n"))
-                    if r and r[0] >= floor:
-                        rows.append(r)
-                if rows:
-                    _flush(conn, rows)
-                done += len(chunk)
-                _set_meta(conn, "inode", st.st_ino)
-                _set_meta(conn, "offset", fh.tell())
-                conn.commit()
+        if inode and inode != str(st.st_ino):
+            moved = ACCESS_LOG.with_name(ACCESS_LOG.name + ".rotating")
+            try:
+                if str(moved.stat().st_ino) == inode:
+                    done += _read_from(conn, reader, moved, int(inode), offset, floor)
+            except OSError:
+                pass
+            offset = 0
+        elif st.st_size < offset:
+            offset = 0  # truncated
+        if st.st_size > offset:
+            done += _read_from(conn, reader, ACCESS_LOG, st.st_ino, offset, floor)
         return done
     finally:
         conn.close()
