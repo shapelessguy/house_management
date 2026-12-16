@@ -4769,8 +4769,8 @@ html:not(.phone) .apt-board:has(.apt-shortcuts) .apt-snack { bottom: 218px; }
                        letter-spacing: 0.06em; white-space: nowrap; border-left: 1px solid var(--line); }
 .adm-grid .adm-first { border-left: 1px solid var(--line); }
 .adm-grid .adm-vert { vertical-align: bottom; height: 112px; padding-bottom: 8px; font-weight: 500; font-size: 0.8rem; color: var(--muted); }
-.adm-grid .adm-vert > span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
-.adm-grid .adm-vert > .adm-perm-icon { display: flex; justify-content: center; margin-top: 6px; }
+.adm-vert-in { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+.adm-vert-in > span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
 .adm-perm-icon { flex: none; display: inline-flex; }
 .adm-perm-name { display: inline-flex; align-items: center; gap: 8px; }
 .adm-grid .adm-user-col { position: sticky; left: 0; z-index: 2; background: var(--panel); text-align: left; padding: 0 10px 0 6px;
@@ -4813,5 +4813,6 @@ html.phone .modal-backdrop.settings-full:has(> .adm-page) { padding: 0; }
 .adm-savebar > span { margin-right: auto; font-size: 0.85rem; }
 .adm-save { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #3fb950;
             border-color: color-mix(in srgb, #3fb950 55%, transparent); background: color-mix(in srgb, #3fb950 16%, var(--panel-2)); }
-.adm-save:hover { background: color-mix(in srgb, #3fb950 28%, var(--panel-2)); }
+.adm-save:disabled { opacity: 0.45; }
+.adm-save:not(:disabled):hover { background: color-mix(in srgb, #3fb950 28%, var(--panel-2)); }
 html.phone .adm-page .adm-savebar { position: sticky; bottom: 0; background: var(--bg); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }

@@ -151,7 +151,7 @@ export function UsersAdmin({ onClose }: { onClose: () => void }) {
               <thead>
                 <tr>
                   <th rowSpan={2} className="adm-user-col adm-corner">{t("admin_users")}</th>
-                  <th rowSpan={2} className="adm-vert"><span>{t("admin_admin")}</span>{permIcon("admin")}</th>
+                  <th rowSpan={2} className="adm-vert"><div className="adm-vert-in"><span>{t("admin_admin")}</span>{permIcon("admin")}</div></th>
                   {page.groups.map((g) => (
                     <th key={g.group} colSpan={g.permissions.length} className="adm-group">
                       {GROUP_LABEL[g.group] ? t(GROUP_LABEL[g.group]) : g.group}
@@ -160,7 +160,7 @@ export function UsersAdmin({ onClose }: { onClose: () => void }) {
                 </tr>
                 <tr>
                   {page.groups.flatMap((g) => g.permissions.map((p, i) => (
-                    <th key={p.name} className={"adm-vert" + (i === 0 ? " adm-first" : "")}><span>{label(p.name)}</span>{permIcon(p.name)}</th>
+                    <th key={p.name} className={"adm-vert" + (i === 0 ? " adm-first" : "")}><div className="adm-vert-in"><span>{label(p.name)}</span>{permIcon(p.name)}</div></th>
                   )))}
                 </tr>
               </thead>
@@ -197,12 +197,13 @@ export function UsersAdmin({ onClose }: { onClose: () => void }) {
   const title = user ? user.name : t("admin_users");
   const back = user ? () => setOpen(null) : close;
   const content = <>{body}{page && error && <p className="error small">{error}</p>}</>;
-  // Save and Discard, once something is changed.
-  const saveBar = count > 0 && (
+  // Save and Discard: always there (the page doesn't jump), usable once
+  // something is changed.
+  const saveBar = (
     <div className="adm-savebar">
-      <span className="muted">{tn("admin_changes", count)}</span>
-      <button type="button" className="ghost" disabled={busy} onClick={() => setDraft({})}>{t("admin_discard")}</button>
-      <button type="button" className="adm-save" disabled={busy} onClick={save}>
+      <span className="muted">{count > 0 && tn("admin_changes", count)}</span>
+      <button type="button" className="ghost" disabled={busy || !count} onClick={() => setDraft({})}>{t("admin_discard")}</button>
+      <button type="button" className="adm-save" disabled={busy || !count} onClick={save}>
         <Icon name="tick" size={16} className="" /><span>{t("save")}</span>
       </button>
     </div>
