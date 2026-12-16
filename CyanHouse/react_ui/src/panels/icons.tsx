@@ -16,7 +16,7 @@ export type IconName = "today" | "month" | "week" | "day" | "calendars" | "reord
   | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle" | "restore" | "share"
   | "panelControls" | "panelCharts" | "panelPersonal" | "panelFood" | "panelHome" | "panelMedia"
   | "sunCloud" | "cloudRain" | "thermometer" | "table" | "euro" | "coins" | "sofa"
-  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice";
+  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice" | "shield";
 
 const PATHS: Record<IconName, JSX.Element> = {
   // The top bar's panels (App.tsx): emoji there clashed with the active
@@ -25,6 +25,7 @@ const PATHS: Record<IconName, JSX.Element> = {
   panelCharts: <path d="M4 4v16h16M7.5 15l3.5-4.5 3 3L19 7" />,
   panelPersonal: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 7.5h7M9 12h.01M12 12h.01M15 12h.01M9 15h.01M12 15h.01M15 15h.01M9 18h.01M12 18h.01M15 18h.01" /></>,
   panelFood: <path d="M7 3v6a2 2 0 0 0 4 0V3M9 3v18M17 21V3c-2 1.5-3 4-3 8.5h3" />,
+  shield: <><path d="M12 3 5 6v5.5c0 4.3 2.9 7.9 7 9.5 4.1-1.6 7-5.2 7-9.5V6Z" /><path d="m9 12 2 2 4-4" /></>,
   panelHome: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 9.5V20h13V9.5" /><path d="M10 20v-5h4v5" /></>,
   panelMedia: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.2v5.6l4.8-2.8Z" fill="currentColor" /></>,
   // The panels' own tabs (TabMenu, Personal's and Media's tab rows), for the
