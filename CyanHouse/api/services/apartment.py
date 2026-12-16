@@ -565,13 +565,34 @@ def list_claims(conn: sqlite3.Connection, user: str, apartment_id: int, limit: i
         (apartment_id, before if before is not None else 2**62, -1 if limit is None else limit))]
 
 
+# Stars for buying for the apartment: per person, once a day at most.
+SHOP_STARS = 2
+
+
+def _shop_days(conn: sqlite3.Connection, apartment_id: int, floor: str) -> set[tuple[str, str]]:
+    """(user, YYYY-MM-DD) for every day someone bought for the apartment, on
+    or after `floor`: shopping items ticked bought (bought_at is UTC: its
+    local day counts) and expenses paid (their day)."""
+    days = set()
+    for r in conn.execute("SELECT bought_by, bought_at FROM apartment_shopping "
+                          "WHERE apartment_id = ? AND bought_at IS NOT NULL AND bought_by IS NOT NULL", (apartment_id,)):
+        days.add((r["bought_by"], datetime.fromisoformat(r["bought_at"]).astimezone().date().isoformat()))
+    for r in conn.execute("SELECT user, day FROM apartment_expenses WHERE apartment_id = ?", (apartment_id,)):
+        days.add((r["user"], r["day"]))
+    return {(u, d) for u, d in days if d >= floor}
+
+
 def stats(conn: sqlite3.Connection, user: str, apartment_id: int) -> dict:
     """Per person, for this week (from Monday), this month and all time: how
     many tasks they claimed and the effort (stars) of those. "All time" (and
     the others) start no earlier than the apartment's stats_from, set by a
     manager when the people change: claims before it are left out. Everyone
     in the apartment is listed, with nothing claimed too, and anyone else
-    with a claim counted."""
+    with a claim counted.
+    Buying for the apartment earns SHOP_STARS too: once per person and day,
+    however much they bought that day (a shopping item they ticked bought,
+    or an expense they paid). Worked out here, not stored, so unticking an
+    item or deleting an expense takes them back."""
     from datetime import timedelta
     a = get_apartment(conn, user, apartment_id)
     today = _today()
@@ -587,6 +608,11 @@ def stats(conn: sqlite3.Connection, user: str, apartment_id: int) -> dict:
             if r["claimed_at"] >= start:
                 p[k]["claims"] += 1
                 p[k]["effort"] += r["effort"]
+    for u, day in _shop_days(conn, apartment_id, floor):
+        p = people.setdefault(u, {k: {"claims": 0, "effort": 0} for k in since})
+        for k, start in since.items():
+            if day >= start:
+                p[k]["effort"] += SHOP_STARS
     for p in people.values():
         for v in p.values():
             v["effort"] = round(v["effort"], 1)
