@@ -433,3 +433,74 @@ sudo systemctl start cyanhouse-api.service
 ```
 
 Brief downtime during the handoff, then it's back under proper supervision.
+
+
+## 14. SSH from outside (port 22417, FIDO key only)
+
+The server takes SSH logins only with the FIDO USB key (a Thetis Security
+Key, FIDO 2.1; its credential is resident, so it lives on the key itself):
+no passwords, no root. `/etc/ssh/sshd_config.d/10-keys-only.conf`:
+
+```
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+```
+
+From the internet it listens on 22417 as well, and only for `claudio`
+(`/etc/ssh/sshd_config.d/20-remote.conf`):
+
+```
+Port 22
+Port 22417
+AllowUsers claudio
+```
+
+SSH is socket-activated on Ubuntu 26.04: the ports come from this config
+only once systemd reads it again.
+
+```bash
+sudo sshd -t && sudo systemctl daemon-reload && sudo systemctl restart ssh.socket
+ss -tln | grep -E ':(22|22417) '
+```
+
+Restarting the socket leaves open sessions alone.
+
+Two more things make 22417 reachable:
+
+* **Router:** a port forwarding for TCP, external `22417` → this machine's
+  `22417`. The public name has an IPv4 address only, so no IPv6 rule.
+* **NordVPN:** the server sends everything through NordVPN, which would
+  send the replies to an outside connection into the tunnel too. The port is
+  allowlisted, as 80/443 (nginx), 21115–21120 (RustDesk) and 32400 (Plex)
+  are: `nordvpn allowlist add port 22417 protocol TCP`. That is why it is
+  22417 on both ends and not 22417 → 22: allowlisting 22 would also send the
+  server's own outgoing SSH (`git push` to GitHub) around the VPN.
+
+Connecting, with the key plugged in (touch it when it blinks):
+
+```bash
+ssh -p 22417 claudio@cyanhouse.v6.navy     # from anywhere
+ssh claudio@192.168.178.192                # at home
+```
+
+**A new computer** needs the key's reference file (useless without the key
+itself). On Linux or macOS `ssh-keygen -K` reads it off the key (PIN, then a
+touch) as `id_ed25519_sk_rk`; move it to `~/.ssh/id_ed25519_sk`. Windows'
+OpenSSH (9.x or newer for FIDO keys) fails there with "invalid format": copy
+`~/.ssh/id_ed25519_sk` from a computer that has it instead, and restrict it
+(`icacls $env:USERPROFILE\.ssh\id_ed25519_sk /inheritance:r /grant:r "$($env:USERNAME):F"`).
+
+On the first connection, check the server's host key against
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server:
+
+```
+SHA256:Sk7pwiSqF5XiSxXI15rph1i1juQJhDc/lMCAbLg5u6g (ED25519)
+```
+
+A different one, or a later "REMOTE HOST IDENTIFICATION HAS CHANGED", means
+it is not this server: don't go on.
+
+Not set up, by choice: fail2ban (not running; with the key only, guessing
+can't succeed) and a second, backup FIDO key (losing this one locks SSH out
+everywhere until someone is at the machine).
