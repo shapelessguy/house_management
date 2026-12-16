@@ -2048,8 +2048,9 @@ export function MoviesPanel() {
         {/* The remux queue, at the far end of the tab row: visible from
             every tab whatever is selected, because it is happening on
             the server regardless. The running one is shown outright; it
-            and the button beside it open the whole queue. */}
-        <div className="mv-queue">
+            and the button beside it open the whole queue. Only for those
+            with the publish permission. */}
+        {publisher && <div className="mv-queue">
           {running && (
             <button className="mv-jobpill" onClick={(e) => { e.stopPropagation(); setQueueOpen((o) => !o); }}
                     title={`${running.target}\n${tr("mv_job_from", { folder: running.folder })}`}>
@@ -2116,7 +2117,7 @@ export function MoviesPanel() {
               </ul>
             </div>
           )}
-        </div>
+        </div>}
         {narrow && diskRing}
       </div>
       <div className="mv-body" hidden={!!external}>
