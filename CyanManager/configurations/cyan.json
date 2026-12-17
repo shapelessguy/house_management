@@ -42,7 +42,7 @@
           "rect": {
             "x": 921,
             "y": 0,
-            "width": 999,
+            "width": 998,
             "height": 1080
           },
           "state": "normal",
@@ -244,7 +244,7 @@
           "rect": {
             "x": 961,
             "y": 0,
-            "width": 959,
+            "width": 958,
             "height": 1080
           },
           "state": "normal",
@@ -1195,8 +1195,8 @@
             "color": "#22d3ee"
           },
           {
-            "id": "mem:swap",
-            "color": "#f59e0b"
+            "id": "nvml:0:vram",
+            "color": "#a78bfa"
           }
         ],
         "style": "area",
