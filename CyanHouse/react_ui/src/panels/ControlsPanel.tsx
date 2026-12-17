@@ -5,6 +5,7 @@ import { Key, useT } from "../i18n";
 import { inShell, NativePcAudio, send, useNative } from "../native";
 import { MousePad } from "./MousePad";
 import { Remotes } from "./Remotes";
+import { useBackToClose } from "../backClose";
 import { Icon, IconName, TINT } from "./icons";
 import {
   ControlItem,
@@ -53,18 +54,19 @@ const BUTTON_KEYS: Record<string, Key> = {
   "Screens OFF": "ctlbtn_screens_off",
   "Strips": "ctlbtn_strips",
   "Mousepad": "ctlbtn_mousepad",
+  "Voices": "controls_mode_voices",
 };
 
 // The mode tabs' line icons and their colours (white on the active tab's
 // red, styles.css): the emoji of MODE_ICON got lost on the red.
 const MODE_LINE: Record<Exclude<ControlMode, "ALL">, [IconName, string]> = {
   REMOTES: ["remote", TINT.violet], GROW: ["sprout", TINT.green], PC: ["laptop", TINT.sky],
-  VOICES: ["voice", TINT.pink], MOUSE: ["mouse", TINT.amber],
+  MOUSE: ["mouse", TINT.amber],
 };
 
 const MODE_KEYS: Record<ControlMode, Key> = {
   ALL: "controls_mode_all", REMOTES: "controls_mode_remotes", GROW: "controls_mode_grow",
-  PC: "controls_mode_pc", VOICES: "controls_mode_voices", MOUSE: "controls_mode_mouse",
+  PC: "controls_mode_pc", MOUSE: "controls_mode_mouse",
 };
 
 export function ControlsPanel() {
@@ -145,11 +147,12 @@ export function ControlsPanel() {
     player.current.start();
   };
 
-  // Voices CyanManager offers right now: only refreshed while the VOICES mode is
-  // open; an unreachable backend/manager keeps the last known list.
+  // Voices CyanManager offers right now: only refreshed while their panel (GROW's
+  // Voices) is open; an unreachable backend/manager keeps the last known list.
   const [voices, setVoices] = useState<string[]>([]);
+  const [voicesOpen, setVoicesOpen] = useState(false);
   useEffect(() => {
-    if (mode !== "VOICES") return;
+    if (!voicesOpen) return;
     let alive = true;
     const tick = () =>
       api
@@ -162,7 +165,7 @@ export function ControlsPanel() {
       alive = false;
       window.clearInterval(id);
     };
-  }, [mode]);
+  }, [voicesOpen]);
 
   const playVoice = async (name: string) => {
     try {
@@ -189,7 +192,7 @@ export function ControlsPanel() {
     }
   };
 
-  const items = mode === "ALL" ? allItems() : mode === "VOICES" || mode === "MOUSE" || mode === "REMOTES" ? [] : MODE_CONFIGS[mode];
+  const items = mode === "ALL" ? allItems() : mode === "MOUSE" || mode === "REMOTES" ? [] : MODE_CONFIGS[mode];
   // Rows at/after each separator shift down one grid row per separator to make room for it.
   const sepRows = (mode === "ALL" ? undefined : SEPARATOR_BEFORE_ROW[mode]) ?? [];
   const gridRowOf = (row: number) => row + 1 + sepRows.filter((s) => s <= row).length;
@@ -340,7 +343,7 @@ export function ControlsPanel() {
               key={it.label}
               className={"ctl-btn" + (active ? " on" : "")}
               style={{ ...(style ?? {}), ["--tint" as string]: it.tint ?? "var(--text)" } as React.CSSProperties}
-              onClick={() => run(it)}
+              onClick={() => (it.opens === "voices" ? setVoicesOpen(true) : run(it))}
             >
               <span className="ctl-ico" aria-hidden>
                 {it.split
@@ -379,14 +382,14 @@ export function ControlsPanel() {
             </button>
           </div>
         )}
-        {mode === "VOICES" &&
-          voices.map((name) => (
-            <button key={name} className="ctl-btn voice" onClick={() => playVoice(name)}>
-              <span className="ctl-lbl">{name}</span>
-            </button>
-          ))}
       </div>
-      {mode === "VOICES" && voices.length === 0 && <p className="muted small">{t("controls_no_voices")}</p>}
+      {voicesOpen && (
+        <VoicesSheet
+          voices={voices}
+          onPick={playVoice}
+          onClose={() => setVoicesOpen(false)}
+        />
+      )}
       {mode === "MOUSE" && <MousePad managerUp={managerUp} />}
       {mode === "REMOTES" && <Remotes info={info} onStatus={flash} />}
       </div>
@@ -429,6 +432,35 @@ function SensorsRow({ sensors }: { sensors: Sensors }) {
         </div>
         );
       })}
+    </div>
+  );
+}
+
+/** GROW's Voices: a panel over the bottom of the screen, one button per voice CyanManager has;
+ *  a tap plays it, and the panel stays open: its ✕, a tap above it or Back closes it. */
+function VoicesSheet({ voices, onPick, onClose }: {
+  voices: string[]; onPick: (name: string) => void; onClose: () => void;
+}) {
+  const { t } = useT();
+  useBackToClose(onClose);
+  return (
+    <div className="modal-backdrop ctl-voices-backdrop" onClick={onClose}>
+      <div className="fin-bottom-sheet ctl-voices-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="fin-sheet-head">
+          <h4>{t("controls_mode_voices")}</h4>
+          <button className="ghost icon-only" title={t("close")} aria-label={t("close")} onClick={onClose}>
+            <Icon name="close" size={16} className="" />
+          </button>
+        </div>
+        <div className="ctl-voices">
+          {voices.length === 0 && <p className="muted small">{t("controls_no_voices")}</p>}
+          {voices.map((name) => (
+            <button key={name} className="ctl-btn voice" onClick={() => onPick(name)}>
+              <span className="ctl-lbl">{name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

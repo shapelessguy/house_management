@@ -19,30 +19,29 @@ export interface ControlItem {
   split?: [string, string];
   strip?: "on" | "off";
   screens?: "on" | "off"; // two monitors, lit or dark
+  // Opens a panel instead of sending a command: "voices", the bottom panel of CyanManager's voices.
+  opens?: "voices";
   // One button for on and off: `command` turns it on, `off` turns it off, whichever the
   // state (`toggle`) says is next; it shows lit while on.
   toggle?: "strips" | "mousepad";
   off?: string;
 }
 
-// VOICES is different from the rest: no static catalogue in MODE_CONFIGS -- its
-// buttons are whatever voices CyanManager reports, polled while the mode is open.
 // MOUSE has none either: it is the PC's touchpad (panels/MousePad.tsx); nor REMOTES,
 // the virtual remotes (panels/Remotes.tsx).
-export type ControlMode = "ALL" | "REMOTES" | "GROW" | "PC" | "VOICES" | "MOUSE";
-export const MODES: ControlMode[] = ["ALL", "REMOTES", "GROW", "PC", "VOICES", "MOUSE"];
+export type ControlMode = "ALL" | "REMOTES" | "GROW" | "PC" | "MOUSE";
+export const MODES: ControlMode[] = ["ALL", "REMOTES", "GROW", "PC", "MOUSE"];
 export const MODE_ICON: Record<ControlMode, string> = {
   ALL: "▦",
   REMOTES: "📱",
   GROW: "🌱",
   PC: "💻",
-  VOICES: "🗣",
   MOUSE: "🖱",
 };
 
 /** Separator lines are drawn above these rows in that mode's grid. */
 export const SEPARATOR_BEFORE_ROW: Partial<Record<ControlMode, number[]>> = {
-  GROW: [1],
+  GROW: [1, 2],
   PC: [1],
 };
 
@@ -51,8 +50,9 @@ export const RED = "#e5484d";
 const GREEN = "#46a758";
 const MAGENTA = "#e93d82";
 const BLUE = "#4c9be8";
+const PINK = "#ff9fc4";
 
-export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "REMOTES" | "VOICES" | "MOUSE">, ControlItem[]> = {
+export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "REMOTES" | "MOUSE">, ControlItem[]> = {
   GROW: [
     { label: "UV ON", icon: "🟣", topic: "lights", command: "on", room: true, row: 0, col: 0, tint: MAGENTA },
     { label: "UV OFF", icon: "⚫", topic: "lights", command: "off", room: true, row: 0, col: 1 },
@@ -61,6 +61,7 @@ export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "REMOTES" | "VOIC
     { label: "Strips", icon: "", strip: "on", topic: "strips", command: "on", off: "off", toggle: "strips", room: true, row: 1, col: 0, tint: GREEN },
     { label: "Top lights", icon: "💡", topic: "top", command: "w", room: true, row: 1, col: 1, tint: RED },
     { label: "Mousepad", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", off: "TURN_OFF_MOUSEPAD", toggle: "mousepad", room: false, row: 1, col: 2, tint: GREEN },
+    { label: "Voices", icon: "🗣", topic: "", command: "", opens: "voices", room: false, row: 2, col: 1, tint: PINK },
   ],
   PC: [
     { label: "Screens ON", icon: "", screens: "on", topic: "", command: "TURN_ON_MONITORS", room: false, row: 0, col: 0, tint: GREEN },

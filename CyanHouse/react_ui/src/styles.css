@@ -853,6 +853,11 @@ button.link:hover { color: var(--text); }
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
   color: var(--text); cursor: pointer; text-align: center;
 }
+/* GROW's Voices panel: over the bottom of the screen, on any screen. */
+.modal-backdrop.ctl-voices-backdrop { align-items: flex-end; justify-content: center; padding: 0; }
+.ctl-voices-sheet { max-width: 640px; }
+.ctl-voices { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px;
+              overflow: auto; min-height: 0; }
 .ctl-btn.voice { min-height: 62px; padding: 8px; } /* text-only, so shorter than the icon cells */
 /* The REMOTES tab (panels/Remotes.tsx): which remote, then the remote itself,
    laid out like VIDAA's app: menu/mute/home, back/exit, then volume, the
