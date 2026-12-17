@@ -180,4 +180,6 @@ class Helper:
         self.helper = helper
 
     def read(self) -> tuple[list[dict], list[str]]:
+        if not self.helper.running:
+            return [], ["FPS: only when CyanManager runs as administrator (the tray: Start as administrator)"]
         return self.helper.call("sensors")

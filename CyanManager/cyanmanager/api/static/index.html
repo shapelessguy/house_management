@@ -943,6 +943,10 @@ function startDrag(e, el, it, items, g, kind) {
 
 // ------------------------------------------------------------------ list + details (as the old Applications tab)
 let appDefs = {}, osKey = "linux";
+// CyanManager running without administrator rights (Windows, the tray's choice): nothing can be
+// marked to run as administrator, and what is marked does not start
+let adminOff = false;
+const ADMIN_OFF = "CyanManager is running without administrator rights (the tray: Start as administrator): programs marked to run as administrator do not start";
 const enc = encodeURIComponent;
 const winById = (id) => liveWindows().find((w) => w.id === id);
 const ifield = (label, html) => `<label class="ifield"><span class="flabel">${label}</span>${html}</label>`;   // label beside its box
@@ -1153,7 +1157,7 @@ function appDetail(box, a) {
       <div class="row2">${ifield("Folder", input('data-f="cwd"', l.cwd, "mono"))}
       ${ifield("Process", input('data-f="process"', l.process, "mono", "if not the program's"))}</div>
       ${ifield("Stop", input('data-f="stop" title="Stop runs this instead of ending the program (wsl --shutdown, a script\'s --close...)"', joinWords(l.stop), "mono", "empty: Stop ends the program"))}
-      <div class="chks"><label class="chk"><input type="checkbox" data-f="elevated" ${l.elevated ? "checked" : ""} title="Saving a new or changed program to run as administrator asks for the password, to register it">Run as administrator</label>
+      <div class="chks"><label class="chk"><input type="checkbox" data-f="elevated" ${l.elevated ? "checked" : ""} ${adminOff ? "disabled" : ""} title="${adminOff ? ADMIN_OFF : "Saving a new or changed program to run as administrator asks for the password, to register it"}">Run as administrator</label>
       <label class="chk"><input type="checkbox" data-f="startup" ${startupOn(def) ? "checked" : ""} title="On ${osKey}: each OS has its own">Start with CyanManager</label>
       <label class="chk"><input type="checkbox" data-f="monitor" ${monitorOn(def) ? "checked" : ""} title="Its icon in Monitoring's top row on ${osKey} (each OS has its own): green while it runs, a click starts or shuts it down">Show in Monitoring</label></div></div>
     </div>`;
@@ -1936,8 +1940,8 @@ function renderFunctions() {
       <label class="ifield"><span class="flabel">Description</span><input data-f="description" value="${esc(d.description || "")}"></label>
       <label class="ifield"><span class="flabel">Command · ${esc(osKey)}</span><input class="mono" data-f="command" value="${esc(cmd)}"
         placeholder='a program and its arguments; several steps: /usr/bin/sh -c "a &amp;&amp; b"'></label>
-      <label class="chk"><input type="checkbox" data-f="elevated" ${L.elevated ? "checked" : ""}
-        title="Saving a new or changed command to run as administrator asks for the password, to register it">Run as administrator</label>
+      <label class="chk"><input type="checkbox" data-f="elevated" ${L.elevated ? "checked" : ""} ${adminOff ? "disabled" : ""}
+        title="${adminOff ? ADMIN_OFF : "Saving a new or changed command to run as administrator asks for the password, to register it"}">Run as administrator</label>
       <div class="trow">
         <label class="ifield"><span class="flabel">Trigger · ${esc(osKey)}</span><input class="mono" data-f="tscript" value="${esc(T.script || "")}"
           placeholder="a Python file with a check() function: when it returns true, the command runs" title="Runs as long as CyanManager does; empty: no trigger"></label>
@@ -2042,6 +2046,8 @@ let shownProfile = null, shownProfiles = null;
 async function loadProfiles() {
   const st = await api("GET", "/api/state"), sel = $("#profile"), list = JSON.stringify(st.profiles);
   osKey = st.os;
+  const off = !!st.admin && !st.admin.running;
+  if (off !== adminOff) { adminOff = off; lastSeen = null; }      // drawn again with it
   const switched = shownProfile !== null && st.profile !== shownProfile;
   if (st.profile === shownProfile && list === shownProfiles) return false;
   if (document.activeElement === sel) return false;     // not while its list is open

@@ -10,6 +10,7 @@ node_modules/
 .claude/
 # personal: like the old CyanManager, only default.json (the fallback) and the PCs' own profiles are shared
 profile.txt
+local.json
 configurations/*.json
 !configurations/default.json
 !configurations/cyan.json

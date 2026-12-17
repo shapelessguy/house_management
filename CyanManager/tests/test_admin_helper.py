@@ -239,3 +239,67 @@ def test_unticked_changed_or_removed_it_is_unregistered_at_once():
     assert launcher.register("Tool", LaunchSpec(command=["/usr/bin/tool"]), keep=[other]) is False         # nothing to remove
     assert launcher.register("Other", None) is True and reg.commands == []                                 # removed
     assert launcher.register("Other", None) is False and reg.writes == 4
+
+
+# ---------------------------------------------------------------- without the helper
+
+class Off(Recorder):
+    """A helper that is not running (not started: this PC's choice, the prompt refused)."""
+    running, error = False, ""
+
+
+def test_without_the_helper_forwarded_methods_run_locally():
+    off = Off()
+    f = Forwarded(Local(), off, {"move"})
+    assert f.move(3) == "local move" and off.calls == []
+    off.running = True                  # started later (the tray): through it again
+    assert f.move(3) == "from helper"
+
+
+def test_without_the_helper_nothing_runs_as_administrator():
+    off, local = Off(), Local()
+    launcher = AdminLauncher(local, off)
+    with pytest.raises(RuntimeError, match="without administrator rights"):
+        launcher.launch(ALLOWED)
+    plain = LaunchSpec(command=["ls"])
+    launcher.launch(plain)
+    assert local.launched == plain and off.calls == []
+
+
+class Switchable:
+    def __init__(self, refuse=False):
+        self.running, self.error, self.refuse, self.starts = False, "", refuse, 0
+
+    def start(self):
+        self.starts += 1
+        if self.refuse:
+            self.error = "the prompt was refused"
+            raise RuntimeError(self.error)
+        self.running = True
+
+    def stop(self):
+        self.running, self.error = False, "stopped"
+
+
+def test_admin_at_start_is_remembered_on_this_pc(cm):
+    from dataclasses import replace
+    helper = Switchable()
+    cm.platform = replace(cm.platform, admin=helper)
+    assert cm.admin_at_start and cm.admin_state() == {"running": False, "at_start": True, "error": ""}
+    cm.set_admin(False)
+    assert not cm.admin_at_start and (cm.platform.config_dir / "local.json").exists()
+    cm.start_admin(at_start=True)               # as CyanManager starts: not asked
+    assert helper.starts == 0 and not cm.admin_state()["running"]
+    cm.set_admin(True)
+    assert helper.running and cm.admin_at_start and cm.admin_state()["running"]
+    cm.set_admin(False)
+    assert not helper.running and not cm.admin_at_start
+
+
+def test_a_refused_prompt_leaves_the_choice_as_it_was(cm):
+    from dataclasses import replace
+    cm.platform = replace(cm.platform, admin=Switchable(refuse=True))
+    cm.set_admin(False)
+    with pytest.raises(RuntimeError, match="refused"):
+        cm.set_admin(True)
+    assert not cm.admin_at_start

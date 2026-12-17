@@ -1,7 +1,9 @@
 """The core's entry point: what the API, the tray and the CLI call."""
 from __future__ import annotations
 
+import json
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -325,14 +327,66 @@ class CyanManager:
             threading.Thread(target=self._place_when_shown, args=(name,), name=f"place {name}", daemon=True).start()
         return spec
 
-    def start_admin(self) -> None:
-        """The platform's admin helper (the OS's one prompt). Raises if it did not start."""
-        if self.platform.admin is not None:
-            self.platform.admin.start()
+    # ------------------------------------------------------------ the admin helper
+
+    @property
+    def _local_file(self) -> Path:
+        """This PC's own settings (not a profile's: profiles are shared between PCs)."""
+        return Path(self.platform.config_dir) / "local.json"
+
+    def _local(self) -> dict[str, Any]:
+        try:
+            data = json.loads(self._local_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _set_local(self, **values: Any) -> None:
+        data = {**self._local(), **values}
+        tmp = self._local_file.with_name(self._local_file.name + ".tmp")
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, self._local_file)
+
+    @property
+    def admin_at_start(self) -> bool:
+        """Whether the admin helper starts with CyanManager (on this PC; at first, yes)."""
+        return bool(self._local().get("admin_at_start", True))
+
+    def admin_state(self) -> dict[str, Any] | None:
+        """None where the platform has no helper; else whether it runs, whether it starts
+        with CyanManager, and why it is not running."""
+        helper = self.platform.admin
+        if helper is None:
+            return None
+        running = bool(getattr(helper, "running", False))
+        return {"running": running, "at_start": self.admin_at_start,
+                "error": "" if running else getattr(helper, "error", "")}
+
+    def start_admin(self, at_start: bool = False) -> None:
+        """The platform's admin helper (the OS's one prompt). Raises if it did not start.
+        at_start: as CyanManager starts: only if this PC wants it."""
+        helper = self.platform.admin
+        if helper is None or getattr(helper, "running", False):
+            return
+        if at_start and not self.admin_at_start:
+            log.info("admin helper not started: CyanManager runs without administrator rights (this PC's choice)")
+            return
+        helper.start()
 
     def stop_admin(self) -> None:
         if self.platform.admin is not None:
             self.platform.admin.stop()
+
+    def set_admin(self, on: bool) -> None:
+        """Run with administrator rights or not, now and at the next starts. On: the OS
+        asks; refused, nothing changes (raises). Off: the helper stops."""
+        if self.platform.admin is None:
+            raise ProfileError("this platform has no administrator mode")
+        if on:
+            self.start_admin()
+        else:
+            self.stop_admin()
+        self._set_local(admin_at_start=on)
 
     place_timeout = 90.0    # how long a started application's window is waited for
     place_settle = 0.8      # after it shows: programs often size their window once more

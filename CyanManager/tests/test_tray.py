@@ -72,3 +72,12 @@ def test_restart_starts_the_same_command_again():
         [r"C:\venv\python.exe", "-m", "cyanmanager", "tray"]
     assert restart_command(["/x/cyanmanager/__main__.py", "tray", "--port", "9000"], "/venv/python") == \
         ["/venv/python", "-m", "cyanmanager", "tray", "--port", "9000"]
+
+
+def test_restart_on_linux_starts_it_in_a_unit_of_its_own():
+    from cyanmanager.tray import own_unit
+    cmd = ["/venv/python", "-m", "cyanmanager", "tray"]
+    assert own_unit(cmd, "/repo", None) == cmd           # no systemd: as it is
+    assert own_unit(cmd, "/repo", "/usr/bin/systemd-run", now=1234.5) == \
+        ["/usr/bin/systemd-run", "--user", "--collect", "--quiet", "--unit=cyanmanager-tray-1234",
+         "-p", "WorkingDirectory=/repo", *cmd]

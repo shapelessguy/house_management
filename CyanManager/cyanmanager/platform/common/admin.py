@@ -13,6 +13,11 @@ The OS asks only when it starts: then it starts any program marked "as administr
 
 The OS always asks when the helper starts: there is no way to skip that prompt.
 
+Whether it starts with CyanManager is the user's choice, remembered on this PC (the tray's
+"Start as administrator", core/manager.py): without it, what it would do is done by
+CyanManager itself, as the user (`Forwarded`), and no program runs as administrator
+(`AdminLauncher` refuses).
+
 A program runs as administrator only if what it runs is registered: the platform's
 registry (`AdminRegistry`), that only an administrator can write, lists the commands
 allowed. Saving an application whose run as administrator is new or changed registers
@@ -145,15 +150,27 @@ class AdminHelper:
                 self._conn, self.error = None, "stopped"
 
 
+def without_admin(helper: Any) -> bool:
+    """Whether CyanManager runs without its helper (not started: the user's choice, the prompt
+    refused...). A helper that is no AdminHelper (Linux's pkexec) is always there."""
+    return not getattr(helper, "running", True)
+
+
 class Forwarded:
-    """`local` as it is, but these of its methods are run by the helper."""
+    """`local` as it is, but these of its methods are run by the helper while it runs; without
+    it, by `local` itself, as the user (Windows: a window of a program run as administrator
+    then does not move)."""
 
     def __init__(self, local: Any, helper: AdminHelper, methods: Iterable[str]):
         self._local, self._helper, self._methods = local, helper, frozenset(methods)
 
     def __getattr__(self, name: str) -> Any:
         if name in self._methods:
-            return lambda *args, **kwargs: self._helper.call(name, *args, **kwargs)
+            def call(*args, **kwargs):
+                if without_admin(self._helper):
+                    return getattr(self._local, name)(*args, **kwargs)
+                return self._helper.call(name, *args, **kwargs)
+            return call
         return getattr(self._local, name)
 
 
@@ -219,6 +236,11 @@ class AdminLauncher:
     def launch(self, spec: LaunchSpec) -> Any:
         """The started process when it runs as the user (the local launcher's), else None."""
         if spec.elevated:
+            if without_admin(self.helper):
+                what = " ".join(spec.command[:1]) or spec.entry or "it"
+                why = getattr(self.helper, "error", "")
+                raise RuntimeError(f"{what}: not started: it runs as administrator, and CyanManager is running without "
+                                   "administrator rights (the tray: Start as administrator)" + (f" ({why})" if why else ""))
             self.helper.call("launch", spec)
             return None
         return self.local.launch(spec)

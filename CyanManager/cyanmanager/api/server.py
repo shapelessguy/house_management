@@ -81,7 +81,7 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
     async def lifespan(_app):
         if run_services:
             try:        # before the services: they move windows and start programs through it
-                await run_in_threadpool(cm.start_admin)
+                await run_in_threadpool(cm.start_admin, True)
             except Exception as e:
                 log.error("%s", e)
             await run_in_threadpool(cm.services.start_all)
@@ -119,7 +119,8 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
     @app.get("/api/state")
     def state():
         return {"platform": cm.platform.name, "os": cm.platform.key, "profile": cm.store.profile,
-                "profiles": cm.store.list_profiles(), "version": cm.store.version}
+                "profiles": cm.store.list_profiles(), "version": cm.store.version,
+                "admin": cm.admin_state()}
 
     @app.get("/api/displays")
     async def displays():

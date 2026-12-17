@@ -77,16 +77,33 @@ def restart_command(argv: list[str] | None = None, executable: str | None = None
     return [executable or sys.executable, "-m", "cyanmanager", *argv[1:]]
 
 
+def own_unit(command: list[str], cwd: str, systemd_run: str | None, now: float | None = None) -> list[str]:
+    """`command` in a systemd user unit of its own, where there is systemd: a new session is not
+    enough, the unit this one runs in (systemd-run's, the login's autostart) stops when this
+    one ends, and kills what is left in it, the new CyanManager too. Its name is new each time:
+    this one's unit is still there while it starts it."""
+    if not systemd_run:
+        return command
+    unit = f"cyanmanager-tray-{int(time.time() if now is None else now)}"
+    return [systemd_run, "--user", "--collect", "--quiet", f"--unit={unit}", "-p", f"WorkingDirectory={cwd}", *command]
+
+
 def start_again() -> None:
     """A new CyanManager, on its own (not this one's child: it outlives it), started once this
     one's server has let go of its port."""
-    flags = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
-    subprocess.Popen(restart_command(), cwd=os.getcwd(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, close_fds=True, **flags)   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    import shutil
+    if os.name == "nt":
+        flags = {"creationflags": 0x00000008 | 0x00000200}   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        command = restart_command()
+    else:
+        flags = {"start_new_session": True}
+        command = own_unit(restart_command(), os.getcwd(), shutil.which("systemd-run"))
+    subprocess.Popen(command, cwd=os.getcwd(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, close_fds=True, **flags)
 
 
 def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import QObject, QTimer, Signal
     from PySide6.QtGui import QAction, QActionGroup, QIcon
     from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
@@ -127,6 +144,34 @@ def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
                 tray.showMessage("CyanManager", f"Start at login not changed: {e}", QSystemTrayIcon.MessageIcon.Warning)
             login.setChecked(cm.platform.autostart.enabled())
         login.toggled.connect(lambda on: on != cm.platform.autostart.enabled() and set_login(on))
+    admin = None
+    if cm.platform.admin is not None:
+        # the admin helper (Windows: moving windows of programs run as administrator, starting
+        # those programs): with CyanManager or not, remembered on this PC; changed now
+        admin = menu.addAction("Start as administrator")
+        admin.setCheckable(True)
+
+        class Notes(QObject):
+            said = Signal(str)          # from the thread that waits for the OS's prompt
+        notes = Notes()
+        notes.said.connect(lambda text: tray.showMessage("CyanManager", text, QSystemTrayIcon.MessageIcon.Warning))
+        changing = []
+
+        def change_admin(on: bool) -> None:
+            try:
+                cm.set_admin(on)
+            except Exception as e:
+                log.error("start as administrator %s: %s", "on" if on else "off", e)
+                notes.said.emit(f"Still {'without' if on else 'with'} administrator rights: {e}")
+            finally:
+                changing.clear()
+
+        def set_admin(on: bool) -> None:
+            if changing or on == cm.admin_at_start:
+                return
+            changing.append(on)
+            threading.Thread(target=change_admin, args=(on,), name="admin mode", daemon=True).start()
+        admin.toggled.connect(set_admin)
     menu.addSeparator()
     restarting = []
 
@@ -170,6 +215,14 @@ def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
             login.blockSignals(True)
             login.setChecked(cm.platform.autostart.enabled())
             login.blockSignals(False)
+        if admin is not None:
+            st = cm.admin_state()
+            admin.blockSignals(True)
+            admin.setChecked(st["at_start"])
+            admin.setEnabled(not changing)
+            admin.setText("Start as administrator" + ("" if st["running"] == st["at_start"] else
+                          " (running with it)" if st["running"] else " (running without it)"))
+            admin.blockSignals(False)
 
     menu.aboutToShow.connect(refresh)
     refresh()
