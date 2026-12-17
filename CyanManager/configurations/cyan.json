@@ -1035,6 +1035,9 @@
     },
     "Folder Icon": {
       "enabled": true
+    },
+    "TV": {
+      "enabled": true
     }
   },
   "devices": {

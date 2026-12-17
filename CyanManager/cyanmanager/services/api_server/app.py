@@ -1,7 +1,7 @@
 """The API server's routes, as the old CyanManager had them on port 10000: what CyanHouse
 (its Controls panel, the mouse pad, the audio, the movies' subtitles) and the phone call.
 
-    GET  /info                          the volume, the output's name, speakers/headphones
+    GET  /info                          the volume, the output's name, speakers/headphones, the TV
     GET  /functions                     every action's name
     POST /functions/{name}/run          run one: the body's JSON is its arguments
                                         ({"slide_value": x} is the first one's, as the sliders send)

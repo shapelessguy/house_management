@@ -21,4 +21,6 @@ configurations/icons/
 # what the services write and use on this PC
 logs/
 /tools/
+# the TV's client certificate and pairing token (services/tv)
+/tv/
 admin-pipe.json

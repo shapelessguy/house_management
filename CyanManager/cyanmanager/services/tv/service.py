@@ -1,0 +1,256 @@
+"""TV: the Hisense (VIDAA) TV over the network, its state too (on, standby, off).
+
+The TV speaks MQTT over TLS on port 36669, with the client certificate of Hisense's own
+remote app (RemoteNOW: client_mobile_android.p12 in its APK) and a token it gives once its
+PIN is typed in (TV_PAIR shows the PIN, TV_PIN sends it). All of it is kept on this PC, in
+<config folder>/tv/: vidaa_client.pem, vidaa_client.key, tokens.json (not in git).
+
+The state:
+  on       the TV answers and shows something (its source: HDMI1...)
+  standby  the TV answers, its screen is off (VIDAA's "fake sleep": it wakes over the network)
+  off      the port is closed (deep standby, unplugged): only wake-on-LAN or IR wake it
+  unknown  the port is open but the TV did not let us in (no certificate, not paired)
+
+The TV says its state when it changes (it does not answer a question for it): one
+connection is kept open while the TV answers, and the port is looked at every few seconds.
+
+Turning it on from "off": wake-on-LAN, then, if the TV still does not answer, the IR
+remote through CyanHouse (its "power" toggles, which is safe: the TV is known to be off).
+
+TV_POWER and TV_OK work without the network too: while this service is off, or the TV
+does not let it in ("unknown"), they go to the IR remote through CyanHouse, as they did
+before this service (CyanHouse sends a TV it cannot see as "on"/"standby" to the IR).
+"""
+from __future__ import annotations
+
+import logging
+import socket
+import threading
+import time
+
+from cyanmanager.core.actions import Action, Param
+from ..base import BaseService
+
+NAME = "TV"
+log = logging.getLogger(__name__)
+PORT = 36669
+SLEEP = "fake_sleep_0"
+WAKE_WAIT = 20.0        # seconds for the TV to answer after wake-on-LAN, before IR
+
+
+class TvService(BaseService):
+    name = NAME
+    description = "The Hisense TV over the network: power, its state."
+    default_enabled = True
+    loop_every = 5.0
+    settings = (
+        Param("Host", "string", "the TV's address (give it a fixed one in the router)", default="192.168.178.58"),
+        Param("MAC", "string", "the TV's MAC address: wake-on-LAN, and the client id it was paired with",
+              default="d4:f9:21:c2:53:5a"),
+    )
+
+    def __init__(self, cm):
+        super().__init__(cm)
+        self._tv = None
+        self._lock = threading.RLock()      # one use of the connection at a time
+        self._reachable = False
+        self.why = ""                       # why it is "unknown"
+
+    @property
+    def dir(self):
+        return self.cm.platform.config_dir / "tv"
+
+    @property
+    def available(self) -> str | None:
+        if not (self.dir / "vidaa_client.pem").is_file() or not (self.dir / "vidaa_client.key").is_file():
+            return f"put vidaa_client.pem and vidaa_client.key in {self.dir}"
+        return None
+
+    # ------------------------------------------------------------ the connection
+
+    def _port_open(self) -> bool:
+        try:
+            socket.create_connection((self.setting("Host"), PORT), timeout=1.5).close()
+            return True
+        except OSError:
+            return False
+
+    def _client(self):
+        from pyvidaa import VidaaTV
+        from pyvidaa.config.storage import TokenStorage
+        from pyvidaa.protocol import AuthMethod
+        return VidaaTV(self.setting("Host"), mac_address=self.setting("MAC"), use_dynamic_auth=True,
+                       auth_method=AuthMethod.MODERN, auto_detect_protocol=False,
+                       certfile=str(self.dir / "vidaa_client.pem"), keyfile=str(self.dir / "vidaa_client.key"),
+                       storage=TokenStorage(self.dir / "tokens.json"), on_state_change=self._changed)
+
+    def _connected(self):
+        """The open connection, opened if needed; None if the TV does not let us in."""
+        with self._lock:
+            if self._tv is not None and self._tv.is_connected:
+                return self._tv
+            self._close()
+            tv = self._client()
+            if not tv.connect(timeout=8):
+                self.why = "the TV refused the connection (certificate?)"
+                return None
+            if tv.needs_authentication():
+                self.why = "not paired: run TV_PAIR, then TV_PIN with the PIN the TV shows"
+            else:
+                self.why = ""
+            self._tv = tv
+            return tv
+
+    def _close(self) -> None:
+        with self._lock:
+            if self._tv is not None:
+                try:
+                    self._tv.disconnect()
+                except Exception:
+                    pass
+                self._tv = None
+
+    def _changed(self, state: dict) -> None:
+        log.info("TV: %s", self._describe(state)["state"])
+
+    def on_start(self) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+
+    def on_stop(self) -> None:
+        self._close()
+
+    def tick(self) -> None:
+        self._reachable = self._port_open()
+        if not self._reachable:
+            self._close()
+            return
+        try:
+            self._connected()
+        except Exception as e:
+            self.why = str(e)
+            log.debug("TV: %s", e, exc_info=True)
+
+    # ------------------------------------------------------------ the state
+
+    @staticmethod
+    def _describe(raw: dict | None) -> dict:
+        if not raw:
+            return {"state": "unknown", "source": None}
+        if raw.get("statetype") == SLEEP:
+            return {"state": "standby", "source": None}
+        return {"state": "on", "source": raw.get("sourcename") or raw.get("displayname") or raw.get("sourceid")}
+
+    def state(self) -> dict:
+        """{"state": on | standby | off | unknown, "source", "volume"} (part of CyanHouse's /info)."""
+        if not self.running:
+            return {"state": "unknown", "source": None, "volume": None, "why": "the TV service is off"}
+        if not self._reachable:
+            return {"state": "off", "source": None, "volume": None, "why": ""}
+        tv = self._tv
+        if tv is None or not tv.is_connected:
+            return {"state": "unknown", "source": None, "volume": None, "why": self.why}
+        out = self._describe(tv.state)
+        return {**out, "volume": getattr(tv, "_cached_volume", None) if out["state"] == "on" else None,
+                "why": "" if out["state"] != "unknown" else self.why}
+
+    @property
+    def on(self) -> bool:
+        return self.state()["state"] == "on"
+
+    # ------------------------------------------------------------ what it does
+
+    def _need(self):
+        if not self.running:
+            raise RuntimeError("the TV service is off")
+        tv = self._connected() if self._port_open() else None
+        if tv is None:
+            raise RuntimeError("the TV does not answer on the network" + (f" ({self.why})" if self.why else ""))
+        return tv
+
+    def _ir(self, command: str) -> None:
+        """The IR remote, through CyanHouse's Room actuator."""
+        log.info("TV: %s through the IR remote (CyanHouse)", command)
+        self.cm.services.get("CyanHouse").send("tv", command)
+
+    def _over_network(self) -> bool:
+        return self.running and self.state()["state"] in ("on", "standby")
+
+    def key(self, key: str) -> None:
+        with self._lock:
+            self._need().send_key(key)
+
+    def ok(self) -> None:
+        if self._over_network():
+            self.key("KEY_OK")
+        else:
+            self._ir("ok")
+
+    def power_off(self) -> None:
+        if not self._port_open():
+            return                          # already off
+        with self._lock:
+            tv = self._need()
+            if self._describe(tv.state)["state"] != "standby":
+                tv.send_key("KEY_POWER")
+
+    def power_on(self) -> None:
+        if self._port_open():
+            with self._lock:
+                tv = self._need()
+                if self._describe(tv.state)["state"] != "on":
+                    tv.send_key("KEY_POWER")
+            return
+        threading.Thread(target=self._wake, name="TV wake", daemon=True).start()   # a key never waits
+
+    def _wake(self) -> None:
+        from pyvidaa.wol import wake_tv
+        try:
+            wake_tv(self.setting("MAC"))
+        except Exception as e:
+            log.warning("TV: wake-on-LAN: %s", e)
+        end = time.monotonic() + WAKE_WAIT
+        while time.monotonic() < end and not self._stop.is_set():
+            if self._port_open():
+                self._reachable = True
+                return                      # it woke: from deep standby it comes on
+            time.sleep(1)
+        log.info("TV: no answer to wake-on-LAN: the IR remote, through CyanHouse")
+        try:
+            self.cm.services.get("CyanHouse").send("tv", "power")
+        except Exception as e:
+            log.warning("TV: IR power through CyanHouse: %s", e)
+
+    def toggle(self) -> None:
+        state = self.state()["state"] if self.running else "unknown"
+        if state == "on":
+            self.power_off()
+        elif state in ("standby", "off"):
+            self.power_on()
+        else:                               # not seen over the network: the remote's toggle, as before
+            self._ir("power")
+
+    def pair(self) -> None:
+        """Show the pairing PIN on the TV (then TV_PIN)."""
+        with self._lock:
+            if not self._need().start_pairing(wait_for_pin=10):
+                raise RuntimeError("the TV did not show the PIN")
+
+    def pin(self, pin: str) -> None:
+        with self._lock:
+            if not self._need().authenticate(str(pin).strip(), timeout=15):
+                raise RuntimeError("the TV refused the PIN")
+            self.why = ""
+
+    def actions(self) -> list[Action]:
+        return [
+            Action("TV_POWER", "Turn the Hisense TV on if it is off, off if it is on (without the network: "
+                   "the IR remote's power button).", lambda cm, a: self.toggle()),
+            Action("TV_ON", "Turn on the Hisense TV.", lambda cm, a: self.power_on()),
+            Action("TV_OFF", "Turn off the Hisense TV (standby).", lambda cm, a: self.power_off()),
+            Action("TV_OK", "Press OK on the Hisense TV.", lambda cm, a: self.ok()),
+            Action("TV_KEY", "Press a key of the Hisense TV's remote.", lambda cm, a: self.key(a["key"]),
+                   (Param("key", description="KEY_POWER, KEY_OK, KEY_UP, KEY_VOLUMEUP, KEY_HOME..."),)),
+            Action("TV_PAIR", "Show the pairing PIN on the Hisense TV (then TV_PIN).", lambda cm, a: self.pair()),
+            Action("TV_PIN", "Pair with the Hisense TV: the PIN it shows.", lambda cm, a: self.pin(a["pin"]),
+                   (Param("pin", description="the 4 digits on the TV"),)),
+        ]

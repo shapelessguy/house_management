@@ -36,11 +36,13 @@ def install(cm: "CyanManager") -> None:
     from .lights import LightsService
     from .stt import SttService
     from .timer import NAME as TIMER, TimerService
+    from .tv import TvService
     from .volume import NAME as VOLUME, VolumeService
     b = cm.platform.backends
     for s in (
         VolumeService(cm, b.get(VOLUME), b.get(SOUND)),
         CyanHouseService(cm),
+        TvService(cm),
         LightsService(cm, b.get(PROGRAMS)),
         DeskService(cm, b.get(INPUT), b.get(SOUND), b.get(VOLUME)),
         TimerService(cm, b.get(TIMER)),

@@ -1,0 +1,2 @@
+# the Hisense (VIDAA) TV, over MQTT on the network
+pyvidaa>=2.3

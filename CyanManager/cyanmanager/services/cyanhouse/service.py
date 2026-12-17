@@ -1,4 +1,4 @@
-"""CyanHouse: the room's lights, the strips, the ceiling light, the Z906 and the TV, through
+"""CyanHouse: the room's lights, the strips, the ceiling light and the Z906 (the TV: the TV service), through
 CyanHouse's Room actuator (POST <CYANHOUSE_URL>/api/controls/room/<topic> {"command"}),
 signed in as this instance (INSTANCE_ID / INSTANCE_TOKEN in .env). No OS in it.
 
@@ -38,14 +38,12 @@ COMMANDS = {
     "AUDIO_POWER": ("audio", "on/off", "Toggle the power of the Logitech Z906 audio system."),
     "AUDIO_LEVEL": ("audio", "level", "Press the Z906's level button."),
     "AUDIO_EFFECT": ("audio", "effect", "Press the Z906's effect button."),
-    "TV_POWER": ("tv", "power", "Toggle the power of the Hisense TV."),
-    "TV_OK": ("tv", "ok", "Press OK on the Hisense TV."),
 }
 
 
 class CyanHouseService(BaseService):
     name = NAME
-    description = "Room lights, strips, audio, TV."
+    description = "Room lights, strips, audio."
     default_enabled = True
     loop_every = 0.0
 
