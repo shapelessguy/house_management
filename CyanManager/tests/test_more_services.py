@@ -299,7 +299,7 @@ def test_desk_keys_sounds_and_voices(cm):
         desk.play_voice("nobody")
 
 
-def test_shutdown_window_and_nobody_there(cm):
+def test_shutdown_window_and_nobody_there(cm, monkeypatch):
     from datetime import time as t
     assert in_window(t(3, 0), t(2, 0), t(8, 0)) and not in_window(t(9, 0), t(2, 0), t(8, 0))
     assert in_window(t(23, 30), t(23, 0), t(1, 0)) and in_window(t(0, 30), t(23, 0), t(1, 0))
@@ -311,13 +311,20 @@ def test_shutdown_window_and_nobody_there(cm):
     power._last_pos = backend.pos
     power._since = time.time() - 5
     cm.services.last_interaction = time.time() - 5
+    import cyanmanager.services.power.prompt as prompt
+    monkeypatch.setattr(prompt, "PromptProcess", lambda *a: type("P", (), {"close": lambda self: None})())
+    power._prompt_done = 0.0
+    power.tick()                                                # "still there?" first
+    assert power._prompt is not None and backend.shutdown is None
+    import cyanmanager.services.power.service as ps
+    power._prompt_at -= ps.IDLE_PROMPT                          # nobody answered it
+    power._since = cm.services.last_interaction = power._prompt_at - 1
 
     def move_soon():
         time.sleep(1.2)
         backend.pos = (5, 5)
     import threading
     threading.Thread(target=move_soon, daemon=True).start()
-    import cyanmanager.services.power.service as ps
     old = ps.COUNTDOWN
     ps.COUNTDOWN = 3
     try:
@@ -806,10 +813,11 @@ def test_kde_reloads_plasmas_audio_module_when_it_turns_its_symbol_off_and_on(tm
     v._read = lambda: None
     reloads = lambda: [c[-2].rsplit(".", 1)[1] for c in calls if c[0] == "gdbus"]   # noqa: E731
     v.start_display()
-    assert [c[-1] for c in calls if c[0] == "kwriteconfig6"] == ["false", "false"]
+    n = len(volume.PLASMA_OSD)          # the volume's, the mute's and the output's symbols
+    assert [c[-1] for c in calls if c[0] == "kwriteconfig6"] == ["false"] * n
     assert reloads() == ["unloadModule", "loadModule"]
     v.stop_display()
-    assert [c[-1] for c in calls if c[0] == "kwriteconfig6"][-2:] == ["true", "true"]
+    assert [c[-1] for c in calls if c[0] == "kwriteconfig6"][-n:] == ["true"] * n
     assert reloads() == ["unloadModule", "loadModule"] * 2
     calls.clear()
     v.give_back()                       # nothing borrowed: Plasma left alone
