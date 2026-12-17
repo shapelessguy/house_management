@@ -41,7 +41,7 @@ const BUTTON_KEYS: Record<string, Key> = {
   "UV OFF": "ctlbtn_uv_off",
   "UV AUTO": "ctlbtn_uv_auto",
   "UV ON": "ctlbtn_uv_on",
-  "Power": "ctlbtn_power",
+  "Top lights": "ctlbtn_top_lights",
   "PHONES": "ctlbtn_phones",
   "Speaker": "ctlbtn_speaker",
   "AUDIO PWR": "ctlbtn_audio_pwr",

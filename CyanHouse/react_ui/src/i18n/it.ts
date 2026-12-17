@@ -1413,7 +1413,7 @@ export const it: Dict = {
   ctlbtn_uv_off: "UV SPENTO",
   ctlbtn_uv_auto: "UV AUTO",
   ctlbtn_uv_on: "UV ACCESO",
-  ctlbtn_power: "Accensione",
+  ctlbtn_top_lights: "Luci",
   ctlbtn_phones: "CUFFIE",
   ctlbtn_speaker: "Casse",
   ctlbtn_audio_pwr: "ACCENSIONE AUDIO",

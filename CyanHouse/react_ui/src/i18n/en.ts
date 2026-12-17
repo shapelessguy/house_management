@@ -1422,7 +1422,7 @@ export const en = {
   ctlbtn_uv_off: "UV OFF",
   ctlbtn_uv_auto: "UV AUTO",
   ctlbtn_uv_on: "UV ON",
-  ctlbtn_power: "Power",
+  ctlbtn_top_lights: "Top lights",
   ctlbtn_phones: "PHONES",
   ctlbtn_speaker: "Speaker",
   ctlbtn_audio_pwr: "AUDIO PWR",
