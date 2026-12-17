@@ -401,7 +401,7 @@ export function ControlsPanel() {
 const SENSOR_FIELDS: Record<string, [string, string]> = {
   co2: ["CO₂", " ppm"],
   humidity: ["💧", " %"],
-  temperature: ["🌡", " °C"],
+  temperature: ["🌡\uFE0F", " °C"], // FE0F: the colour emoji, not the text glyph (desktop browsers)
 };
 
 // CO₂ (ppm): over the first, time to air the room (yellow); over the second, air it now (red).
