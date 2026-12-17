@@ -3,7 +3,6 @@ package com.cyanhouse.shell
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.media.MediaScannerConnection
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -16,8 +15,8 @@ import java.util.concurrent.Executors
 
 /** The picture viewer's Download and Share (react_ui panels/mediaActions.ts).
  *
- *  "media.save": the file into /storage/emulated/0/CyanhouseImages (with the
- *  all-files access Earth sync has; without it, Download/CyanhouseImages),
+ *  "media.save": the file into Download/CyanhouseImages, through MediaStore
+ *  (no permission needed, the same folder whatever access the app has),
  *  where the phone's gallery finds it.
  *  "media.share": the file into the cache, then Android's own share panel.
  *
@@ -76,20 +75,6 @@ object Media {
     }
 
     private fun saveFile(ctx: Context, id: String, url: String, name: String) {
-        if (Environment.isExternalStorageManager()) {
-            val dir = File(Environment.getExternalStorageDirectory(), FOLDER).apply { mkdirs() }
-            val target = free(dir, name)
-            val part = File(dir, ".${target.name}.part")
-            try {
-                fetch(id, "save", url) { part.outputStream() }
-                if (!part.renameTo(target)) throw IllegalStateException("could not write ${target.name}")
-            } finally {
-                part.delete()
-            }
-            MediaScannerConnection.scanFile(ctx, arrayOf(target.path), null, null)
-            return
-        }
-        // No all-files access: Download/CyanhouseImages, through MediaStore.
         val res = ctx.contentResolver
         val uri = res.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -116,15 +101,6 @@ object Media {
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
-    /** `name` in `dir`, or "name (1).ext", "name (2).ext"... if it is taken. */
-    private fun free(dir: File, name: String): File {
-        var f = File(dir, name)
-        val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
-        var n = 1
-        while (f.exists()) f = File(dir, "${name.substring(0, dot)} (${n++})${name.substring(dot)}")
-        return f
     }
 
     private fun safeName(n: String) = n.substringAfterLast('/').replace(Regex("[\\\\:*?\"<>|\\x00-\\x1f]"), "_")

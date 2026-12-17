@@ -2,7 +2,7 @@
  *
  *  Download: in a browser it is a plain link (the server answers with
  *  "attachment") and the file lands in the browser's Downloads. In CyanShell
- *  the app fetches it itself into /storage/emulated/0/CyanhouseImages.
+ *  the app fetches it itself into Download/CyanhouseImages.
  *
  *  Share: the system's own share panel, with the file itself (a link to
  *  CyanHouse would need a login). CyanShell downloads it and opens Android's
