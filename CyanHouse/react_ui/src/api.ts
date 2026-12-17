@@ -189,6 +189,14 @@ export interface OverviewResponse {
   segments: OverviewSegment[];
 }
 
+/** The ESP32 boards' sensor data (/api/controls/sensors): device -> route -> its fields. */
+export type SensorReading = Record<string, number | string | boolean | null> & {
+  at: string | null;
+  stale: boolean;
+  simulated?: boolean;
+};
+export type Sensors = Record<string, Record<string, SensorReading>>;
+
 export interface ControlsInfo {
   volume?: number;
   // CyanManager's volume levels above 0 (null: its Volume service is off, 0..1 as is)

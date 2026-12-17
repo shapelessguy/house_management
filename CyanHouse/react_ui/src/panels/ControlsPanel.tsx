@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ControlsInfo, follow } from "../api";
+import { api, ControlsInfo, follow, Sensors } from "../api";
 import { PcAudio, PcAudioState } from "../pcAudio";
 import { Key, useT } from "../i18n";
 import { inShell, NativePcAudio, send, useNative } from "../native";
@@ -117,6 +117,13 @@ export function ControlsPanel() {
   // Whether CyanManager answers (CyanHouse 502s /info when it can't); null
   // until the first answer.
   const [managerUp, setManagerUp] = useState<boolean | null>(null);
+  // The room's sensors, from CyanHouse itself (on with the PC off too).
+  const [sensors, setSensors] = useState<Sensors>({});
+  useEffect(() => {
+    const stop = new AbortController();
+    follow<Sensors>("/api/controls/sensors", setSensors, stop.signal, 25, () => {});
+    return () => stop.abort();
+  }, []);
   useEffect(() => {
     const stop = new AbortController();
     follow<ControlsInfo>("/api/controls/info", (i) => {
@@ -280,6 +287,7 @@ export function ControlsPanel() {
           phone held sideways (styles.css). */}
       <div className="ctl-head">
       {volumeCard}
+      <SensorsRow sensors={sensors} />
       <div className="ctl-modes">
         {/* One icon tab per mode. No ALL tab: ALL is simply "nothing selected" --
             click the selected tab again to deselect it and get back to everything. */}
@@ -385,6 +393,39 @@ export function ControlsPanel() {
       {mode === "VOICES" && voices.length === 0 && <p className="muted small">{t("controls_no_voices")}</p>}
       {mode === "MOUSE" && <MousePad managerUp={managerUp} />}
       </div>
+    </div>
+  );
+}
+
+// How a sensor field reads: its symbol and unit; anything else as "name value".
+const SENSOR_FIELDS: Record<string, [string, string]> = {
+  co2: ["CO₂", " ppm"],
+  humidity: ["💧", " %"],
+  temperature: ["🌡", " °C"],
+};
+
+/** One line per board and route under the volume card: CO₂ 640 ppm · 💧 48.2 % · 🌡 21.5 °C. */
+function SensorsRow({ sensors }: { sensors: Sensors }) {
+  const readings = Object.entries(sensors).flatMap(([device, routes]) =>
+    Object.entries(routes).map(([route, r]) => ({ key: `${device}/${route}`, r })));
+  if (readings.length === 0) return null;
+  return (
+    <div className="ctl-sensors">
+      {readings.map(({ key, r }) => (
+        <div key={key} className={"ctl-sensor" + (r.stale ? " stale" : "")} title={key + (r.at ? ` · ${r.at}` : "")}>
+          {Object.entries(r)
+            .filter(([f]) => !["at", "stale", "simulated"].includes(f))
+            .map(([f, v]) => {
+              const [label, unit] = SENSOR_FIELDS[f] ?? [f, ""];
+              return (
+                <span key={f}>
+                  {label} <b>{v ?? "–"}</b>{v != null ? unit : ""}
+                </span>
+              );
+            })}
+          {r.simulated && <span className="muted">sim</span>}
+        </div>
+      ))}
     </div>
   );
 }
