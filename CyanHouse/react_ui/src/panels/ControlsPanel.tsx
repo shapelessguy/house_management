@@ -206,6 +206,9 @@ export function ControlsPanel() {
     : Array.from({ length: gridRowOf(rowCount - 1) }, (_, i) => (sepGridRows.has(i + 1) ? "auto" : ROW_SIZE)).join(" ");
   const device = info.device ?? "";
   const vol = info.volume ?? 0;
+  // CyanManager's levels when it has them (0..steps), else 0..100 %
+  const steps = info.steps || 100;
+  const at = Math.round(vol * steps);
 
   // The OS volume card sits above the mode tabs, on screen whatever the mode.
   // Its −/+ just tell CyanManager to step the volume (VOLUME_DOWN/UP);
@@ -237,7 +240,7 @@ export function ControlsPanel() {
   const volumeCard = (
     <div className="ctl-slider">
       <label>
-        {VOLUME_ITEM.icon} {t("controls_os_volume")}{device ? `: ${device}` : ""} · {Math.round(vol * 100)}%
+        {VOLUME_ITEM.icon} {t("controls_os_volume")}{device ? `: ${device}` : ""} · {info.steps ? `${at}/${steps}` : `${at}%`}
       </label>
       <div className="ctl-slider-row">
         <button
@@ -250,13 +253,13 @@ export function ControlsPanel() {
         <input
           type="range"
           min={0}
-          max={1}
-          step={0.01}
-          value={vol}
+          max={steps}
+          step={1}
+          value={at}
           onPointerDown={() => (draggingVol.current = true)}
-          onChange={(e) => setInfo((p) => ({ ...p, volume: +e.target.value }))}
+          onChange={(e) => setInfo((p) => ({ ...p, volume: +e.target.value / steps }))}
           onPointerUp={(e) =>
-            run(VOLUME_ITEM, { slide_value: +(e.target as HTMLInputElement).value })
+            run(VOLUME_ITEM, { slide_value: +(e.target as HTMLInputElement).value / steps })
           }
           onPointerCancel={() => (draggingVol.current = false)}
         />

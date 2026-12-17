@@ -191,6 +191,8 @@ export interface OverviewResponse {
 
 export interface ControlsInfo {
   volume?: number;
+  // CyanManager's volume levels above 0 (null: its Volume service is off, 0..1 as is)
+  steps?: number | null;
   device?: string;
   // Which of CyanManager's Devices outputs is the default one, null for neither
   output?: "speakers" | "headphones" | null;
