@@ -15,6 +15,7 @@ like real ones (and "simulated": true), no request. Take a route out when it is.
 from __future__ import annotations
 
 import logging
+import math
 import random
 import threading
 import time
@@ -36,6 +37,8 @@ SIMULATED: set[tuple[str, str]] = {("desk", "air")}
 # field -> (start, low, high, the most it moves at one reading)
 _FAKE = {"co2": (650.0, 420.0, 1600.0, 15.0), "humidity": (48.0, 30.0, 70.0, 0.3),
          "temperature": (21.5, 17.0, 27.0, 0.05)}
+# The made-up CO2 goes up and down in a wave (ppm, s), past both of the panel's thresholds
+FAKE_CO2 = (420.0, 1800.0, 600.0)
 STALE = max(10.0, 5 * SENSORS_EVERY)
 _TIMEOUT = 1.5
 
@@ -52,6 +55,10 @@ def _simulate(key: tuple[str, str], fields: tuple[str, ...]) -> dict:
     for f in fields:
         start, low, high, step = _FAKE.get(f, (0.0, 0.0, 100.0, 1.0))
         v = min(high, max(low, (last.get(f) if last.get(f) is not None else start) + random.uniform(-step, step)))
+        if f == "co2":
+            low, high, period = FAKE_CO2
+            wave = (1 - math.cos(2 * math.pi * time.time() / period)) / 2
+            v = low + (high - low) * wave + random.uniform(-step, step)
         out[f] = round(v) if f == "co2" else round(v, 1)
     return {**out, "simulated": True}
 
