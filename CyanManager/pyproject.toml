@@ -25,6 +25,9 @@ dependencies = [
     "PyAudioWPatch>=0.2.12; sys_platform == 'win32'",
     # Outlook through COM/MAPI: CyanManagerScripts/outlook_sync
     "pywin32>=306; sys_platform == 'win32'",
+    "winrt-Windows.Media.Control>=2.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=2.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=2.0; sys_platform == 'win32'",
     "nvidia-ml-py>=12",
 ]
 

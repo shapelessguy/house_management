@@ -919,3 +919,9 @@ def test_idle_lowers_the_volume_level_by_level(cm, monkeypatch):
     power.tick()
     assert vol.current() == 2                                       # and it lowers it again
     assert "Lower volume" in ps.IDLE_ACTIONS
+
+
+def test_media_player_names_read_well():
+    from cyanmanager.platform.linux_kde.media import _pretty
+    assert _pretty("Mozilla org.mozilla.firefox") == "Mozilla Firefox"
+    assert _pretty("Spotify") == "Spotify"

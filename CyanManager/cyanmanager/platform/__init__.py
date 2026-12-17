@@ -35,3 +35,16 @@ def load_platform(name: str | None = None) -> Platform:
     else:
         raise ValueError(f"unknown platform {name!r}")
     return create()
+
+
+def media():
+    """This machine's media players module (players(), command()): MPRIS on KDE, the media
+    sessions on Windows. ImportError where there is none (fake, or its library missing)."""
+    name = detect()
+    if name == "linux_kde":
+        from .linux_kde import media as m
+    elif name == "windows":
+        from .windows import media as m
+    else:
+        raise ImportError(f"no media players on {name!r}")
+    return m

@@ -9,9 +9,6 @@ export interface ControlItem {
   topic: string; // room topic ("top" | "lights" | "tv" | "audio"); "" for fn commands
   command: string;
   room: boolean; // true -> /room/{topic}; false -> /fn/{command}
-  row?: number;
-  col?: number;
-  colSpan?: number;
   slider?: boolean;
   tint?: string; // icon accent colour
   // Drawn instead of an emoji: a circle half one colour, half the other;
@@ -19,6 +16,7 @@ export interface ControlItem {
   split?: [string, string];
   strip?: "on" | "off";
   screens?: "on" | "off"; // two monitors, lit or dark
+  glyph?: "speakerPower"; // one of icons.tsx's, instead of the emoji
   // Opens a panel instead of sending a command: "voices", the bottom panel of CyanManager's voices.
   opens?: "voices";
   // One button for on and off: `command` turns it on, `off` turns it off, whichever the
@@ -39,12 +37,6 @@ export const MODE_ICON: Record<ControlMode, string> = {
   MOUSE: "🖱",
 };
 
-/** Separator lines are drawn above these rows in that mode's grid. */
-export const SEPARATOR_BEFORE_ROW: Partial<Record<ControlMode, number[]>> = {
-  GROW: [1, 2],
-  PC: [1],
-};
-
 const CYAN = "#22b8cf";
 export const RED = "#e5484d";
 const GREEN = "#46a758";
@@ -52,28 +44,29 @@ const MAGENTA = "#e93d82";
 const BLUE = "#4c9be8";
 const PINK = "#ff9fc4";
 
+/** GROW's and PC's buttons. Where each goes (a round key, the dial, a rocker) is
+ *  ControlsPanel's GROW / PC layout, by label. */
 export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "REMOTES" | "MOUSE">, ControlItem[]> = {
   GROW: [
-    { label: "UV ON", icon: "🟣", topic: "lights", command: "on", room: true, row: 0, col: 0, tint: MAGENTA },
-    { label: "UV OFF", icon: "⚫", topic: "lights", command: "off", room: true, row: 0, col: 1 },
-    // Half ON (purple), half OFF (black), like those two.
-    { label: "UV AUTO", icon: "", split: ["#ab47bc", "#424242"], topic: "lights", command: "auto", room: true, row: 0, col: 2, tint: MAGENTA },
-    { label: "Strips", icon: "", strip: "on", topic: "strips", command: "on", off: "off", toggle: "strips", room: true, row: 1, col: 0, tint: GREEN },
-    { label: "Top lights", icon: "💡", topic: "top", command: "w", room: true, row: 1, col: 1, tint: RED },
-    { label: "Mousepad", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", off: "TURN_OFF_MOUSEPAD", toggle: "mousepad", room: false, row: 1, col: 2, tint: GREEN },
-    { label: "Voices", icon: "🗣", topic: "", command: "", opens: "voices", room: false, row: 2, col: 1, tint: PINK },
+    { label: "UV ON", icon: "🟣", topic: "lights", command: "on", room: true, tint: MAGENTA },
+    // Half ON (purple), half OFF (black), like those two: between them.
+    { label: "UV AUTO", icon: "", split: ["#ab47bc", "#424242"], topic: "lights", command: "auto", room: true, tint: MAGENTA },
+    { label: "UV OFF", icon: "⚫", topic: "lights", command: "off", room: true },
+    { label: "Strips", icon: "", strip: "on", topic: "strips", command: "on", off: "off", toggle: "strips", room: true, tint: GREEN },
+    { label: "Top lights", icon: "💡", topic: "top", command: "w", room: true, tint: RED },
+    { label: "Mousepad", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", off: "TURN_OFF_MOUSEPAD", toggle: "mousepad", room: false, tint: GREEN },
+    { label: "Voices", icon: "🗣", topic: "", command: "", opens: "voices", room: false, tint: PINK },
   ],
   PC: [
-    { label: "Screens ON", icon: "", screens: "on", topic: "", command: "TURN_ON_MONITORS", room: false, row: 0, col: 0, tint: GREEN },
-    { label: "TV ON/OFF", icon: "📺", topic: "tv", command: "power", room: true, row: 0, col: 1, tint: RED },
-    { label: "Screens OFF", icon: "", screens: "off", topic: "", command: "SHUTDOWN_MONITORS", room: false, row: 0, col: 2, tint: RED },
-    // row 1, col 1: the PC's sound on this device (ControlsPanel's ctl-audio-cell)
-    { label: "PHONES", icon: "🎧", topic: "", command: "HEADPHONES", room: false, row: 1, col: 0, tint: BLUE },
-    { label: "Speaker", icon: "🔊", topic: "", command: "SPEAKERS", room: false, row: 1, col: 2, tint: CYAN },
-    { label: "Prev", icon: "⏮", topic: "", command: "PREV", room: false, row: 2, col: 0 },
-    { label: "PLAY", icon: "⏯", topic: "", command: "PLAY_PAUSE", room: false, row: 2, col: 1, tint: GREEN },
-    { label: "Next", icon: "⏭", topic: "", command: "NEXT", room: false, row: 2, col: 2 },
-    { label: "AUDIO PWR", icon: "⚡", topic: "audio", command: "on/off", room: true, row: 3, col: 1, tint: RED },
+    { label: "Screens ON", icon: "", screens: "on", topic: "", command: "TURN_ON_MONITORS", room: false, tint: GREEN },
+    { label: "TV ON/OFF", icon: "📺", topic: "tv", command: "power", room: true, tint: RED },
+    { label: "Screens OFF", icon: "", screens: "off", topic: "", command: "SHUTDOWN_MONITORS", room: false, tint: RED },
+    { label: "PHONES", icon: "🎧", topic: "", command: "HEADPHONES", room: false, tint: BLUE },
+    { label: "Speaker", icon: "🔊", topic: "", command: "SPEAKERS", room: false, tint: CYAN },
+    { label: "Prev", icon: "⏮", topic: "", command: "PREV", room: false },
+    { label: "PLAY", icon: "⏯", topic: "", command: "PLAY_PAUSE", room: false, tint: GREEN },
+    { label: "Next", icon: "⏭", topic: "", command: "NEXT", room: false },
+    { label: "AUDIO PWR", icon: "", glyph: "speakerPower", topic: "audio", command: "on/off", room: true, tint: RED },
   ],
 };
 
@@ -91,7 +84,7 @@ export function allItems(): ControlItem[] {
     for (const it of list)
       if (!seen.has(it.label)) {
         seen.add(it.label);
-        out.push({ ...it, row: undefined, col: undefined, colSpan: undefined });
+        out.push(it);
       }
   return out;
 }

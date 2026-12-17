@@ -19,8 +19,10 @@ const REMOTES: { id: RemoteId; icon: IconName; label: Key }[] = [
 /** An IR remote's key: a room command, drawn as a glyph or a short text. */
 type IrKey = { cmd: string; label: string; glyph?: string; text?: string; color?: string; hold?: boolean };
 type Rocker = { up: string; down: string; label: React.ReactNode };
-/** Rows of round keys (null: an empty place), then optionally two rockers with keys between them. */
-type IrSpec = { topic: string; rows: (IrKey | null)[][]; left?: Rocker; middle?: IrKey[]; right?: Rocker };
+/** Rows of round keys (null: an empty place), then optionally two rockers with keys between them,
+ *  or a row of one rocker and two keys (line: the rocker first, then the keys). */
+type IrSpec = { topic: string; rows: (IrKey | null)[][]; left?: Rocker; middle?: IrKey[]; right?: Rocker;
+                line?: { rocker: Rocker; keys: [IrKey, IrKey] } };
 const RED = "#e5484d";
 const GREEN = "#46a758";
 const IR_REMOTES: Record<Exclude<RemoteId, "tv">, IrSpec> = {
@@ -42,8 +44,8 @@ const IR_REMOTES: Record<Exclude<RemoteId, "tv">, IrSpec> = {
     topic: "audio",
     rows: [[{ cmd: "on/off", label: "Power", glyph: "power", color: RED }, { cmd: "mute", label: "Mute", glyph: "mute" },
             { cmd: "input", label: "Input", glyph: "input" }]],
-    left: { up: "vol+", down: "vol-", label: <Icon name="speaker" size={16} className="" /> },
-    middle: [{ cmd: "level", label: "Level", text: "LEVEL" }, { cmd: "effect", label: "Effect", text: "EFFECT" }],
+    line: { rocker: { up: "vol+", down: "vol-", label: <Icon name="speaker" size={16} className="" /> },
+            keys: [{ cmd: "level", label: "Level", text: "LEVEL" }, { cmd: "effect", label: "Effect", text: "EFFECT" }] },
   },
 };
 const REMOTE_KEY = "controls.remote";
@@ -142,7 +144,7 @@ export function Remotes({ info, onStatus }: Props) {
   return (
     <div className="remotes">
       <div
-        className="tv-remote"
+        className="tv-remote ctl-fit"
         onTouchStart={(e) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
         onTouchEnd={(e) => {
           const s = swipe.current;
@@ -266,6 +268,12 @@ function IrRemote({ spec, onStatus }: { spec: IrSpec; onStatus: (s: string) => v
           {rocker(spec.left)}
           <div className="ir-middle">{spec.middle?.map(key)}</div>
           {rocker(spec.right)}
+        </div>
+      )}
+      {spec.line && (
+        <div className="ir-line">
+          {rocker(spec.line.rocker)}
+          {spec.line.keys.map(key)}
         </div>
       )}
     </>

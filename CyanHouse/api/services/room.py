@@ -103,6 +103,30 @@ def _remember_strips(command: str) -> None:
             print(f"[room] saving the strips' state: {e}")
 
 
+# The UV lights' manual on/off, remembered the same way (the ESP32 sends no state back);
+# with the auto schedule on, uv_state() is "auto" whatever it last switched them to.
+_UV_STATE_PATH = API_DATA_DIR / "uv.json"
+_uv_manual: str | None = None
+
+
+def uv_state() -> str | None:
+    """"on", "off" or "auto": the UV lights' last command from CyanHouse; None until the first."""
+    with _auto_lock:
+        if _auto_state.get("enabled"):
+            return "auto"
+    return _uv_manual
+
+
+def _remember_uv(command: str) -> None:
+    global _uv_manual
+    if command in ("on", "off") and _uv_manual != command:
+        _uv_manual = command
+        try:
+            _UV_STATE_PATH.write_text(json.dumps({"state": command}))
+        except OSError as e:
+            print(f"[room] saving the UV lights' state: {e}")
+
+
 class RoomError(Exception):
     def __init__(self, message: str, status_code: int = 400):
         super().__init__(message)
@@ -112,11 +136,15 @@ class RoomError(Exception):
 def init() -> None:
     """Load the persisted lights-auto schedule and resume its poller if it
     was left enabled."""
-    global _auto_state, _strips_on
+    global _auto_state, _strips_on, _uv_manual
     try:
         _strips_on = json.loads(_STRIPS_STATE_PATH.read_text()).get("on")
     except Exception:
         _strips_on = None
+    try:
+        _uv_manual = json.loads(_UV_STATE_PATH.read_text()).get("state")
+    except Exception:
+        _uv_manual = None
     try:
         _auto_state = json.loads(_AUTO_STATE_PATH.read_text())
     except Exception:
@@ -241,4 +269,6 @@ def send(topic: str, command: str, set_auto_time: dict | None = None) -> dict:
     _send_to_esp32(device, topic, command)
     if topic == "strips":
         _remember_strips(command)
+    if topic == "lights":
+        _remember_uv(command)
     return {"msg": f"{topic} [value={command}] sent to {device}."}

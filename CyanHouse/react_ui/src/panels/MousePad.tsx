@@ -160,7 +160,7 @@ export function MousePad({ managerUp }: { managerUp: boolean | null }) {
         <button onClick={() => send({ t: "key", key: "left" })}><Icon name="left" size={20} className="" /></button>
         <button onClick={() => send({ t: "key", key: "right" })}><Icon name="right" size={20} className="" /></button>
         <button title={t("mouse_keyboard")} onClick={startTyping}><Icon name="keyboard" size={20} className="" /></button>
-        <button onClick={() => send({ t: "click", btn: "right" })}>{t("mouse_right")}</button>
+        <button title={t("mouse_right")} aria-label={t("mouse_right")} onClick={() => send({ t: "click", btn: "right" })}><Icon name="mouseRight" size={20} className="" /></button>
       </div>
       <textarea ref={typing} className="mouse-typing" defaultValue={PAD}
                 onInput={(e) => typed(e.currentTarget, (e.nativeEvent as InputEvent).isComposing)}

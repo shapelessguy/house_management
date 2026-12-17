@@ -64,7 +64,7 @@ const TAB_KEY = "environment.tab";
 const CITIES_KEY = "environment.cities";
 
 type OverviewRange = "today" | "tomorrow" | "in2days" | "week";
-const OVERVIEW_RANGES: OverviewRange[] = ["today", "tomorrow", "in2days", "week"];
+const OVERVIEW_RANGES: OverviewRange[] = ["today", "tomorrow", "week"];
 const OVERVIEW_CITY_KEY = "environment.overview.city";
 const OVERVIEW_RANGE_KEY = "environment.overview.range";
 
@@ -568,12 +568,6 @@ export function OverviewView({ cities, pickerSlot = null }: { cities: City[]; pi
             onClick={() => changeRange("tomorrow")}
           >
             {t("env_tomorrow")}
-          </button>
-          <button
-            className={range === "in2days" ? "active" : ""}
-            onClick={() => changeRange("in2days")}
-          >
-            {t("env_in_2_days")}
           </button>
           <button
             className={range === "week" ? "active" : ""}

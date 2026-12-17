@@ -19,6 +19,9 @@ from typing import TYPE_CHECKING
 from cyanmanager.core.actions import Action, Param
 from ..base import BaseService
 
+# Which player gets a media action: an id of the platform's media.players(); none, the media key.
+_PLAYER = Param("player", description="a media player's id (CyanHouse lists them); none: the media key", required=False)
+
 if TYPE_CHECKING:
     from ..ports import InputBackend, SoundBackend
 
@@ -136,13 +139,24 @@ class DeskService(BaseService):
 
     # ------------------------------------------------------------ actions
 
+    def _media(self, args: dict, command: str, key: str) -> None:
+        """To the player named (an id of media.players(), CyanHouse's PC tab), or else as the media key."""
+        if args.get("player"):
+            from cyanmanager.platform import media
+            media().command(args["player"], command)
+        else:
+            self.input.press(key)
+
     def actions(self) -> list[Action]:
         out = []
         if self.input is not None:
             out += [
-                Action("PLAY_PAUSE", "Play or pause the media that is playing.", lambda cm, a: self.input.press("play/pause")),
-                Action("NEXT", "Go to the next track of whatever media is playing.", lambda cm, a: self.input.press("next track")),
-                Action("PREV", "Go to the previous track of whatever media is playing.", lambda cm, a: self.input.press("previous track")),
+                Action("PLAY_PAUSE", "Play or pause the media that is playing.", lambda cm, a: self._media(a, "PlayPause", "play/pause"),
+                       (_PLAYER,)),
+                Action("NEXT", "Go to the next track of whatever media is playing.", lambda cm, a: self._media(a, "Next", "next track"),
+                       (_PLAYER,)),
+                Action("PREV", "Go to the previous track of whatever media is playing.", lambda cm, a: self._media(a, "Previous", "previous track"),
+                       (_PLAYER,)),
                 Action("PRESS_KEY", "Press a key or a chord.", lambda cm, a: self.input.press(a["key"]),
                        (Param("key", description='e.g. "enter", "ctrl+c", "play/pause"'),)),
                 Action("TYPE_TEXT", "Type text where the cursor is.", lambda cm, a: self.input.type_text(a["text"]),

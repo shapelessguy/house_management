@@ -65,7 +65,7 @@ class ApiServerService(BaseService):
 
     def info(self) -> dict:
         """The volume (0..1, and how many levels above 0: None if the Volume service is off), the output, which of speakers/headphones it is, the TV's state
-        and the mousepad's light ("on", "off", None: not known) (CyanHouse's /info)."""
+        the mousepad's light ("on", "off", None: not known) and the media players (CyanHouse's /info)."""
         out: dict = {"volume": None, "steps": None, "device": None, "output": None, "tv": None,
                      "mousepad": None}
         try:
@@ -84,6 +84,13 @@ class ApiServerService(BaseService):
             pass
         try:
             out["mousepad"] = self.cm.services.get("Lights").state()
+        except Exception:
+            pass
+        # The programs that can play media now (media.players()), for the PC tab to send its
+        # play/pause/next/previous to one; left out where they can't be listed.
+        try:
+            from cyanmanager.platform import media
+            out["players"] = media().players()
         except Exception:
             pass
         return out

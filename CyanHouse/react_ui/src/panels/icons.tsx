@@ -9,7 +9,7 @@ export const TINT = {
   green: "#9fd67f", violet: "#c9a2ff", pink: "#ff9fc4", coral: "#ff9a8a",
 } as const;
 
-export type IconName = "today" | "month" | "week" | "day" | "calendars" | "reorder" | "columns" | "search"
+export type IconName = "speakerPower" | "mouseRight" | "today" | "month" | "week" | "day" | "calendars" | "reorder" | "columns" | "search"
   | "mouse" | "pcSound" | "keyboard" | "left" | "right" | "winLeft" | "winRight" | "maximize" | "scroll"
   | "settings" | "prev" | "next" | "play" | "pause" | "moveTo" | "download" | "upload" | "music" | "trash" | "close"
   | "block" | "eye" | "eyeOff" | "plus" | "edit" | "pie" | "all" | "clock" | "carrot" | "cart" | "lock" | "more" | "check" | "folderPlus" | "folder" | "tick" | "archive" | "unarchive"
@@ -67,6 +67,11 @@ const PATHS: Record<IconName, JSX.Element> = {
   fan: <><circle cx="12" cy="12" r="1.5" /><path d="M12 10.5C11 6 12.5 3 15 3.5c2 .4 1.5 4-1.5 7M13.5 12c4.5-1 7.5.5 7 3-.4 2-4 1.5-7-1.5M12 13.5c1 4.5-.5 7.5-3 7-2-.4-1.5-4 1.5-7M10.5 12C6 13 3 11.5 3.5 9c.4-2 4-1.5 7 1.5" /></>,
   remote: <><rect x="7" y="2.5" width="10" height="19" rx="3" /><circle cx="12" cy="8" r="2" /><path d="M10 13.5h.01M14 13.5h.01M10 16.5h.01M14 16.5h.01" /></>,
   mouse: <><rect x="6" y="3" width="12" height="18" rx="6" /><path d="M12 7v4" /></>,
+  // A right click: the mouse, its right button pressed.
+  mouseRight: <><rect x="6" y="3" width="12" height="18" rx="6" /><path d="M6 10h12M12 3v7" /><path d="M12 3a6 6 0 0 1 6 6v1h-6Z" fill="currentColor" /></>,
+  // Turning the speakers on or off: a speaker cabinet, a power symbol beside it.
+  speakerPower: <><rect x="2.5" y="3" width="11" height="18" rx="2" /><circle cx="8" cy="14.5" r="3" /><circle cx="8" cy="7.5" r="1" />
+    <path d="M18.5 9.5v4M16.2 11.4a3.6 3.6 0 1 0 4.6 0" /></>,
   keyboard: <><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" /></>,
   left: <path d="M19 12H5M11 6l-6 6 6 6" />,
   right: <path d="M5 12h14M13 6l6 6-6 6" />,

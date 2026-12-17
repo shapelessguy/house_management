@@ -13,7 +13,6 @@ import {
   MODE_CONFIGS,
   MODES,
   RED,
-  SEPARATOR_BEFORE_ROW,
   VOLUME_ITEM,
   allItems,
 } from "../controls";
@@ -24,7 +23,43 @@ const INFO_POLL_MS = 1000;
 const NUDGE_DELAY_MS = 1000;
 const NUDGE_REPEAT_MS = 250;
 const MODE_KEY = "cc.mode";
-const ROW_SIZE = "minmax(52px, 88px)";
+/** GROW, PC and the remotes (.ctl-fit) are drawn at one size, then zoomed to fill the
+ *  space under the tabs: up to FIT_MAX on a big window, down to FIT_MIN on a small phone. */
+const FIT_MIN = 0.85;
+const FIT_MAX = 2.2;
+function useFit(body: React.RefObject<HTMLDivElement>) {
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    let seen: Element | null = null;
+    const fit = () => {
+      const c = el.querySelector<HTMLElement>(".ctl-fit");
+      if (c && c !== seen) ro.observe((seen = c));
+      if (!c) return;
+      c.style.zoom = "1"; // its own size, unzoomed
+      const r = c.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      // The height left for it: the body's, less what is above it (an empty grid, gaps,
+      // paddings) and the paddings under it, which zoom leaves alone.
+      const above = r.top - el.getBoundingClientRect().top + el.scrollTop;
+      let below = 0;
+      for (let p = c.parentElement; p && p !== el.parentElement; p = p.parentElement)
+        below += parseFloat(getComputedStyle(p).paddingBottom) || 0;
+      const z = Math.min((el.clientWidth - 8) / r.width, (el.clientHeight - above - below - 4) / r.height);
+      c.style.zoom = String(Math.min(FIT_MAX, Math.max(FIT_MIN, z)));
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    // A new mode or remote: a new element to fit.
+    const mo = new MutationObserver(fit);
+    mo.observe(el, { childList: true, subtree: true });
+    fit();
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [body]);
+}
 
 function loadMode(): ControlMode {
   try {
@@ -69,6 +104,8 @@ const MODE_KEYS: Record<ControlMode, Key> = {
   PC: "controls_mode_pc", MOUSE: "controls_mode_mouse",
 };
 
+const PLAYER_KEY = "controls.player";
+
 export function ControlsPanel() {
   const { t } = useT();
   const name = (it: ControlItem) =>
@@ -86,6 +123,8 @@ export function ControlsPanel() {
   const [info, setInfo] = useState<ControlsInfo>({});
   const [status, setStatus] = useState<string>("");
   const draggingVol = useRef(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useFit(bodyRef);
   const nudgeTimer = useRef<number>();
   const stopNudge = () => {
     window.clearTimeout(nudgeTimer.current);
@@ -109,10 +148,33 @@ export function ControlsPanel() {
   const [sensors, setSensors] = useState<Sensors>({});
   // The desk strips' last on/off as CyanHouse sent it (IR: no real feedback); null: not known.
   const [stripsOn, setStripsOn] = useState<boolean | null>(null);
+  // The UV lights' last command, as CyanHouse remembers it (no feedback either); null: not known.
+  const [uv, setUv] = useState<"on" | "off" | "auto" | null>(null);
+  // The media player under PC's dial (an id of info.players): kept, across reloads too,
+  // until it is gone; only then the first (playing before paused) takes its place.
+  const [playerId, setPlayerIdState] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(PLAYER_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const setPlayerId = (id: string) => {
+    setPlayerIdState(id);
+    try {
+      localStorage.setItem(PLAYER_KEY, id);
+    } catch {
+      /* ignore */
+    }
+  };
+  const [playersOpen, setPlayersOpen] = useState(false);
   useEffect(() => {
     const stop = new AbortController();
     follow<Sensors>("/api/controls/sensors", setSensors, stop.signal, 25, () => {});
-    follow<{ on: boolean | null }>("/api/controls/strips", (s) => setStripsOn(s.on), stop.signal, 25, () => {});
+    follow<{ on: boolean | null; uv?: "on" | "off" | "auto" | null }>("/api/controls/strips", (s) => {
+      setStripsOn(s.on);
+      setUv(s.uv ?? null);
+    }, stop.signal, 25, () => {});
     return () => stop.abort();
   }, []);
   useEffect(() => {
@@ -193,16 +255,75 @@ export function ControlsPanel() {
   };
 
   const items = mode === "ALL" ? allItems() : mode === "MOUSE" || mode === "REMOTES" ? [] : MODE_CONFIGS[mode];
-  // Rows at/after each separator shift down one grid row per separator to make room for it.
-  const sepRows = (mode === "ALL" ? undefined : SEPARATOR_BEFORE_ROW[mode]) ?? [];
-  const gridRowOf = (row: number) => row + 1 + sepRows.filter((s) => s <= row).length;
-  // Per-mode views: each row of buttons between ROW_MIN and ROW_MAX high,
-  // so they shrink to fit the screen before it has to scroll; a separator's
-  // row only as high as its line.
-  const sepGridRows = new Set(sepRows.map((s) => s + 1 + sepRows.filter((o) => o < s).length));
-  const rowCount = items.reduce((m, it) => Math.max(m, it.row ?? 0), -1) + 1;
-  const templateRows = mode === "ALL" || rowCount === 0 ? undefined
-    : Array.from({ length: gridRowOf(rowCount - 1) }, (_, i) => (sepGridRows.has(i + 1) ? "auto" : ROW_SIZE)).join(" ");
+  const pick = (label: string) => items.find((i) => i.label === label)!;
+  // The players CyanManager lists (undefined: it can't), and the one PLAY/PREV/NEXT go to:
+  // the one picked while it is there, else the first (playing before paused). With none
+  // listed those keys are off; with no list they are the PC's media keys.
+  const players = info.players;
+  const mediaPlayer = players && (players.find((p) => p.id === playerId) ?? players[0]);
+  // Hold on to the one shown (it was the first, maybe): a pause elsewhere must not move it.
+  useEffect(() => {
+    if (mediaPlayer && mediaPlayer.id !== playerId) setPlayerId(mediaPlayer.id);
+  }, [mediaPlayer?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const noPlayer = players !== undefined && !mediaPlayer;
+  const media = async (it: ControlItem) => {
+    if (!mediaPlayer) return run(it);
+    try {
+      await api.controlFn(it.command, { player: mediaPlayer.id });
+      flash(`✓ ${name(it)} · ${mediaPlayer.name}`);
+    } catch {
+      flash(t("controls_failed", { label: name(it) }));
+    }
+  };
+  /** One control: `shape` says how it is drawn (key, arc, half, pill; none: ALL's tile);
+   *  `bare` draws only its icon (its name in the tooltip). */
+  const button = (item: ControlItem, shape = "", bare = false, disabled = false) => {
+    // A toggle: lit (true), dark (false) or not known (null: its press turns it on).
+    const lit = item.toggle === "strips" ? stripsOn
+      : item.toggle === "mousepad" ? (info.mousepad == null ? null : info.mousepad === "on") : null;
+    const it: ControlItem = !item.toggle ? item
+      : lit ? { ...item, command: item.off ?? item.command }
+      : { ...item, strip: item.strip && "off", tint: RED };
+    const tvOn = it.topic === "tv" && it.command === "power" && info.tv?.state === "on";
+    const active =
+      (it.command === "SPEAKERS" && info.output === "speakers") ||
+      (it.command === "HEADPHONES" && info.output === "headphones") ||
+      lit === true ||
+      tvOn ||
+      (it.topic === "lights" && it.command === uv) ||
+      (it.command === "PLAY_PAUSE" && mediaPlayer?.status === "Playing");
+    // The dial's arcs and middle show it by their colour alone: no room for "(active)".
+    const label = name(it) + (active && !shape.includes("arc") ? ` (${t(tvOn ? "controls_tv_on" : "controls_active")})` : "");
+    return (
+      <button
+        key={it.label}
+        className={"ctl-btn" + (shape ? " " + shape : "") + (active ? " on" : "")}
+        style={{ ["--tint" as string]: it.tint ?? "var(--text)" } as React.CSSProperties}
+        title={bare ? label : undefined}
+        aria-label={bare ? label : undefined}
+        aria-pressed={active || undefined}
+        disabled={disabled}
+        onClick={() => (it.opens === "voices" ? setVoicesOpen(true)
+          : ["PLAY_PAUSE", "PREV", "NEXT"].includes(it.command) ? media(it) : run(it))}
+      >
+        <span className="ctl-ico" aria-hidden>
+          {it.split
+            ? <span className="ctl-split" style={{ background: `linear-gradient(90deg, ${it.split[0]} 50%, ${it.split[1]} 50%)` }} />
+            : it.strip
+              ? <span className={"ctl-strip " + it.strip} />
+              : it.screens
+                ? <span className={"ctl-screens " + it.screens}><span className="ctl-mon" /><span className="ctl-mon" /></span>
+                : it.glyph
+                  ? <Icon name={it.glyph} size={28} className="" />
+                : it.command === "PLAY_PAUSE" && mediaPlayer
+                  // What a press does to the player: pause it while it plays, else play it.
+                  ? <Icon name={mediaPlayer.status === "Playing" ? "pause" : "play"} size={26} className="" />
+                  : it.icon}
+        </span>
+        {!bare && <span className="ctl-lbl">{label}</span>}
+      </button>
+    );
+  };
   const device = info.device ?? "";
   const vol = info.volume ?? 0;
   // CyanManager's levels when it has them (0..steps), else 0..100 %
@@ -302,68 +423,22 @@ export function ControlsPanel() {
 
       {/* Below the volume card and the tabs, which stay put: what scrolls,
           or, for the mouse, what fills the rest of the screen. */}
-      <div className={"ctl-body" + (mode === "MOUSE" ? " fill" : "")}>
-      <div className={"ctl-grid" + (mode === "ALL" ? " all" : "")} style={{ gridTemplateRows: templateRows }}>
-        {sepRows.map((s) => (
-          <hr
-            key={s}
-            className="ctl-sep"
-            style={{ gridRow: s + 1 + sepRows.filter((o) => o < s).length, gridColumn: "1 / -1" }}
-          />
-        ))}
-        {items.map((item) => {
-          // A toggle: lit (true), dark (false) or not known (null: its press turns it on).
-          const lit = item.toggle === "strips" ? stripsOn
-            : item.toggle === "mousepad" ? (info.mousepad == null ? null : info.mousepad === "on") : null;
-          const it: ControlItem = !item.toggle ? item
-            : lit ? { ...item, command: item.off ?? item.command }
-            : { ...item, strip: item.strip && "off", tint: RED };
-          // Per-mode views keep CyanControls' fixed 3-column row/col layout (its
-          // gaps are intentional). ALL just flows.
-          const style: React.CSSProperties | undefined =
-            mode === "ALL"
-              ? undefined
-              : {
-                  gridRow: gridRowOf(it.row ?? 0),
-                  gridColumn:
-                    it.colSpan && it.colSpan > 1
-                      ? `${(it.col ?? 0) + 1} / span ${it.colSpan}`
-                      : `${(it.col ?? 0) + 1}`,
-                };
-
-          const tvOn = it.topic === "tv" && it.command === "power" && info.tv?.state === "on";
-          const active =
-            (it.command === "SPEAKERS" && info.output === "speakers") ||
-            (it.command === "HEADPHONES" && info.output === "headphones") ||
-            lit === true ||
-            tvOn;
-
-          return (
-            <button
-              key={it.label}
-              className={"ctl-btn" + (active ? " on" : "")}
-              style={{ ...(style ?? {}), ["--tint" as string]: it.tint ?? "var(--text)" } as React.CSSProperties}
-              onClick={() => (it.opens === "voices" ? setVoicesOpen(true) : run(it))}
-            >
-              <span className="ctl-ico" aria-hidden>
-                {it.split
-                  ? <span className="ctl-split" style={{ background: `linear-gradient(90deg, ${it.split[0]} 50%, ${it.split[1]} 50%)` }} />
-                  : it.strip
-                    ? <span className={"ctl-strip " + it.strip} />
-                    : it.screens
-                      ? <span className={"ctl-screens " + it.screens}><span className="ctl-mon" /><span className="ctl-mon" /></span>
-                      : it.icon}
-              </span>
-              <span className="ctl-lbl">
-                {name(it)}
-                {active ? ` (${t(tvOn ? "controls_tv_on" : "controls_active")})` : ""}
-              </span>
-            </button>
-          );
-        })}
-        {/* The PC's sound on this device: in the PC grid's empty cell. */}
-        {mode === "PC" && (
-          <div style={{ gridRow: gridRowOf(1), gridColumn: 2 }} className="ctl-audio-cell">
+      <div ref={bodyRef} className={"ctl-body" + (mode === "MOUSE" ? " fill" : "")}>
+      {mode === "ALL" && <div className="ctl-grid all">{items.map((it) => button(it))}</div>}
+      {/* GROW: the lights as round keys, the UV dial (ON / AUTO / OFF), Voices. */}
+      {mode === "GROW" && (
+        <div className="ctl-deck ctl-fit">
+          <div className="ctl-keys">{button(pick("Strips"), "key")}{button(pick("Top lights"), "key")}{button(pick("Mousepad"), "key")}</div>
+          <div className="ctl-dial v">{button(pick("UV ON"), "arc")}{button(pick("UV AUTO"), "arc mid")}{button(pick("UV OFF"), "arc")}</div>
+          {button(pick("Voices"), "pill")}
+        </div>
+      )}
+      {/* PC: TV, this device's sound, the audio's power as round keys; then the
+          screens' rocker, the player's dial (prev / play / next), the output's rocker. */}
+      {mode === "PC" && (
+        <div className="ctl-deck ctl-fit">
+          <div className="ctl-keys">
+            {button(pick("TV ON/OFF"), "key")}
             <button
               className={"ctl-audio" + (pcAudio.on ? " on" : "")}
               aria-pressed={pcAudio.on}
@@ -371,23 +446,60 @@ export function ControlsPanel() {
               onClick={togglePcAudio}
             >
               <span className="ctl-audio-dot"><Icon name="pcSound" size={22} className="" /></span>
-              <span className="ctl-lbl">{t(pcAudio.on ? "controls_pc_audio_on" : "controls_pc_audio_off")}</span>
+              <span className="ctl-lbl">{t("controls_pc_audio_streaming")}</span>
               <span className="ctl-audio-status muted">
-                {managerUp === false
-                  ? t("controls_manager_down")
-                  : pcAudio.on
-                    ? pcAudio.connected ? "" : t("connecting")
-                    : pcAudio.error ? t(pcAudio.error) : ""}
+                {pcAudio.on
+                  ? pcAudio.connected ? "" : t("connecting")
+                  : pcAudio.error ? t(pcAudio.error) : ""}
               </span>
             </button>
+            {button(pick("AUDIO PWR"), "key")}
           </div>
-        )}
-      </div>
+          <div className="ctl-row">
+            <div className="ctl-rocker">
+              {button(pick("Screens ON"), "half", true)}
+              <span className="ctl-rocker-lbl"><Icon name="tv" size={16} className="" /></span>
+              {button(pick("Screens OFF"), "half", true)}
+            </div>
+            {/* A D-pad: the PC's volume up and down, the previous and next track, play in the middle. */}
+            <div className="ctl-dial x">
+              <button className="ctl-btn arc up ctl-hold" aria-label={t("controls_volume_up")} title={t("controls_volume_up")}
+                      {...hold("VOLUME_UP")}>+</button>
+              {button(pick("Prev"), "arc left", true, noPlayer)}{button(pick("PLAY"), "arc mid", true, noPlayer)}{button(pick("Next"), "arc right", true, noPlayer)}
+              <button className="ctl-btn arc down ctl-hold" aria-label={t("controls_volume_down")} title={t("controls_volume_down")}
+                      {...hold("VOLUME_DOWN")}>−</button>
+            </div>
+            <div className="ctl-rocker">
+              {button(pick("PHONES"), "half", true)}
+              <span className="ctl-rocker-lbl"><Icon name="speaker" size={16} className="" /></span>
+              {button(pick("Speaker"), "half", true)}
+            </div>
+          </div>
+          {/* Who the dial's keys reach; a tap lists the others to pick from (PlayersSheet). */}
+          {players !== undefined && (
+            <button className={"ctl-player" + (noPlayer ? " none" : "")} disabled={noPlayer}
+                    onClick={() => setPlayersOpen(true)}>
+              <span>{mediaPlayer ? mediaPlayer.artist || mediaPlayer.title || mediaPlayer.name : t("controls_no_player")}</span>
+            </button>
+          )}
+        </div>
+      )}
       {voicesOpen && (
         <VoicesSheet
           voices={voices}
           onPick={playVoice}
           onClose={() => setVoicesOpen(false)}
+        />
+      )}
+      {playersOpen && players && (
+        <PlayersSheet
+          players={players}
+          picked={mediaPlayer?.id}
+          onPick={(id) => {
+            setPlayerId(id);
+            setPlayersOpen(false);
+          }}
+          onClose={() => setPlayersOpen(false)}
         />
       )}
       {mode === "MOUSE" && <MousePad managerUp={managerUp} />}
@@ -457,6 +569,37 @@ function VoicesSheet({ voices, onPick, onClose }: {
           {voices.map((name) => (
             <button key={name} className="ctl-btn voice" onClick={() => onPick(name)}>
               <span className="ctl-lbl">{name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** PC's media players, over the bottom of the screen like the voices: the one tapped
+ *  gets the dial's play/pause, next and previous. */
+function PlayersSheet({ players, picked, onPick, onClose }: {
+  players: NonNullable<ControlsInfo["players"]>; picked?: string;
+  onPick: (id: string) => void; onClose: () => void;
+}) {
+  const { t } = useT();
+  useBackToClose(onClose);
+  return (
+    <div className="modal-backdrop ctl-voices-backdrop" onClick={onClose}>
+      <div className="fin-bottom-sheet ctl-voices-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="fin-sheet-head">
+          <h4>{t("controls_players")}</h4>
+          <button className="ghost icon-only" title={t("close")} aria-label={t("close")} onClick={onClose}>
+            <Icon name="close" size={16} className="" />
+          </button>
+        </div>
+        <div className="ctl-voices">
+          {players.map((p) => (
+            <button key={p.id} className={"ctl-btn voice" + (p.id === picked ? " on" : "")} onClick={() => onPick(p.id)}>
+              {p.artist && <span className="ctl-lbl">{p.artist}</span>}
+              {p.title && <span className="ctl-player-title">{p.title}</span>}
+              <span className="ctl-player-app">{p.name}</span>
             </button>
           ))}
         </div>

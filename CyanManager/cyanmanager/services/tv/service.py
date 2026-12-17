@@ -128,6 +128,10 @@ class TvService(BaseService):
             return
         try:
             tv = self._connected()
+            # Some firmware only tells its state when it changes: after a (re)connection,
+            # asked until it answers, or the TV would stay "unknown" until it next changes.
+            if tv is not None and not tv.state:
+                tv.get_state(timeout=3)
             if tv is not None and self._sources is None and self._describe(tv.state)["state"] == "on":
                 self._sources = self._parse_sources(tv.get_sources(timeout=3))
         except Exception as e:

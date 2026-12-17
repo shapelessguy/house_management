@@ -203,6 +203,10 @@ export interface ControlsInfo {
   device?: string;
   // Which of CyanManager's Devices outputs is the default one, null for neither
   output?: "speakers" | "headphones" | null;
+  // The programs that can play media now, playing first, then paused (left out by a
+  // CyanManager that can't list them: not Linux, or older). PLAY/PREV/NEXT take one's id.
+  // title/artist: what it plays ("": not said); a browser is one player, on its last tab.
+  players?: { id: string; name: string; status: "Playing" | "Paused" | "Stopped"; title?: string; artist?: string }[];
   // The TV, as CyanManager's TV service sees it over the network (null: no such service)
   // sources: its inputs, once it has said them (while on)
   tv?: {
