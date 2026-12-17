@@ -27,11 +27,13 @@ export interface ControlItem {
 
 // VOICES is different from the rest: no static catalogue in MODE_CONFIGS -- its
 // buttons are whatever voices CyanManager reports, polled while the mode is open.
-// MOUSE has none either: it is the PC's touchpad (panels/MousePad.tsx).
-export type ControlMode = "ALL" | "GROW" | "AUDIO" | "PC" | "VOICES" | "MOUSE";
-export const MODES: ControlMode[] = ["ALL", "GROW", "AUDIO", "PC", "VOICES", "MOUSE"];
+// MOUSE has none either: it is the PC's touchpad (panels/MousePad.tsx); nor REMOTES,
+// the virtual remotes (panels/Remotes.tsx).
+export type ControlMode = "ALL" | "REMOTES" | "GROW" | "AUDIO" | "PC" | "VOICES" | "MOUSE";
+export const MODES: ControlMode[] = ["ALL", "REMOTES", "GROW", "AUDIO", "PC", "VOICES", "MOUSE"];
 export const MODE_ICON: Record<ControlMode, string> = {
   ALL: "▦",
+  REMOTES: "📱",
   GROW: "🌱",
   AUDIO: "🔊",
   PC: "💻",
@@ -52,7 +54,7 @@ const GREEN = "#46a758";
 const MAGENTA = "#e93d82";
 const BLUE = "#4c9be8";
 
-export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "VOICES" | "MOUSE">, ControlItem[]> = {
+export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "REMOTES" | "VOICES" | "MOUSE">, ControlItem[]> = {
   GROW: [
     { label: "UV ON", icon: "🟣", topic: "lights", command: "on", room: true, row: 0, col: 0, tint: MAGENTA },
     { label: "UV OFF", icon: "⚫", topic: "lights", command: "off", room: true, row: 0, col: 1 },

@@ -179,6 +179,8 @@ export const en = {
   controls_mode_pc: "PC",
   controls_mode_voices: "Voices",
   controls_mode_mouse: "Mouse",
+  controls_mode_remotes: "Remotes",
+  controls_remote_failed: "Remote key failed",
   phone_alarms: "Calendar alarms",
   phone_weather: "Weather at 07:00",
   phone_apartment: "Apartment",

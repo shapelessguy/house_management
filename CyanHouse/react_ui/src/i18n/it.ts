@@ -177,6 +177,8 @@ export const it: Dict = {
   controls_mode_pc: "PC",
   controls_mode_voices: "Voci",
   controls_mode_mouse: "Mouse",
+  controls_mode_remotes: "Telecomandi",
+  controls_remote_failed: "Tasto non inviato",
   phone_alarms: "Allarmi calendario",
   phone_weather: "Meteo alle 07:00",
   phone_apartment: "Appartamento",

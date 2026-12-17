@@ -4,6 +4,7 @@ import { PcAudio, PcAudioState } from "../pcAudio";
 import { Key, useT } from "../i18n";
 import { inShell, NativePcAudio, send, useNative } from "../native";
 import { MousePad } from "./MousePad";
+import { Remotes } from "./Remotes";
 import { Icon, IconName, TINT } from "./icons";
 import {
   ControlItem,
@@ -69,12 +70,12 @@ const BUTTON_KEYS: Record<string, Key> = {
 // The mode tabs' line icons and their colours (white on the active tab's
 // red, styles.css): the emoji of MODE_ICON got lost on the red.
 const MODE_LINE: Record<Exclude<ControlMode, "ALL">, [IconName, string]> = {
-  GROW: ["sprout", TINT.green], AUDIO: ["speaker", TINT.blue], PC: ["laptop", TINT.sky],
+  REMOTES: ["remote", TINT.violet], GROW: ["sprout", TINT.green], AUDIO: ["speaker", TINT.blue], PC: ["laptop", TINT.sky],
   VOICES: ["voice", TINT.pink], MOUSE: ["mouse", TINT.amber],
 };
 
 const MODE_KEYS: Record<ControlMode, Key> = {
-  ALL: "controls_mode_all", GROW: "controls_mode_grow", AUDIO: "controls_mode_audio",
+  ALL: "controls_mode_all", REMOTES: "controls_mode_remotes", GROW: "controls_mode_grow", AUDIO: "controls_mode_audio",
   PC: "controls_mode_pc", VOICES: "controls_mode_voices", MOUSE: "controls_mode_mouse",
 };
 
@@ -200,7 +201,7 @@ export function ControlsPanel() {
     }
   };
 
-  const items = mode === "ALL" ? allItems() : mode === "VOICES" || mode === "MOUSE" ? [] : MODE_CONFIGS[mode];
+  const items = mode === "ALL" ? allItems() : mode === "VOICES" || mode === "MOUSE" || mode === "REMOTES" ? [] : MODE_CONFIGS[mode];
   // Rows at/after each separator shift down one grid row per separator to make room for it.
   const sepRows = (mode === "ALL" ? undefined : SEPARATOR_BEFORE_ROW[mode]) ?? [];
   const gridRowOf = (row: number) => row + 1 + sepRows.filter((s) => s <= row).length;
@@ -399,6 +400,7 @@ export function ControlsPanel() {
       </div>
       {mode === "VOICES" && voices.length === 0 && <p className="muted small">{t("controls_no_voices")}</p>}
       {mode === "MOUSE" && <MousePad managerUp={managerUp} />}
+      {mode === "REMOTES" && <Remotes onStatus={flash} />}
       </div>
     </div>
   );

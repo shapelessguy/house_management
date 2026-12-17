@@ -16,7 +16,7 @@ export type IconName = "today" | "month" | "week" | "day" | "calendars" | "reord
   | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle" | "restore" | "share"
   | "panelControls" | "panelCharts" | "panelPersonal" | "panelFood" | "panelHome" | "panelMedia"
   | "sunCloud" | "cloudRain" | "thermometer" | "table" | "euro" | "coins" | "sofa"
-  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice" | "shield";
+  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice" | "shield" | "remote";
 
 const PATHS: Record<IconName, JSX.Element> = {
   // The top bar's panels (App.tsx): emoji there clashed with the active
@@ -63,6 +63,7 @@ const PATHS: Record<IconName, JSX.Element> = {
   search: <><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /></>,
   // The PC's sound on this device: a screen giving out sound.
   pcSound: <><rect x="2" y="4" width="14" height="10" rx="1.5" /><path d="M6 18h6M9 14v4M19 7.5a4 4 0 0 1 0 5M21.5 5a7.5 7.5 0 0 1 0 10" /></>,
+  remote: <><rect x="7" y="2.5" width="10" height="19" rx="3" /><circle cx="12" cy="8" r="2" /><path d="M10 13.5h.01M14 13.5h.01M10 16.5h.01M14 16.5h.01" /></>,
   mouse: <><rect x="6" y="3" width="12" height="18" rx="6" /><path d="M12 7v4" /></>,
   keyboard: <><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" /></>,
   left: <path d="M19 12H5M11 6l-6 6 6 6" />,
