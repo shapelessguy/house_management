@@ -1,14 +1,51 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ControlsInfo } from "../api";
-import { useT } from "../i18n";
+import { Key, useT } from "../i18n";
 import { Icon, IconName } from "./icons";
 
 /** The Controls panel's REMOTES tab: pick a virtual remote, use it. The TV's
  *  keys go to CyanManager's TV service (TV_KEY, TV_SOURCE: over the network, the
- *  TV has to be on); its power is the PC tab's TV ON/OFF (the IR too). More
- *  remotes join REMOTES. */
-type RemoteId = "tv";
-const REMOTES: { id: RemoteId; icon: IconName; label: string }[] = [{ id: "tv", icon: "tv", label: "TV" }];
+ *  TV has to be on); its power is the PC tab's TV ON/OFF (the IR too). The others
+ *  are IR remotes (IR_REMOTES): their keys are the room commands the GROW and
+ *  AUDIO tabs send, through the main ESP32 (api/services/room.py). */
+type RemoteId = "tv" | "top" | "fan" | "audio";
+const REMOTES: { id: RemoteId; icon: IconName; label: Key }[] = [
+  { id: "tv", icon: "tv", label: "remote_tv" },
+  { id: "top", icon: "bulb", label: "remote_top" },
+  { id: "fan", icon: "fan", label: "remote_fan" },
+  { id: "audio", icon: "speaker", label: "remote_audio" },
+];
+
+/** An IR remote's key: a room command, drawn as a glyph or a short text. */
+type IrKey = { cmd: string; label: string; glyph?: string; text?: string; color?: string; hold?: boolean };
+type Rocker = { up: string; down: string; label: React.ReactNode };
+/** Rows of round keys (null: an empty place), then optionally two rockers with keys between them. */
+type IrSpec = { topic: string; rows: (IrKey | null)[][]; left?: Rocker; middle?: IrKey[]; right?: Rocker };
+const RED = "#e5484d";
+const GREEN = "#46a758";
+const IR_REMOTES: Record<Exclude<RemoteId, "tv">, IrSpec> = {
+  top: {
+    topic: "top",
+    rows: [[{ cmd: "w", label: "Power", glyph: "power", color: RED }, { cmd: "rgb", label: "RGB", text: "RGB" },
+            { cmd: "heart", label: "Heart", glyph: "heart", color: "#d6409f" }]],
+    left: { up: "bright+", down: "bright-", label: <Glyph g="sun" size={16} /> },
+    middle: [{ cmd: "col_loop", label: "Colour loop", glyph: "loop" }, { cmd: "col_change", label: "Colour change", glyph: "palette" }],
+    right: { up: "cold+", down: "cold-", label: "COLD" },
+  },
+  fan: {
+    topic: "fan",
+    rows: [[{ cmd: "off", label: "Off", glyph: "power", color: RED }, { cmd: "swing", label: "Swing", glyph: "swing" },
+            { cmd: "on", label: "On", glyph: "power", color: GREEN }],
+           [{ cmd: "mode", label: "Mode", glyph: "wind" }, null, { cmd: "timer", label: "Timer", glyph: "timer" }]],
+  },
+  audio: {
+    topic: "audio",
+    rows: [[{ cmd: "on/off", label: "Power", glyph: "power", color: RED }, { cmd: "mute", label: "Mute", glyph: "mute" },
+            { cmd: "input", label: "Input", glyph: "input" }]],
+    left: { up: "vol+", down: "vol-", label: <Icon name="speaker" size={16} className="" /> },
+    middle: [{ cmd: "level", label: "Level", text: "LEVEL" }, { cmd: "effect", label: "Effect", text: "EFFECT" }],
+  },
+};
 const REMOTE_KEY = "controls.remote";
 
 /** Held arrows, volume and channel repeat: first after HOLD_DELAY_MS, then every HOLD_REPEAT_MS. */
@@ -27,11 +64,50 @@ const GLYPH: Record<string, JSX.Element> = {
   down: <path d="m6 9 6 6 6-6" />,
   left: <path d="m15 6-6 6 6 6" />,
   right: <path d="m9 6 6 6-6 6" />,
+  heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />,
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+  loop: <><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5" /><path d="M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5" /></>,
+  palette: <><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.5-.9-2.5 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.5-4-8.2-9-8.2Z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7" r="1" /><circle cx="15" cy="7.5" r="1" /></>,
+  swing: <path d="M4 12h16M7 8l-3 4 3 4M17 8l3 4-3 4" />,
+  wind: <path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7" />,
+  timer: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" /></>,
 };
-const Glyph = ({ g }: { g: string }) => (
-  <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth="2"
-       strokeLinecap="round" strokeLinejoin="round" aria-hidden>{GLYPH[g]}</svg>
-);
+function Glyph({ g, size = 22 }: { g: string; size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2"
+         strokeLinecap="round" strokeLinejoin="round" aria-hidden>{GLYPH[g]}</svg>
+  );
+}
+
+/** A key's handlers: one press, or (held) repeating while held -- first after HOLD_DELAY_MS,
+ *  then every HOLD_REPEAT_MS. A keyboard press arrives as a click, detail 0. */
+function useKeys(send: (cmd: string) => void) {
+  const timer = useRef<number>();
+  const stop = () => {
+    window.clearTimeout(timer.current);
+    window.clearInterval(timer.current);
+  };
+  useEffect(() => stop, []);
+  return (cmd: string, held = false) =>
+    held
+      ? {
+          onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            stop();
+            send(cmd);
+            timer.current = window.setTimeout(() => {
+              timer.current = window.setInterval(() => send(cmd), HOLD_REPEAT_MS);
+            }, HOLD_DELAY_MS);
+          },
+          onPointerUp: stop,
+          onPointerCancel: stop,
+          onLostPointerCapture: stop,
+          onClick: (e: React.MouseEvent) => e.detail === 0 && send(cmd),
+          onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+        }
+      : { onClick: () => send(cmd) };
+}
 
 function loadRemote(): RemoteId {
   try {
@@ -46,6 +122,7 @@ function loadRemote(): RemoteId {
 type Props = { info: ControlsInfo; onStatus: (s: string) => void };
 
 export function Remotes({ info, onStatus }: Props) {
+  const { t } = useT();
   const [remote, setRemoteState] = useState<RemoteId>(loadRemote);
   const setRemote = (r: RemoteId) => {
     setRemoteState(r);
@@ -60,11 +137,12 @@ export function Remotes({ info, onStatus }: Props) {
       <div className="remote-pick">
         {REMOTES.map((r) => (
           <button key={r.id} className={r.id === remote ? "active" : ""} onClick={() => setRemote(r.id)}>
-            <Icon name={r.icon} size={18} className="" /> {r.label}
+            <Icon name={r.icon} size={18} className="" /> {t(r.label)}
           </button>
         ))}
       </div>
-      {remote === "tv" && <TvRemote info={info} onStatus={onStatus} />}
+      {remote === "tv" ? <TvRemote info={info} onStatus={onStatus} />
+        : <IrRemote key={remote} spec={IR_REMOTES[remote]} onStatus={onStatus} />}
     </div>
   );
 }
@@ -74,13 +152,6 @@ function TvRemote({ info, onStatus }: Props) {
   const [inputs, setInputs] = useState(false);
   const tv = info.tv;
   const on = tv?.state === "on";
-  const timer = useRef<number>();
-  const stop = () => {
-    window.clearTimeout(timer.current);
-    window.clearInterval(timer.current);
-  };
-  useEffect(() => stop, []);
-
   const failed = (e: unknown) => onStatus(`${t("controls_remote_failed")}: ${(e as Error)?.message ?? e}`);
   const send = (key: string) => api.controlFn("TV_KEY", { key }).catch(failed);
   // As the PC tab's TV ON/OFF: through CyanManager when it sees the TV, else the IR.
@@ -90,26 +161,7 @@ function TvRemote({ info, onStatus }: Props) {
     api.controlFn("TV_SOURCE", { source: id }).catch(failed);
   };
 
-  // A key: one press. Held ones repeat while held (a keyboard press arrives as a click, detail 0).
-  const press = (key: string, held = false) =>
-    held
-      ? {
-          onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-            if (e.button !== 0) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            stop();
-            send(key);
-            timer.current = window.setTimeout(() => {
-              timer.current = window.setInterval(() => send(key), HOLD_REPEAT_MS);
-            }, HOLD_DELAY_MS);
-          },
-          onPointerUp: stop,
-          onPointerCancel: stop,
-          onLostPointerCapture: stop,
-          onClick: (e: React.MouseEvent) => e.detail === 0 && send(key),
-          onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-        }
-      : { onClick: () => send(key) };
+  const press = useKeys(send);
 
   return (
     <div className="tv-remote">
@@ -158,6 +210,42 @@ function TvRemote({ info, onStatus }: Props) {
           <button aria-label="Channel down" {...press("KEY_CHANNELDOWN", true)}>−</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** An IR remote (IR_REMOTES): its keys are room commands, sent as the GROW/AUDIO tabs' buttons. */
+function IrRemote({ spec, onStatus }: { spec: IrSpec; onStatus: (s: string) => void }) {
+  const { t } = useT();
+  const send = (cmd: string) =>
+    api.controlRoom(spec.topic, cmd).catch((e) => onStatus(`${t("controls_remote_failed")}: ${e?.message ?? e}`));
+  const press = useKeys(send);
+  const key = (k: IrKey) => (
+    <button key={k.cmd} aria-label={k.label} title={k.label} style={k.color ? { color: k.color } : undefined}
+            className={k.text ? "tv-text" : ""} {...press(k.cmd, k.hold)}>
+      {k.glyph ? <Glyph g={k.glyph} /> : k.text}
+    </button>
+  );
+  const rocker = (r?: Rocker) =>
+    r ? (
+      <div className="tv-rocker">
+        <button aria-label="+" {...press(r.up, true)}>+</button>
+        <span className="tv-rocker-lbl">{r.label}</span>
+        <button aria-label="−" {...press(r.down, true)}>−</button>
+      </div>
+    ) : <span />;
+  return (
+    <div className="tv-remote">
+      {spec.rows.map((row, i) => (
+        <div key={i} className="tv-row">{row.map((k, j) => (k ? key(k) : <span key={`_${j}`} />))}</div>
+      ))}
+      {(spec.left || spec.right || spec.middle) && (
+        <div className="tv-main">
+          {rocker(spec.left)}
+          <div className="ir-middle">{spec.middle?.map(key)}</div>
+          {rocker(spec.right)}
+        </div>
+      )}
     </div>
   );
 }
