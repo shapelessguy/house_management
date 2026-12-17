@@ -168,6 +168,7 @@ export const en = {
   controls_pc_audio_off: "PC audio off",
   controls_manager_down: "CyanManager is down",
   controls_active: "active",
+  controls_tv_on: "on",
   controls_no_voices: "No voices available",
   controls_stream_off: "Audio Stream is off on the PC",
   controls_not_allowed: "Not allowed to hear the PC",

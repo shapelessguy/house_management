@@ -166,6 +166,7 @@ export const de: Dict = {
   controls_pc_audio_off: "PC-Audio aus",
   controls_manager_down: "CyanManager ist nicht erreichbar",
   controls_active: "aktiv",
+  controls_tv_on: "an",
   controls_no_voices: "Keine Stimmen verfügbar",
   controls_stream_off: "Audio Stream ist auf dem PC aus",
   controls_not_allowed: "Keine Berechtigung, den PC zu hören",

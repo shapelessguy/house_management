@@ -322,9 +322,11 @@ export function ControlsPanel() {
                       : `${(it.col ?? 0) + 1}`,
                 };
 
+          const tvOn = it.topic === "tv" && it.command === "power" && info.tv?.state === "on";
           const active =
             (it.command === "SPEAKERS" && info.output === "speakers") ||
-            (it.command === "HEADPHONES" && info.output === "headphones");
+            (it.command === "HEADPHONES" && info.output === "headphones") ||
+            tvOn;
 
           return (
             <button
@@ -344,7 +346,7 @@ export function ControlsPanel() {
               </span>
               <span className="ctl-lbl">
                 {name(it)}
-                {active ? ` (${t("controls_active")})` : ""}
+                {active ? ` (${t(tvOn ? "controls_tv_on" : "controls_active")})` : ""}
               </span>
             </button>
           );

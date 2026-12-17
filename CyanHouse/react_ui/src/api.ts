@@ -194,6 +194,8 @@ export interface ControlsInfo {
   device?: string;
   // Which of CyanManager's Devices outputs is the default one, null for neither
   output?: "speakers" | "headphones" | null;
+  // The TV, as CyanManager's TV service sees it over the network (null: no such service)
+  tv?: { state: "on" | "standby" | "off" | "unknown"; source?: string | null } | null;
 }
 
 async function j<T>(r: Response): Promise<T> {

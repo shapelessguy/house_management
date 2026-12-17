@@ -9,6 +9,7 @@ caller's own credential: the fn service signs people in with the CyanHouse
 users too (CyanManager/api_auth.py).
 
     POST /api/controls/room/{topic}  ->  api.services.room.send(topic, command)
+                                         (tv: CyanManager's TV service first, see _tv_via_pc)
     POST /api/controls/fn/{name}     ->  {CONTROLS_FN_URL}/functions/{name}/run   body: optional
     GET  /api/controls/voices        ->  {CONTROLS_FN_URL}/voices  (list of voice names)
     POST /api/controls/voices/{name} ->  {CONTROLS_FN_URL}/voices/{name}/play
@@ -79,11 +80,38 @@ def _forward(method: str, base: str, path: str, payload: dict | None, user: str)
         return {}
 
 
+# The TV: CyanManager's TV service drives it over the network, and knows whether it is
+# on (/info's "tv"). While it reaches the TV ("on" or "standby"), the TV's commands go
+# there; otherwise (CyanManager down, no TV service, the TV unplugged or in deep
+# standby: "off") through the IR remote, as before. "off" never goes to CyanManager:
+# its own way to wake the TV from there ends in the IR, through this very route.
+_TV_FN = {"power": "TV_POWER", "ok": "TV_OK"}
+
+
+async def _tv_via_pc(command: str, user: str) -> dict | None:
+    """What CyanManager answered, or None when the IR is to do it."""
+    name = _TV_FN.get(command)
+    if name is None:
+        return None
+    try:
+        tv = (await _current_info(user)).get("tv")
+    except HTTPException:
+        return None
+    if not isinstance(tv, dict) or tv.get("state") not in ("on", "standby"):
+        return None
+    try:
+        return await fn(name, None, user)
+    except HTTPException:
+        return None
+
+
 @router.post("/room/{topic}")
-async def room_command(topic: str, body: dict[str, Any] | None = None):
+async def room_command(topic: str, body: dict[str, Any] | None = None, user: str = Depends(require_user)):
     command = (body or {}).get("command")
     if not command:
         raise HTTPException(status_code=400, detail="command is required")
+    if topic == "tv" and (done := await _tv_via_pc(command, user)) is not None:
+        return done
     set_auto_time = (body or {}).get("set_auto_time")
     try:
         return await run_in_threadpool(room.send, topic, command, set_auto_time)
