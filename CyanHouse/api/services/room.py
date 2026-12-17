@@ -35,7 +35,7 @@ TOPIC_COMMANDS: dict[str, set[str]] = {
         "on", "off", "intensity+", "intensity-", "col_loop", "col_loop_intensity",
         "cyan", "violet", "lilac", "orange", "aqua", "blue", "white",
     },
-    "tv": {"power", "ok"},
+    "tv": {"power"},
     "audio": {"on/off", "vol+", "vol-", "mute", "level", "effect", "input"},
     "fan": {"on", "off", "mode", "timer", "swing"},
 }

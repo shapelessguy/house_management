@@ -873,12 +873,6 @@
         "enabled": true
       },
       {
-        "keys": "Num9",
-        "action": "SNAPSHOT",
-        "args": {},
-        "enabled": true
-      },
-      {
         "keys": "Num8",
         "action": "TURN_ON_MONITORS",
         "args": {},
@@ -965,12 +959,6 @@
       {
         "keys": "Ctrl+Alt+Num6",
         "action": "TV_POWER",
-        "args": {},
-        "enabled": true
-      },
-      {
-        "keys": "Alt+Num6",
-        "action": "TV_OK",
         "args": {},
         "enabled": true
       },

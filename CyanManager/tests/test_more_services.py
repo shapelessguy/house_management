@@ -283,10 +283,9 @@ def test_pc_devices_is_read_as_lights():
 def test_desk_keys_sounds_and_voices(cm):
     keys, sound = cm.platform.backends["Input"], cm.platform.backends["Sound"]
     cm.services.run_action("PLAY_PAUSE")
-    cm.services.run_action("SNAPSHOT")
     cm.services.run_action("RING_ALARM")
     cm.services.run_action("SPECIAL")
-    assert keys.done == [("press", "play/pause"), ("screenshot",)]
+    assert keys.done == [("press", "play/pause")]
     assert sound.played[0][0] == "wav" and sound.played[1] == "shocking.mp3"
     v = cm.platform.config_dir / "voices" / "Emi"
     v.mkdir(parents=True)

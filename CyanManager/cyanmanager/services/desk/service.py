@@ -1,4 +1,4 @@
-"""Desk: what a key does at the desk -- the media keys, a screenshot, typing, sounds -- and the
+"""Desk: what a key does at the desk -- the media keys, typing, sounds -- and the
 voices (<config dir>/voices/<voice>/*.m4a|wav|mp4: a random clip of one, played on the phone's
 request). The keys and the sounds are the platform's (Input and Sound backends).
 
@@ -67,7 +67,7 @@ def alarm_wav(seconds: float = 1.5, volume: float = 0.15, rate: int = 44100) -> 
 
 class DeskService(BaseService):
     name = NAME
-    description = "Media keys, a screenshot, sounds, voices."
+    description = "Media keys, sounds, voices."
     default_enabled = True
 
     def __init__(self, cm, input: "InputBackend | None", sound: "SoundBackend | None", volume=None):
@@ -143,7 +143,6 @@ class DeskService(BaseService):
                 Action("PLAY_PAUSE", "Play or pause the media that is playing.", lambda cm, a: self.input.press("play/pause")),
                 Action("NEXT", "Go to the next track of whatever media is playing.", lambda cm, a: self.input.press("next track")),
                 Action("PREV", "Go to the previous track of whatever media is playing.", lambda cm, a: self.input.press("previous track")),
-                Action("SNAPSHOT", "Take a screenshot of a region.", lambda cm, a: self.input.screenshot()),
                 Action("PRESS_KEY", "Press a key or a chord.", lambda cm, a: self.input.press(a["key"]),
                        (Param("key", description='e.g. "enter", "ctrl+c", "play/pause"'),)),
                 Action("TYPE_TEXT", "Type text where the cursor is.", lambda cm, a: self.input.type_text(a["text"]),

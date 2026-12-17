@@ -1426,10 +1426,6 @@ export const de: Dict = {
   ctlbtn_startup: "Start",
   ctlbtn_tv_on_off: "TV AN/AUS",
   ctlbtn_screens_off: "Bildschirme AUS",
-  ctlbtn_win_snap: "Win Snap",
-  ctlbtn_tv_ok: "TV OK",
-  ctlbtn_strips_off: "Streifen AUS",
-  ctlbtn_strips_on: "Streifen AN",
-  ctlbtn_mouse_off: "Maus AUS",
-  ctlbtn_mouse_on: "Maus AN",
+  ctlbtn_strips: "Streifen",
+  ctlbtn_mouse: "Maus",
 };

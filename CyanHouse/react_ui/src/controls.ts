@@ -19,6 +19,10 @@ export interface ControlItem {
   split?: [string, string];
   strip?: "on" | "off";
   screens?: "on" | "off"; // two monitors, lit or dark
+  // One button for on and off: `command` turns it on, `off` turns it off, whichever the
+  // state (`toggle`) says is next; it shows lit while on.
+  toggle?: "strips" | "mousepad";
+  off?: string;
 }
 
 // VOICES is different from the rest: no static catalogue in MODE_CONFIGS -- its
@@ -43,7 +47,7 @@ export const SEPARATOR_BEFORE_ROW: Partial<Record<ControlMode, number[]>> = {
 };
 
 const CYAN = "#22b8cf";
-const RED = "#e5484d";
+export const RED = "#e5484d";
 const GREEN = "#46a758";
 const MAGENTA = "#e93d82";
 const BLUE = "#4c9be8";
@@ -80,12 +84,8 @@ export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "VOICES" | "MOUSE
     { label: "Startup", icon: "🚀", topic: "", command: "STARTUP", room: false, row: 0, col: 1, tint: CYAN },
     { label: "TV ON/OFF", icon: "📺", topic: "tv", command: "power", room: true, row: 0, col: 2, tint: RED },
     { label: "Screens OFF", icon: "", screens: "off", topic: "", command: "SHUTDOWN_MONITORS", room: false, row: 1, col: 0, tint: RED },
-    { label: "Win Snap", icon: "📸", topic: "", command: "WIN_SNAPSHOT", room: false, row: 1, col: 1, tint: CYAN },
-    { label: "TV OK", icon: "🆗", topic: "tv", command: "ok", room: true, row: 1, col: 2, tint: GREEN },
-    { label: "Strips OFF", icon: "", strip: "off", topic: "strips", command: "off", room: true, row: 2, col: 0, tint: RED },
-    { label: "Strips ON", icon: "", strip: "on", topic: "strips", command: "on", room: true, row: 2, col: 2, tint: GREEN },
-    { label: "Mouse OFF", icon: "🖱", topic: "", command: "TURN_OFF_MOUSEPAD", room: false, row: 3, col: 0, tint: RED },
-    { label: "Mouse ON", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", room: false, row: 3, col: 2, tint: GREEN },
+    { label: "Strips", icon: "", strip: "on", topic: "strips", command: "on", off: "off", toggle: "strips", room: true, row: 2, col: 0, tint: GREEN },
+    { label: "Mouse", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", off: "TURN_OFF_MOUSEPAD", toggle: "mousepad", room: false, row: 2, col: 2, tint: GREEN },
   ],
 };
 

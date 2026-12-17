@@ -88,7 +88,7 @@ def _forward(method: str, base: str, path: str, payload: dict | None, user: str)
 # there; otherwise (CyanManager down, no TV service, the TV unplugged or in deep
 # standby: "off") through the IR remote, as before. "off" never goes to CyanManager:
 # its own way to wake the TV from there ends in the IR, through this very route.
-_TV_FN = {"power": "TV_POWER", "ok": "TV_OK"}
+_TV_FN = {"power": "TV_POWER"}
 
 
 async def _tv_via_pc(command: str, user: str) -> dict | None:

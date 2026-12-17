@@ -10,6 +10,7 @@ import {
   ControlMode,
   MODE_CONFIGS,
   MODES,
+  RED,
   SEPARATOR_BEFORE_ROW,
   VOLUME_ITEM,
   allItems,
@@ -61,12 +62,8 @@ const BUTTON_KEYS: Record<string, Key> = {
   "Startup": "ctlbtn_startup",
   "TV ON/OFF": "ctlbtn_tv_on_off",
   "Screens OFF": "ctlbtn_screens_off",
-  "Win Snap": "ctlbtn_win_snap",
-  "TV OK": "ctlbtn_tv_ok",
-  "Strips OFF": "ctlbtn_strips_off",
-  "Strips ON": "ctlbtn_strips_on",
-  "Mouse OFF": "ctlbtn_mouse_off",
-  "Mouse ON": "ctlbtn_mouse_on",
+  "Strips": "ctlbtn_strips",
+  "Mouse": "ctlbtn_mouse",
 };
 
 // The mode tabs' line icons and their colours (white on the active tab's
@@ -322,7 +319,13 @@ export function ControlsPanel() {
             style={{ gridRow: s + 1 + sepRows.filter((o) => o < s).length, gridColumn: "1 / -1" }}
           />
         ))}
-        {items.map((it) => {
+        {items.map((item) => {
+          // A toggle: lit (true), dark (false) or not known (null: its press turns it on).
+          const lit = item.toggle === "strips" ? stripsOn
+            : item.toggle === "mousepad" ? (info.mousepad == null ? null : info.mousepad === "on") : null;
+          const it: ControlItem = !item.toggle ? item
+            : lit ? { ...item, command: item.off ?? item.command }
+            : { ...item, strip: item.strip && "off", tint: RED };
           // Per-mode views keep CyanControls' fixed 3-column row/col layout (its
           // gaps are intentional). ALL just flows.
           const style: React.CSSProperties | undefined =
@@ -340,9 +343,7 @@ export function ControlsPanel() {
           const active =
             (it.command === "SPEAKERS" && info.output === "speakers") ||
             (it.command === "HEADPHONES" && info.output === "headphones") ||
-            (it.topic === "strips" && it.command === (stripsOn === true ? "on" : stripsOn === false ? "off" : "")) ||
-            (it.command === "TURN_ON_MOUSEPAD" && info.mousepad === "on") ||
-            (it.command === "TURN_OFF_MOUSEPAD" && info.mousepad === "off") ||
+            lit === true ||
             tvOn;
 
           return (

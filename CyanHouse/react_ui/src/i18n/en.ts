@@ -1435,12 +1435,8 @@ export const en = {
   ctlbtn_startup: "Startup",
   ctlbtn_tv_on_off: "TV ON/OFF",
   ctlbtn_screens_off: "Screens OFF",
-  ctlbtn_win_snap: "Win Snap",
-  ctlbtn_tv_ok: "TV OK",
-  ctlbtn_strips_off: "Strips OFF",
-  ctlbtn_strips_on: "Strips ON",
-  ctlbtn_mouse_off: "Mouse OFF",
-  ctlbtn_mouse_on: "Mouse ON",
+  ctlbtn_strips: "Strips",
+  ctlbtn_mouse: "Mouse",
 };
 
 export type Dict = Record<keyof typeof en, string>;

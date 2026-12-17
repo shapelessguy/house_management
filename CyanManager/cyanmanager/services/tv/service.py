@@ -17,8 +17,8 @@ connection is kept open while the TV answers, and the port is looked at every fe
 Turning it on from "off": wake-on-LAN, then, if the TV still does not answer, the IR
 remote through CyanHouse (its "power" toggles, which is safe: the TV is known to be off).
 
-TV_POWER and TV_OK work without the network too: while this service is off, or the TV
-does not let it in ("unknown"), they go to the IR remote through CyanHouse, as they did
+TV_POWER works without the network too: while this service is off, or the TV
+does not let it in ("unknown"), it goes to the IR remote through CyanHouse, as they did
 before this service (CyanHouse sends a TV it cannot see as "on"/"standby" to the IR).
 """
 from __future__ import annotations
@@ -179,12 +179,6 @@ class TvService(BaseService):
         with self._lock:
             self._need().send_key(key)
 
-    def ok(self) -> None:
-        if self._over_network():
-            self.key("KEY_OK")
-        else:
-            self._ir("ok")
-
     def power_off(self) -> None:
         if not self._port_open():
             return                          # already off
@@ -247,7 +241,6 @@ class TvService(BaseService):
                    "the IR remote's power button).", lambda cm, a: self.toggle()),
             Action("TV_ON", "Turn on the Hisense TV.", lambda cm, a: self.power_on()),
             Action("TV_OFF", "Turn off the Hisense TV (standby).", lambda cm, a: self.power_off()),
-            Action("TV_OK", "Press OK on the Hisense TV.", lambda cm, a: self.ok()),
             Action("TV_KEY", "Press a key of the Hisense TV's remote.", lambda cm, a: self.key(a["key"]),
                    (Param("key", description="KEY_POWER, KEY_OK, KEY_UP, KEY_VOLUMEUP, KEY_HOME..."),)),
             Action("TV_PAIR", "Show the pairing PIN on the Hisense TV (then TV_PIN).", lambda cm, a: self.pair()),

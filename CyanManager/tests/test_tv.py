@@ -61,14 +61,13 @@ class FakeCyanHouse:
         self.sent.append((topic, command))
 
 
-def test_without_the_network_power_and_ok_go_to_the_ir_remote(cm, monkeypatch):
+def test_without_the_network_power_goes_to_the_ir_remote(cm, monkeypatch):
     house = FakeCyanHouse()
     real_get = cm.services.get
     monkeypatch.setattr(cm.services, "get", lambda name: house if name == "CyanHouse" else real_get(name))
     s = TvService(cm)                       # not running: the service is off
     s.toggle()
-    s.ok()
-    assert house.sent == [("tv", "power"), ("tv", "ok")]
+    assert house.sent == [("tv", "power")]
     s, tv = service(cm, monkeypatch, raw=None)      # running, but the TV did not let it in
     s.toggle()
     assert tv.keys == [] and house.sent[-1] == ("tv", "power")
