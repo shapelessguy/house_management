@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import logging.handlers
 import sys
+from datetime import date
 from pathlib import Path
 
 import pythoncom
@@ -34,8 +35,11 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, handlers=handlers, format="%(asctime)s %(message)s")
 
     pythoncom.CoInitialize()
+    # One local day for both sides: Outlook's window and the range CyanHouse replaces. Two
+    # (UTC on one side, or each read on its own across midnight) would delete a day of events.
+    today = date.today()
     try:
-        events = outlook.appointments(weeks=10)
+        events = outlook.appointments(today, weeks=10)
     except Exception:
         log.exception("reading Outlook failed")
         return 1
@@ -52,7 +56,7 @@ def main() -> int:
     if "--force" not in args and STATE.is_file() and STATE.read_text().strip() == fp:
         return 0                         # unchanged: quiet
     try:
-        result = cyan_calendar.sync_events(events)
+        result = cyan_calendar.sync_events(events, today)
     except Exception:
         log.exception("sync to CyanHouse failed")
         return 1

@@ -110,13 +110,12 @@ def serialize_appt(item) -> dict:
     }
 
 
-def appointments(weeks: int = 10) -> list[dict]:
-    """The appointments starting from today on, for `weeks` weeks, recurring ones included."""
+def appointments(today: datetime.date, weeks: int = 10) -> list[dict]:
+    """The appointments starting from `today` on, for `weeks` weeks, recurring ones included."""
     ns = win32com.client.Dispatch("Outlook.Application").GetNamespace("MAPI")
     items = ns.GetDefaultFolder(9).Items          # olFolderCalendar
     items.Sort("[Start]")
     items.IncludeRecurrences = True
-    today = datetime.date.today()
     end = today + datetime.timedelta(weeks=weeks)
     found = items.Restrict(f"[Start] >= '{today.strftime('%m/%d/%Y')} 00:00' "
                            f"AND [Start] <= '{end.strftime('%m/%d/%Y')} 23:59'")

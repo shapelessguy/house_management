@@ -9,7 +9,7 @@ from __future__ import annotations
 import base64
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -117,15 +117,15 @@ def to_cyan_event(data: dict, calendar_id: int) -> dict:
     }
 
 
-def sync_events(outlook_events: list[dict]) -> dict:
-    """CyanHouse deletes the calendar's events from today on that aren't in this list, inserts
-    the ones it doesn't already have, and leaves the rest alone."""
+def sync_events(outlook_events: list[dict], from_date: date) -> dict:
+    """CyanHouse deletes the calendar's events from `from_date` on that aren't in this list,
+    inserts the ones it doesn't already have, and leaves the rest alone. `from_date` must be
+    the day the Outlook window starts on: an earlier one would delete the events in between."""
     session, base = _session()
     calendar_id = _get_or_create_calendar_id(session, base)
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     events = [to_cyan_event(data, calendar_id) for data in outlook_events]
     resp = session.put(f"{base}/api/calendar/events/sync",
-                       params={"from_date": today, "calendar_id": calendar_id}, json=events, timeout=15)
+                       params={"from_date": from_date.isoformat(), "calendar_id": calendar_id}, json=events, timeout=15)
     if not resp.ok:
         print(f"Sync failed ({resp.status_code}): {resp.text}")
         for i, ev in enumerate(events):
