@@ -411,11 +411,12 @@ function SensorsRow({ sensors }: { sensors: Sensors }) {
   if (readings.length === 0) return null;
   return (
     <div className="ctl-sensors">
-      {readings.map(({ key, r }) => (
-        <div key={key} className={"ctl-sensor" + (r.stale ? " stale" : "")} title={key + (r.at ? ` · ${r.at}` : "")}>
-          {Object.entries(r)
-            .filter(([f]) => !["at", "stale", "simulated"].includes(f))
-            .map(([f, v]) => {
+      {readings.map(({ key, r }) => {
+        const fields = Object.entries(r).filter(([f]) => !["at", "stale", "simulated"].includes(f));
+        return (
+        <div key={key} className={"ctl-sensor" + (r.stale ? " stale" : "")} title={key + (r.at ? ` · ${r.at}` : "")}
+          style={{ gridTemplateColumns: `repeat(${fields.length}, 1fr)` }}>
+          {fields.map(([f, v]) => {
               const [label, unit] = SENSOR_FIELDS[f] ?? [f, ""];
               return (
                 <span key={f}>
@@ -423,9 +424,9 @@ function SensorsRow({ sensors }: { sensors: Sensors }) {
                 </span>
               );
             })}
-          {r.simulated && <span className="muted">sim</span>}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

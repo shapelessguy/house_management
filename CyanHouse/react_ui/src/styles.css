@@ -869,7 +869,7 @@ button.link:hover { color: var(--text); }
 /* The room's sensors, under the volume card: one line per board. */
 .ctl-sensors { display: flex; flex-direction: column; gap: 6px; }
 .ctl-sensor {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px;
+  display: grid; justify-items: center; gap: 6px; font-variant-numeric: tabular-nums;
   background: var(--panel-2); border: 1px solid var(--line);
   border-radius: 10px; padding: 8px 12px; font-size: 14px; color: var(--muted);
 }
