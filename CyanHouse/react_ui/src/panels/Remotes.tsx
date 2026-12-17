@@ -118,20 +118,22 @@ function TvRemote({ info, onStatus }: Props) {
           <Glyph g="power" />
         </button>
         <button aria-label="Mute" {...press("KEY_MUTE")}><Glyph g="mute" /></button>
-        <button aria-label="Input" className={inputs ? "on" : ""} onClick={() => setInputs((v) => !v)}>
+        <button aria-label="Input" aria-expanded={inputs} onClick={() => setInputs((v) => !v)}>
           <Glyph g="input" />
         </button>
+        {/* The inputs: over the remote, below this row; a tap elsewhere closes them. */}
+        {inputs && <div className="tv-inputs-back" onClick={() => setInputs(false)} />}
+        {inputs && (
+          <div className="tv-inputs" role="menu">
+            {tv?.sources?.length
+              ? tv.sources.map((s) => (
+                  <button key={s.id} role="menuitem" className={s.name === tv.source || s.id === tv.source ? "active" : ""}
+                          onClick={() => pick(s.id)}>{s.name}</button>
+                ))
+              : <span className="muted small">{t("controls_remote_no_inputs")}</span>}
+          </div>
+        )}
       </div>
-      {inputs && (
-        <div className="tv-inputs">
-          {tv?.sources?.length
-            ? tv.sources.map((s) => (
-                <button key={s.id} className={s.name === tv.source || s.id === tv.source ? "active" : ""}
-                        onClick={() => pick(s.id)}>{s.name}</button>
-              ))
-            : <span className="muted small">{t("controls_remote_no_inputs")}</span>}
-        </div>
-      )}
       <div className="tv-row">
         <button aria-label="Menu" {...press("KEY_MENU")}><Glyph g="menu" /></button>
         <button aria-label="Back" {...press("KEY_RETURNS")}><Glyph g="back" /></button>
