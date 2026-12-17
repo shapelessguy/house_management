@@ -14,12 +14,13 @@ users too (CyanManager/api_auth.py).
     GET  /api/controls/voices        ->  {CONTROLS_FN_URL}/voices  (list of voice names)
     POST /api/controls/voices/{name} ->  {CONTROLS_FN_URL}/voices/{name}/play
     GET  /api/controls/info          ->  {CONTROLS_FN_URL}/info
+    GET  /api/controls/sensors       ->  the ESP32 boards' sensor data (api/services/sensors.py)
     GET  /api/controls/users         ->  who the fn service lets in (users())
     WS   /api/controls/mouse         ->  {MOUSE_WS_URL}  (the Controls panel's Mouse section)
     WS   /api/controls/audio         ->  {AUDIO_WS_URL}  (the "PC audio" players, downstream only)
 
 Contract picked up by ``api/main.py`` auto-discovery: only `router` and
-`init()` (starts the Room actuator's lights-auto scheduler) — no DB, no
+`init()` (starts the Room actuator's lights-auto scheduler and the sensors' reader) — no DB, no
 version counter, so `versions()` isn't needed.
 """
 import asyncio
@@ -37,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 from api import longpoll
 from api.auth import USERS, basic_header, require_user, visible_panels
 from api.config import AUDIO_WS_URL, CONTROLS_FN_URL, MOUSE_WS_URL
-from api.services import room
+from api.services import room, sensors
 
 router = APIRouter(prefix="/api/controls", tags=["controls"])
 
@@ -52,6 +53,7 @@ _CONNECT_TIMEOUT = 1
 
 def init() -> None:
     room.init()
+    sensors.init()
 
 
 def _forward(method: str, base: str, path: str, payload: dict | None, user: str) -> dict:
@@ -170,6 +172,15 @@ async def info(request: Request, since: str | None = None, wait: float = 25,
     With `since` (the X-Tag of the last answer) held until it changes, or
     `wait` seconds pass — api/longpoll.py."""
     return await longpoll.hold(request, lambda: _current_info(user), since, wait, check=INFO_FRESH)
+
+
+@router.get("/sensors")
+async def sensor_data(request: Request, since: str | None = None, wait: float = 25):
+    """Every board's sensor data, as last read: {device: {route: {fields, "at", "stale"}}}.
+    Held like /info (`since`, `wait`). The controls permission, as the whole router."""
+    async def read():
+        return sensors.snapshot()
+    return await longpoll.hold(request, read, since, wait)
 
 
 @router.get("/users")
