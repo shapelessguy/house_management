@@ -64,13 +64,13 @@ class ApiServerService(BaseService):
     # ------------------------------------------------------------ what the routes do
 
     def info(self) -> dict:
-        """The volume, the output, which of speakers/headphones it is, and the TV's state
+        """The volume (0..1, and how many levels above 0: None if the Volume service is off), the output, which of speakers/headphones it is, and the TV's state
         (CyanHouse's /info)."""
-        out: dict = {"volume": None, "device": None, "output": None, "tv": None}
+        out: dict = {"volume": None, "steps": None, "device": None, "output": None, "tv": None}
         try:
             vol = self.cm.services.get("Volume")
             st = vol.state()
-            out["volume"], out["device"] = st["level"], st["device"]
+            out["volume"], out["steps"], out["device"] = st["level"], st["steps"], st["device"]
         except Exception:
             pass
         try:
