@@ -52,6 +52,18 @@ def close() -> None:
     subprocess.run(["ssh", "-O", "exit", HOST], capture_output=True)
 
 
+def end(master: subprocess.Popen, own_group: bool) -> None:
+    """End ssh and what it started: an ssh-sk-helper still waiting for a key touch
+    outlives ssh and keeps its stderr open, which would hang communicate()."""
+    try:
+        if own_group:
+            os.killpg(master.pid, signal.SIGTERM)
+        elif master.poll() is None:
+            master.terminate()
+    except ProcessLookupError:
+        pass
+
+
 class Stop(Exception):
     pass
 
@@ -77,11 +89,13 @@ def main() -> int:
     signal.signal(signal.SIGINT, on_signal)
     signal.signal(signal.SIGHUP, on_signal)
     master = None
+    master_group = False
     try:
         if is_open():
             notify(f"The connection to {HOST} is already open: kept until it closes.")
         else:
             tty = sys.stdin.isatty()
+            master_group = not tty
             env = {**os.environ, "CM_SSH_ASKPASS": "1", "SSH_ASKPASS": os.path.abspath(__file__)}
             notify(f"Opening the connection to {HOST}: touch the USB key.")
             # the connection itself, in the foreground: no ControlPersist, it lives as long
@@ -94,9 +108,12 @@ def main() -> int:
             deadline = time.monotonic() + OPEN_WAIT
             while not is_open():
                 if master.poll() is not None or time.monotonic() > deadline:
-                    if master.poll() is None:
-                        master.terminate()
-                    err = (master.communicate()[1] or "").strip().splitlines() if not tty else []
+                    end(master, own_group=not tty)
+                    try:
+                        out = master.communicate(timeout=5)[1] if not tty else ""
+                    except subprocess.TimeoutExpired:
+                        out = ""
+                    err = (out or "").strip().splitlines()
                     notify(f"Could not connect to {HOST}{': ' + err[-1] if err else ''}.", urgent=True)
                     return 1
                 time.sleep(0.5)
@@ -113,6 +130,7 @@ def main() -> int:
                 master.wait(5)
             except subprocess.TimeoutExpired:
                 master.kill()
+            end(master, own_group=master_group)
         notify(f"Connection to {HOST} closed.")
         return 0
 
