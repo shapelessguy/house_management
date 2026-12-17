@@ -412,12 +412,12 @@ const co2Class = (v: unknown) =>
 /** One line per board and route under the volume card: CO₂ 640 ppm · 💧 48.2 % · 🌡 21.5 °C. */
 function SensorsRow({ sensors }: { sensors: Sensors }) {
   const readings = Object.entries(sensors).flatMap(([device, routes]) =>
-    Object.entries(routes).map(([route, r]) => ({ key: `${device}/${route}`, r })));
+    Object.entries(routes).filter(([, r]) => r.at).map(([route, r]) => ({ key: `${device}/${route}`, r })));
   if (readings.length === 0) return null;
   return (
     <div className="ctl-sensors">
       {readings.map(({ key, r }) => {
-        const fields = Object.entries(r).filter(([f]) => !["at", "stale", "simulated"].includes(f));
+        const fields = Object.entries(r).filter(([f]) => !["at", "stale"].includes(f));
         return (
         <div key={key} className={"ctl-sensor" + (r.stale ? " stale" : "")} title={key + (r.at ? ` · ${r.at}` : "")}
           style={{ gridTemplateColumns: `repeat(${fields.length}, 1fr)` }}>

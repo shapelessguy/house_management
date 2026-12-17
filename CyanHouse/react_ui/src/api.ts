@@ -193,7 +193,6 @@ export interface OverviewResponse {
 export type SensorReading = Record<string, number | string | boolean | null> & {
   at: string | null;
   stale: boolean;
-  simulated?: boolean;
 };
 export type Sensors = Record<string, Record<string, SensorReading>>;
 
