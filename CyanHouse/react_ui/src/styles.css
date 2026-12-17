@@ -874,6 +874,8 @@ button.link:hover { color: var(--text); }
   border-radius: 10px; padding: 8px 12px; font-size: 14px; color: var(--muted);
 }
 .ctl-sensor b { color: var(--text); font-weight: 600; }
+.ctl-sensor b.warn { color: #f5c542; }
+.ctl-sensor b.high { color: #ff5a5a; }
 .ctl-sensor.stale { opacity: 0.45; }
 .ctl-slider-row { display: flex; align-items: center; gap: 8px; }
 .ctl-slider-row input[type="range"] { flex: 1 1 auto; width: auto; min-width: 0; accent-color: var(--accent); }

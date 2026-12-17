@@ -404,6 +404,11 @@ const SENSOR_FIELDS: Record<string, [string, string]> = {
   temperature: ["🌡", " °C"],
 };
 
+// CO₂ (ppm): over the first, time to air the room (yellow); over the second, air it now (red).
+const CO2_LEVELS = [1000, 1400];
+const co2Class = (v: unknown) =>
+  typeof v !== "number" ? "" : v > CO2_LEVELS[1] ? " high" : v > CO2_LEVELS[0] ? " warn" : "";
+
 /** One line per board and route under the volume card: CO₂ 640 ppm · 💧 48.2 % · 🌡 21.5 °C. */
 function SensorsRow({ sensors }: { sensors: Sensors }) {
   const readings = Object.entries(sensors).flatMap(([device, routes]) =>
@@ -420,7 +425,7 @@ function SensorsRow({ sensors }: { sensors: Sensors }) {
               const [label, unit] = SENSOR_FIELDS[f] ?? [f, ""];
               return (
                 <span key={f}>
-                  {label} <b>{v ?? "–"}</b>{v != null ? unit : ""}
+                  {label} <b className={f === "co2" ? co2Class(v) : ""}>{v ?? "–"}</b>{v != null ? unit : ""}
                 </span>
               );
             })}
