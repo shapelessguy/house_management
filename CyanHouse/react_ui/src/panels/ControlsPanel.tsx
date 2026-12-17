@@ -42,15 +42,6 @@ const BUTTON_KEYS: Record<string, Key> = {
   "UV AUTO": "ctlbtn_uv_auto",
   "UV ON": "ctlbtn_uv_on",
   "Power": "ctlbtn_power",
-  "Top RGB": "ctlbtn_top_rgb",
-  "Heart": "ctlbtn_heart",
-  "Bright -": "ctlbtn_bright_minus",
-  "Bright +": "ctlbtn_bright_plus",
-  "Col Loop": "ctlbtn_col_loop",
-  "Fan OFF": "ctlbtn_fan_off",
-  "Fan Swing": "ctlbtn_fan_swing",
-  "Fan ON": "ctlbtn_fan_on",
-  "Fan Mode": "ctlbtn_fan_mode",
   "PHONES": "ctlbtn_phones",
   "Speaker": "ctlbtn_speaker",
   "AUDIO PWR": "ctlbtn_audio_pwr",
@@ -61,7 +52,7 @@ const BUTTON_KEYS: Record<string, Key> = {
   "TV ON/OFF": "ctlbtn_tv_on_off",
   "Screens OFF": "ctlbtn_screens_off",
   "Strips": "ctlbtn_strips",
-  "Mouse": "ctlbtn_mouse",
+  "Mousepad": "ctlbtn_mousepad",
 };
 
 // The mode tabs' line icons and their colours (white on the active tab's

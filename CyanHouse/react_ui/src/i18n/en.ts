@@ -1423,15 +1423,6 @@ export const en = {
   ctlbtn_uv_auto: "UV AUTO",
   ctlbtn_uv_on: "UV ON",
   ctlbtn_power: "Power",
-  ctlbtn_top_rgb: "Top RGB",
-  ctlbtn_heart: "Heart",
-  ctlbtn_bright_minus: "Bright -",
-  ctlbtn_bright_plus: "Bright +",
-  ctlbtn_col_loop: "Col Loop",
-  ctlbtn_fan_off: "Fan OFF",
-  ctlbtn_fan_swing: "Fan Swing",
-  ctlbtn_fan_on: "Fan ON",
-  ctlbtn_fan_mode: "Fan Mode",
   ctlbtn_phones: "PHONES",
   ctlbtn_speaker: "Speaker",
   ctlbtn_audio_pwr: "AUDIO PWR",
@@ -1442,7 +1433,7 @@ export const en = {
   ctlbtn_tv_on_off: "TV ON/OFF",
   ctlbtn_screens_off: "Screens OFF",
   ctlbtn_strips: "Strips",
-  ctlbtn_mouse: "Mouse",
+  ctlbtn_mousepad: "Mousepad",
 };
 
 export type Dict = Record<keyof typeof en, string>;

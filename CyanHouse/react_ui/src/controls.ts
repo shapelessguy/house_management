@@ -42,7 +42,7 @@ export const MODE_ICON: Record<ControlMode, string> = {
 
 /** Separator lines are drawn above these rows in that mode's grid. */
 export const SEPARATOR_BEFORE_ROW: Partial<Record<ControlMode, number[]>> = {
-  GROW: [1, 3, 5],
+  GROW: [1],
   PC: [1],
 };
 
@@ -58,18 +58,9 @@ export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "REMOTES" | "VOIC
     { label: "UV OFF", icon: "⚫", topic: "lights", command: "off", room: true, row: 0, col: 1 },
     // Half ON (purple), half OFF (black), like those two.
     { label: "UV AUTO", icon: "", split: ["#ab47bc", "#424242"], topic: "lights", command: "auto", room: true, row: 0, col: 2, tint: MAGENTA },
-    { label: "Power", icon: "💡", topic: "top", command: "w", room: true, row: 1, col: 0, tint: RED },
-    { label: "Top RGB", icon: "🎨", topic: "top", command: "rgb", room: true, row: 1, col: 1, tint: BLUE },
-    { label: "Heart", icon: "❤️", topic: "top", command: "heart", room: true, row: 1, col: 2, tint: MAGENTA },
-    { label: "Bright -", icon: "🔅", topic: "top", command: "bright-", room: true, row: 2, col: 0 },
-    { label: "Bright +", icon: "🔆", topic: "top", command: "bright+", room: true, row: 2, col: 1 },
-    { label: "Col Loop", icon: "🌈", topic: "top", command: "col_loop", room: true, row: 2, col: 2, tint: CYAN },
-    { label: "Fan OFF", icon: "🌀", topic: "fan", command: "off", room: true, row: 3, col: 0, tint: RED },
-    { label: "Fan Swing", icon: "🔃", topic: "fan", command: "swing", room: true, row: 3, col: 1, tint: BLUE },
-    { label: "Fan ON", icon: "🌀", topic: "fan", command: "on", room: true, row: 3, col: 2, tint: GREEN },
-    { label: "Fan Mode", icon: "🌬️", topic: "fan", command: "mode", room: true, row: 4, col: 1, tint: CYAN },
-    { label: "Strips", icon: "", strip: "on", topic: "strips", command: "on", off: "off", toggle: "strips", room: true, row: 5, col: 0, tint: GREEN },
-    { label: "Mouse", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", off: "TURN_OFF_MOUSEPAD", toggle: "mousepad", room: false, row: 5, col: 2, tint: GREEN },
+    { label: "Strips", icon: "", strip: "on", topic: "strips", command: "on", off: "off", toggle: "strips", room: true, row: 1, col: 0, tint: GREEN },
+    { label: "Power", icon: "💡", topic: "top", command: "w", room: true, row: 1, col: 1, tint: RED },
+    { label: "Mousepad", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", off: "TURN_OFF_MOUSEPAD", toggle: "mousepad", room: false, row: 1, col: 2, tint: GREEN },
   ],
   PC: [
     { label: "Screens ON", icon: "", screens: "on", topic: "", command: "TURN_ON_MONITORS", room: false, row: 0, col: 0, tint: GREEN },
