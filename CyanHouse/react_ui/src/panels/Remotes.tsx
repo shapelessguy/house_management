@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { api, ControlsInfo } from "../api";
 import { useT } from "../i18n";
 import { Icon, IconName } from "./icons";
 
 /** The Controls panel's REMOTES tab: pick a virtual remote, use it. The TV's
- *  keys go to CyanManager's TV service (TV_KEY, over the network: the TV has
- *  to be on). More remotes join REMOTES. */
+ *  keys go to CyanManager's TV service (TV_KEY, TV_SOURCE: over the network, the
+ *  TV has to be on); its power is the PC tab's TV ON/OFF (the IR too). More
+ *  remotes join REMOTES. */
 type RemoteId = "tv";
 const REMOTES: { id: RemoteId; icon: IconName; label: string }[] = [{ id: "tv", icon: "tv", label: "TV" }];
 const REMOTE_KEY = "controls.remote";
@@ -20,7 +21,8 @@ const GLYPH: Record<string, JSX.Element> = {
   mute: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></>,
   home: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 9.5V20h13V9.5" /></>,
   back: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
-  exit: <path d="M6 6l12 12M18 6 6 18" />,
+  power: <path d="M12 3v8M7.5 6.5a7 7 0 1 0 9 0" />,
+  input: <><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 21h8M12 9v5M9.5 11.5 12 14l2.5-2.5" /></>,
   up: <path d="m6 15 6-6 6 6" />,
   down: <path d="m6 9 6 6 6-6" />,
   left: <path d="m15 6-6 6 6 6" />,
@@ -41,7 +43,9 @@ function loadRemote(): RemoteId {
   return "tv";
 }
 
-export function Remotes({ onStatus }: { onStatus: (s: string) => void }) {
+type Props = { info: ControlsInfo; onStatus: (s: string) => void };
+
+export function Remotes({ info, onStatus }: Props) {
   const [remote, setRemoteState] = useState<RemoteId>(loadRemote);
   const setRemote = (r: RemoteId) => {
     setRemoteState(r);
@@ -60,13 +64,16 @@ export function Remotes({ onStatus }: { onStatus: (s: string) => void }) {
           </button>
         ))}
       </div>
-      {remote === "tv" && <TvRemote onStatus={onStatus} />}
+      {remote === "tv" && <TvRemote info={info} onStatus={onStatus} />}
     </div>
   );
 }
 
-function TvRemote({ onStatus }: { onStatus: (s: string) => void }) {
+function TvRemote({ info, onStatus }: Props) {
   const { t } = useT();
+  const [inputs, setInputs] = useState(false);
+  const tv = info.tv;
+  const on = tv?.state === "on";
   const timer = useRef<number>();
   const stop = () => {
     window.clearTimeout(timer.current);
@@ -74,8 +81,14 @@ function TvRemote({ onStatus }: { onStatus: (s: string) => void }) {
   };
   useEffect(() => stop, []);
 
-  const send = (key: string) =>
-    api.controlFn("TV_KEY", { key }).catch((e) => onStatus(`${t("controls_remote_failed")}: ${e?.message ?? e}`));
+  const failed = (e: unknown) => onStatus(`${t("controls_remote_failed")}: ${(e as Error)?.message ?? e}`);
+  const send = (key: string) => api.controlFn("TV_KEY", { key }).catch(failed);
+  // As the PC tab's TV ON/OFF: through CyanManager when it sees the TV, else the IR.
+  const power = () => api.controlRoom("tv", "power").catch(failed);
+  const pick = (id: string) => {
+    setInputs(false);
+    api.controlFn("TV_SOURCE", { source: id }).catch(failed);
+  };
 
   // A key: one press. Held ones repeat while held (a keyboard press arrives as a click, detail 0).
   const press = (key: string, held = false) =>
@@ -101,14 +114,28 @@ function TvRemote({ onStatus }: { onStatus: (s: string) => void }) {
   return (
     <div className="tv-remote">
       <div className="tv-row">
-        <button aria-label="Menu" {...press("KEY_MENU")}><Glyph g="menu" /></button>
+        <button className={"tv-power" + (on ? " on" : "")} aria-label="Power" aria-pressed={on} onClick={power}>
+          <Glyph g="power" />
+        </button>
         <button aria-label="Mute" {...press("KEY_MUTE")}><Glyph g="mute" /></button>
-        <button aria-label="Home" {...press("KEY_HOME")}><Glyph g="home" /></button>
+        <button aria-label="Input" className={inputs ? "on" : ""} onClick={() => setInputs((v) => !v)}>
+          <Glyph g="input" />
+        </button>
       </div>
+      {inputs && (
+        <div className="tv-inputs">
+          {tv?.sources?.length
+            ? tv.sources.map((s) => (
+                <button key={s.id} className={s.name === tv.source || s.id === tv.source ? "active" : ""}
+                        onClick={() => pick(s.id)}>{s.name}</button>
+              ))
+            : <span className="muted small">{t("controls_remote_no_inputs")}</span>}
+        </div>
+      )}
       <div className="tv-row">
+        <button aria-label="Menu" {...press("KEY_MENU")}><Glyph g="menu" /></button>
         <button aria-label="Back" {...press("KEY_RETURNS")}><Glyph g="back" /></button>
-        <span />
-        <button aria-label="Exit" {...press("KEY_EXIT")}><Glyph g="exit" /></button>
+        <button aria-label="Home" {...press("KEY_HOME")}><Glyph g="home" /></button>
       </div>
       <div className="tv-main">
         <div className="tv-rocker">

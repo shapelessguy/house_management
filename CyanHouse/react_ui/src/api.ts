@@ -204,7 +204,12 @@ export interface ControlsInfo {
   // Which of CyanManager's Devices outputs is the default one, null for neither
   output?: "speakers" | "headphones" | null;
   // The TV, as CyanManager's TV service sees it over the network (null: no such service)
-  tv?: { state: "on" | "standby" | "off" | "unknown"; source?: string | null } | null;
+  // sources: its inputs, once it has said them (while on)
+  tv?: {
+    state: "on" | "standby" | "off" | "unknown";
+    source?: string | null;
+    sources?: { id: string; name: string }[] | null;
+  } | null;
   // The mousepad's light, as CyanManager's Lights service last set or read it (null: not known)
   mousepad?: "on" | "off" | null;
 }

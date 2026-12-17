@@ -867,6 +867,13 @@ button.link:hover { color: var(--text); }
                     user-select: none; -webkit-user-select: none; }
 .tv-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; justify-items: center; }
 .tv-row button { width: 56px; height: 56px; border-radius: 50%; }
+.tv-remote button.on { border-color: var(--accent); }
+.tv-power { color: #e5484d !important; }
+.tv-power.on { background: #e5484d !important; border-color: #e5484d !important; color: #fff !important;
+               box-shadow: 0 0 10px rgba(229, 72, 77, 0.5); }
+.tv-inputs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.tv-inputs button { padding: 6px 12px; border-radius: 999px; }
+.tv-inputs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .tv-main { display: grid; grid-template-columns: 52px 1fr 52px; gap: 10px; align-items: center; }
 .tv-rocker { display: flex; flex-direction: column; align-items: center; background: var(--panel-2);
              border: 1px solid var(--line); border-radius: 26px; overflow: hidden; }

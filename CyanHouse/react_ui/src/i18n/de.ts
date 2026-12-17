@@ -179,6 +179,7 @@ export const de: Dict = {
   controls_mode_mouse: "Maus",
   controls_mode_remotes: "Fernbedienungen",
   controls_remote_failed: "Taste nicht gesendet",
+  controls_remote_no_inputs: "Die Eingänge des Fernsehers erscheinen, sobald er an ist",
   phone_alarms: "Kalenderalarme",
   phone_weather: "Wetter um 07:00",
   phone_apartment: "Wohnung",

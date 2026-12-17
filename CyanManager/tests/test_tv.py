@@ -9,6 +9,13 @@ class FakeTv:
     def send_key(self, key):
         self.keys.append(key)
 
+    def get_sources(self, timeout=5):
+        self.asked = getattr(self, "asked", 0) + 1
+        return [{"sourceid": "4", "sourcename": "HDMI 1", "displayname": "PC"}, {"sourceid": 1, "sourcename": "TV"}]
+
+    def set_source(self, source):
+        self.source = source
+
     def needs_authentication(self):
         return False
 
@@ -71,3 +78,13 @@ def test_without_the_network_power_goes_to_the_ir_remote(cm, monkeypatch):
     s, tv = service(cm, monkeypatch, raw=None)      # running, but the TV did not let it in
     s.toggle()
     assert tv.keys == [] and house.sent[-1] == ("tv", "power")
+
+
+def test_its_inputs_are_asked_once_and_switched_to(cm, monkeypatch):
+    s, tv = service(cm, monkeypatch, raw={"statetype": "sourceswitch", "sourcename": "HDMI1"})
+    s.tick()
+    s.tick()
+    assert tv.asked == 1
+    assert s.state()["sources"] == [{"id": "4", "name": "PC"}, {"id": "1", "name": "TV"}]
+    s.source("4")
+    assert tv.source == "4"

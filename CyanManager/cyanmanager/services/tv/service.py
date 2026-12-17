@@ -54,6 +54,7 @@ class TvService(BaseService):
         self._tv = None
         self._lock = threading.RLock()      # one use of the connection at a time
         self._reachable = False
+        self._sources: list[dict] | None = None   # the TV's inputs, asked once a connection while it is on ([]: no answer)
         self.why = ""                       # why it is "unknown"
 
     @property
@@ -109,6 +110,7 @@ class TvService(BaseService):
                 except Exception:
                     pass
                 self._tv = None
+            self._sources = None
 
     def _changed(self, state: dict) -> None:
         log.info("TV: %s", self._describe(state)["state"])
@@ -125,10 +127,20 @@ class TvService(BaseService):
             self._close()
             return
         try:
-            self._connected()
+            tv = self._connected()
+            if tv is not None and self._sources is None and self._describe(tv.state)["state"] == "on":
+                self._sources = self._parse_sources(tv.get_sources(timeout=3))
         except Exception as e:
             self.why = str(e)
             log.debug("TV: %s", e, exc_info=True)
+
+    @staticmethod
+    def _parse_sources(raw) -> list[dict]:
+        """[{"id", "name"}] from the TV's list of inputs ([] if it did not answer)."""
+        if not isinstance(raw, list):
+            return []
+        return [{"id": str(s["sourceid"]), "name": s.get("displayname") or s.get("sourcename") or str(s["sourceid"])}
+                for s in raw if isinstance(s, dict) and s.get("sourceid") is not None]
 
     # ------------------------------------------------------------ the state
 
@@ -141,7 +153,8 @@ class TvService(BaseService):
         return {"state": "on", "source": raw.get("sourcename") or raw.get("displayname") or raw.get("sourceid")}
 
     def state(self) -> dict:
-        """{"state": on | standby | off | unknown, "source", "volume"} (part of CyanHouse's /info)."""
+        """{"state": on | standby | off | unknown, "source", "volume", "sources": [{"id", "name"}] | None}
+        (part of CyanHouse's /info)."""
         if not self.running:
             return {"state": "unknown", "source": None, "volume": None, "why": "the TV service is off"}
         if not self._reachable:
@@ -151,7 +164,7 @@ class TvService(BaseService):
             return {"state": "unknown", "source": None, "volume": None, "why": self.why}
         out = self._describe(tv.state)
         return {**out, "volume": getattr(tv, "_cached_volume", None) if out["state"] == "on" else None,
-                "why": "" if out["state"] != "unknown" else self.why}
+                "sources": self._sources or None, "why": "" if out["state"] != "unknown" else self.why}
 
     @property
     def on(self) -> bool:
@@ -178,6 +191,11 @@ class TvService(BaseService):
     def key(self, key: str) -> None:
         with self._lock:
             self._need().send_key(key)
+
+    def source(self, source: str) -> None:
+        """Switch to an input: its id, as in state()["sources"] (or hdmi1, tv...)."""
+        with self._lock:
+            self._need().set_source(source)
 
     def power_off(self) -> None:
         if not self._port_open():
@@ -241,6 +259,8 @@ class TvService(BaseService):
                    "the IR remote's power button).", lambda cm, a: self.toggle()),
             Action("TV_ON", "Turn on the Hisense TV.", lambda cm, a: self.power_on()),
             Action("TV_OFF", "Turn off the Hisense TV (standby).", lambda cm, a: self.power_off()),
+            Action("TV_SOURCE", "Switch the Hisense TV to an input.", lambda cm, a: self.source(a["source"]),
+                   (Param("source", description="its id from /info's tv.sources, or hdmi1, hdmi2, tv, av"),)),
             Action("TV_KEY", "Press a key of the Hisense TV's remote.", lambda cm, a: self.key(a["key"]),
                    (Param("key", description="KEY_POWER, KEY_OK, KEY_UP, KEY_VOLUMEUP, KEY_HOME..."),)),
             Action("TV_PAIR", "Show the pairing PIN on the Hisense TV (then TV_PIN).", lambda cm, a: self.pair()),

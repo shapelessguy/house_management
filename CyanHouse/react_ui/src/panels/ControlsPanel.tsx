@@ -400,7 +400,7 @@ export function ControlsPanel() {
       </div>
       {mode === "VOICES" && voices.length === 0 && <p className="muted small">{t("controls_no_voices")}</p>}
       {mode === "MOUSE" && <MousePad managerUp={managerUp} />}
-      {mode === "REMOTES" && <Remotes onStatus={flash} />}
+      {mode === "REMOTES" && <Remotes info={info} onStatus={flash} />}
       </div>
     </div>
   );

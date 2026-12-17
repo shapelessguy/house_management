@@ -181,6 +181,7 @@ export const en = {
   controls_mode_mouse: "Mouse",
   controls_mode_remotes: "Remotes",
   controls_remote_failed: "Remote key failed",
+  controls_remote_no_inputs: "The TV's inputs show once it is on",
   phone_alarms: "Calendar alarms",
   phone_weather: "Weather at 07:00",
   phone_apartment: "Apartment",
