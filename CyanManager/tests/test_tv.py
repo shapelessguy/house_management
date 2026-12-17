@@ -13,8 +13,11 @@ class FakeTv:
         self.asked = getattr(self, "asked", 0) + 1
         return [{"sourceid": "4", "sourcename": "HDMI 1", "displayname": "PC"}, {"sourceid": 1, "sourcename": "TV"}]
 
-    def set_source(self, source):
-        self.source = source
+    client_id = "me"
+
+    def _publish(self, topic, payload):
+        self.published = (topic, payload)
+        return True
 
     def needs_authentication(self):
         return False
@@ -86,5 +89,5 @@ def test_its_inputs_are_asked_once_and_switched_to(cm, monkeypatch):
     s.tick()
     assert tv.asked == 1
     assert s.state()["sources"] == [{"id": "4", "name": "PC"}, {"id": "1", "name": "TV"}]
-    s.source("4")
-    assert tv.source == "4"
+    s.source("HDMI1")                       # the TV's own id, not pyvidaa's old "3"
+    assert tv.published[1] == {"sourceid": "HDMI1"} and "changesource" in tv.published[0]

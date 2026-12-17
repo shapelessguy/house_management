@@ -193,9 +193,13 @@ class TvService(BaseService):
             self._need().send_key(key)
 
     def source(self, source: str) -> None:
-        """Switch to an input: its id, as in state()["sources"] (or hdmi1, tv...)."""
+        """Switch to an input: its id, as in state()["sources"]. Sent as is: pyvidaa's set_source
+        turns "HDMI1", "TV"... into old numeric ids, which this TV ignores."""
+        from pyvidaa.topics import TOPIC_SET_SOURCE, get_topic
         with self._lock:
-            self._need().set_source(source)
+            tv = self._need()
+            if not tv._publish(get_topic(TOPIC_SET_SOURCE, tv.client_id), {"sourceid": source}):
+                raise RuntimeError("the TV did not take it")
 
     def power_off(self) -> None:
         if not self._port_open():
@@ -260,7 +264,7 @@ class TvService(BaseService):
             Action("TV_ON", "Turn on the Hisense TV.", lambda cm, a: self.power_on()),
             Action("TV_OFF", "Turn off the Hisense TV (standby).", lambda cm, a: self.power_off()),
             Action("TV_SOURCE", "Switch the Hisense TV to an input.", lambda cm, a: self.source(a["source"]),
-                   (Param("source", description="its id from /info's tv.sources, or hdmi1, hdmi2, tv, av"),)),
+                   (Param("source", description="its id, from /info's tv.sources (HDMI1, TV, AVS...)"),)),
             Action("TV_KEY", "Press a key of the Hisense TV's remote.", lambda cm, a: self.key(a["key"]),
                    (Param("key", description="KEY_POWER, KEY_OK, KEY_UP, KEY_VOLUMEUP, KEY_HOME..."),)),
             Action("TV_PAIR", "Show the pairing PIN on the Hisense TV (then TV_PIN).", lambda cm, a: self.pair()),
