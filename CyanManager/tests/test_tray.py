@@ -80,4 +80,15 @@ def test_restart_on_linux_starts_it_in_a_unit_of_its_own():
     assert own_unit(cmd, "/repo", None) == cmd           # no systemd: as it is
     assert own_unit(cmd, "/repo", "/usr/bin/systemd-run", now=1234.5) == \
         ["/usr/bin/systemd-run", "--user", "--collect", "--quiet", "--unit=cyanmanager-tray-1234",
-         "-p", "WorkingDirectory=/repo", *cmd]
+         "-p", "WorkingDirectory=/repo", "-p", "After=cyanmanager-openrgb.service", *cmd]
+
+
+def test_a_taken_port_is_seen():
+    import socket
+    from cyanmanager.tray import port_taken
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        port = s.getsockname()[1]
+        assert port_taken("127.0.0.1", port)
+    assert not port_taken("127.0.0.1", port)

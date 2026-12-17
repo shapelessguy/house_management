@@ -71,6 +71,13 @@ class ServerThread:
         self.thread.join(timeout)
 
 
+def port_taken(host: str, port: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(("127.0.0.1" if host in ("0.0.0.0", "") else host, port)) == 0
+
+
 def restart_command(argv: list[str] | None = None, executable: str | None = None) -> list[str]:
     """The command this CyanManager was started with (python -m cyanmanager tray ...), to start it again."""
     argv = sys.argv if argv is None else argv
@@ -85,7 +92,9 @@ def own_unit(command: list[str], cwd: str, systemd_run: str | None, now: float |
     if not systemd_run:
         return command
     unit = f"cyanmanager-tray-{int(time.time() if now is None else now)}"
-    return [systemd_run, "--user", "--collect", "--quiet", f"--unit={unit}", "-p", f"WorkingDirectory={cwd}", *command]
+    # stopped before OpenRGB's unit (services/lights): the lights go off through it at our end
+    return [systemd_run, "--user", "--collect", "--quiet", f"--unit={unit}", "-p", f"WorkingDirectory={cwd}",
+            "-p", "After=cyanmanager-openrgb.service", *command]
 
 
 def start_again() -> None:
@@ -108,6 +117,9 @@ def run(cm: CyanManager, host: str = "127.0.0.1", port: int = 8765) -> int:
     from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
     setup_logging(Path(cm.platform.config_dir) / "logs" / "cyanmanager.log")
+    if port_taken(host, port):      # another CyanManager: its services must not start (and end) here
+        log.error("CyanManager is already running on port %d", port)
+        return 1
     server = ServerThread(cm, host, port)
     try:
         server.start()

@@ -95,6 +95,7 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
             yield
         finally:
             if run_services:
+                await run_in_threadpool(cm.services.exiting)    # the lights off..., while all still run
                 if triggers is not None:
                     await run_in_threadpool(triggers.stop)
                 await run_in_threadpool(cm.hotkeys.stop)

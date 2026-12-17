@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 NAME = "Lights"
 log = logging.getLogger(__name__)
 PORT = 6743
+OPENRGB_UNIT = "cyanmanager-openrgb"     # its own systemd unit, stopped after CyanManager's (the lights off at our end)
 DETECTING = 30.0     # s after the start: OpenRGB opens its server first and finds the devices after
 ON = (0, 180, 255)
 OFF = (0, 0, 0)
@@ -72,7 +73,9 @@ class LightsService(BaseService):
         self._started = time.monotonic()
         if not self._listening():
             exe = self.programs.find("openrgb")
-            self.programs.spawn([exe, "--server", "--startminimized", "--server-port", str(PORT)])
+            argv = [exe, "--server", "--startminimized", "--server-port", str(PORT)]
+            outliving = getattr(self.programs, "spawn_outliving", None)
+            outliving(argv, OPENRGB_UNIT) if outliving else self.programs.spawn(argv)
         self.in_background(self._wait_up, "starting OpenRGB")
 
     def _wait_up(self) -> None:

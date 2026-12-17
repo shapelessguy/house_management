@@ -12,8 +12,10 @@
   else (the Volume service's change events, while it runs) counts as someone there, as
   the pointer moving. Outside it, "Mouse Jiggle" nudges the pointer after a minute
   of nobody, so the PC does not lock or sleep (not at the lock screen, as the old one).
-- When the session ends: the desk lights off and Screen 1 primary again (core/devices.py
-  service's); the lights on again if the end is called off.
+- When CyanManager ends (quit, restart, the session's end): the mousepad's and motherboard's
+  lights, the desk's strips off, then the TV (if its service runs); at the session's end
+  Screen 1 primary again too (core/devices.py service's), and the lights on again if the
+  end is called off. Once: the session's end is followed by CyanManager's own.
 
 The pointer, the screens' power, the shutdown (restart, sleep) and the session's end are the platform's
 ("Power" backend); the lights are the CyanHouse and Lights services', reached by their
@@ -41,6 +43,7 @@ COUNTDOWN = 60          # seconds between announcing the idle action and doing i
 JIGGLE_AFTER = 60       # seconds of nobody before the pointer is nudged
 FADE_EVERY = 600        # seconds between two levels down of "Lower volume"
 SESSION_END_TIMEOUT = 3  # the OS gives an application only a few seconds at the session's end
+TV_OFF_TIMEOUT = 1.5     # after the lights: within logind's 5 s for a delay inhibitor
 
 
 def _hm(text: str) -> dtime:
@@ -82,6 +85,8 @@ class PowerService(BaseService):
         self._dark = False                 # the screens and lights turned off by us, not back on yet
         self._lit: bool | None = None      # the lights, as we last left them (None: not known)
         self._turning = threading.Lock()   # one on / off at a time: the ceiling light's "rgb" is a toggle
+        self._going = threading.Lock()     # going_away(): once, the session's end then CyanManager's own
+        self._gone = False
         self._started = False              # the start's screens and lights: once, when CyanManager starts
         self._fade_next: float | None = None   # "Lower volume" running: when the next level down is due
         self._own_until = 0.0              # monotonic: volume changes until then are our own step down
@@ -330,13 +335,13 @@ class PowerService(BaseService):
 
     # ------------------------------------------------------------ the session's end
 
-    def _all(self, jobs) -> None:
+    def _all(self, jobs, timeout: float = SESSION_END_TIMEOUT) -> None:
         """Each job on its own thread, all within SESSION_END_TIMEOUT (a dead CyanHouse must
         not hold the session's end)."""
         threads = [threading.Thread(target=j, daemon=True) for j in jobs]
         for t in threads:
             t.start()
-        end = time.monotonic() + SESSION_END_TIMEOUT
+        end = time.monotonic() + timeout
         for t in threads:
             t.join(max(0.0, end - time.monotonic()))
 
@@ -356,12 +361,41 @@ class PowerService(BaseService):
     def _primary_back(self) -> None:
         self.cm.services.try_action("PRIMARY_SCREEN_1")
 
+    def _tv_off(self) -> None:
+        try:
+            tv = self.cm.services.get("TV")
+        except Exception:
+            return
+        if not tv.running:
+            return
+        try:
+            tv.power_off()
+        except Exception as e:
+            log.info("TV off: %s", e)
+
+    def going_away(self, why: str, session: bool = False) -> None:
+        """The lights off (mousepad, motherboard, desk), then the TV; at the session's end
+        Screen 1 primary too. Once until the session's end is called off; a second call
+        waits for the first."""
+        with self._going:
+            if self._gone:
+                return
+            self._gone = True
+            log.warning("%s: lights and TV off", why)
+            jobs = [lambda: self._pc_lights(False), lambda: self._strips("off")]
+            self._all(jobs + ([self._primary_back] if session else []))
+            self._all([self._tv_off], TV_OFF_TIMEOUT)
+
+    def on_exit(self) -> None:
+        self.going_away("CyanManager ending")
+
     def _session_ending(self) -> None:
-        log.warning("Session ending: lights off")
-        self._all([lambda: self._pc_lights(False), lambda: self._strips("off"), self._primary_back])
+        self.going_away("Session ending", session=True)
 
     def _session_kept(self) -> None:
         log.warning("Session end called off: lights on")
+        with self._going:
+            self._gone = False
         self._all([lambda: self._pc_lights(True), lambda: self._strips("on")])
 
     # ------------------------------------------------------------ actions

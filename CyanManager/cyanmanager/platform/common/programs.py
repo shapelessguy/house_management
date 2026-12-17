@@ -16,6 +16,18 @@ import psutil
 EXE = ".exe" if sys.platform == "win32" else ""
 
 
+def own_systemd_unit(cgroup: str | None = None) -> str | None:
+    """The systemd user service this process runs in (cyanmanager-tray.service,
+    app-cyanmanager@autostart.service...), None if none (Windows, a terminal's scope)."""
+    if cgroup is None:
+        try:
+            cgroup = Path("/proc/self/cgroup").read_text()
+        except OSError:
+            return None
+    last = cgroup.strip().splitlines()[-1].rsplit("/", 1)[-1] if cgroup.strip() else ""
+    return last if last.endswith(".service") else None
+
+
 class Programs:
     def __init__(self, tools: Path | Sequence[Path], known: dict[str, list[str]] | None = None):
         self.folders = [Path(tools)] if isinstance(tools, (str, Path)) else [Path(t) for t in tools]
@@ -49,6 +61,18 @@ class Programs:
         finally:
             if log:
                 out.close()
+
+    def spawn_outliving(self, argv: Sequence[str], unit: str) -> subprocess.Popen:
+        """spawn, but where there is systemd, in a user unit of its own, `unit`, that systemd
+        stops only after CyanManager's: in CyanManager's own unit, the session's end sends
+        both SIGTERM at once, and the program is gone before CyanManager's last use of it
+        (OpenRGB, for the lights off). Elsewhere: spawn."""
+        ours, run = own_systemd_unit(), shutil.which("systemd-run")
+        if not (ours and run):
+            return self.spawn(argv)
+        return subprocess.Popen([run, "--user", "--collect", "--quiet", f"--unit={unit}", "-p", f"Before={ours}",
+                                 *argv], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
 
     def running(self, path: str) -> list[int]:
         out = []

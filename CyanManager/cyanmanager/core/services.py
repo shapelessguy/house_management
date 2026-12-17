@@ -190,6 +190,18 @@ class ServiceManager:
         self.cm.store.subscribe(self._store_changed)
         self.reconcile()
 
+    def exiting(self) -> None:
+        """CyanManager is about to end (quit, restart, the session's end): each running
+        service's on_exit(), if it has one, before any of them stops. Not on a profile
+        switch or a service turned off: those only stop them."""
+        for s in list(self._services.values()):
+            hook = getattr(s, "on_exit", None)
+            if hook is not None and s.running:
+                try:
+                    hook()
+                except Exception:
+                    log.exception("%s: on_exit failed", s.name)
+
     def stop_all(self) -> None:
         self._active = False
         self.cm.store.unsubscribe(self._store_changed)
