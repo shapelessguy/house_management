@@ -52,6 +52,7 @@ class LightsService(BaseService):
         self.programs = programs
         self._lock = threading.Lock()
         self._started = 0.0
+        self._colors: dict[str, tuple[int, int, int]] = {}    # device -> the colour it has, as last set or read
 
     @property
     def available(self) -> str | None:
@@ -81,8 +82,44 @@ class LightsService(BaseService):
     def _wait_up(self) -> None:
         for _ in range(30):
             if self._listening() or self.sleep(1):
+                threading.Thread(target=self._read_mousepad, name="lights-read", daemon=True).start()
                 return
         raise RuntimeError(f"OpenRGB did not open its server on port {PORT}")
+
+    def _read_mousepad(self) -> None:
+        """The mousepad's colour as OpenRGB has it, once after the start (state() is right after a
+        restart too), unless a set_color came first. Asked each second until DETECTING has passed."""
+        from openrgb.utils import DeviceType
+        while "mousepad" not in self._colors:
+            try:
+                got = self._get(DeviceType.MOUSEMAT)
+                if got is not None:
+                    self._colors.setdefault("mousepad", got)
+                    return
+            except Exception as e:
+                log.debug("reading the mousepad: %s", e)
+            if time.monotonic() - self._started > DETECTING or self.sleep(1):
+                return
+
+    @staticmethod
+    def _get(kind) -> tuple[int, int, int] | None:
+        """The first device of that type's colour: the brightest of its LEDs (all black: off).
+        None if OpenRGB has no such device (yet)."""
+        from openrgb import OpenRGBClient
+        client = OpenRGBClient(address="127.0.0.1", port=PORT, name="CyanManager")
+        try:
+            found = [d for d in client.devices if d.type == kind]
+            if not found:
+                return None
+            colors = [(c.red, c.green, c.blue) for c in found[0].colors] or [OFF]
+            return max(colors, key=sum)
+        finally:
+            client.disconnect()
+
+    def state(self, device: str = "mousepad") -> str | None:
+        """"on", "off" (black), or None while it is not known yet."""
+        color = self._colors.get(device)
+        return None if color is None else "off" if color == OFF else "on"
 
     def set_color(self, device: str, color: tuple[int, int, int]) -> None:
         """One device's colour, the first of its type (mousepad, motherboard...). Just after the
@@ -94,6 +131,7 @@ class LightsService(BaseService):
             while True:
                 try:
                     if self._set(kind, RGBColor(*color)):
+                        self._colors[device.casefold()] = tuple(color)
                         return
                     why: Exception = ValueError(f"OpenRGB sees no {device}")
                 except (OSError, TimeoutError) as e:

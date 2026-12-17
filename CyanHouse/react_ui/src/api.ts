@@ -205,6 +205,8 @@ export interface ControlsInfo {
   output?: "speakers" | "headphones" | null;
   // The TV, as CyanManager's TV service sees it over the network (null: no such service)
   tv?: { state: "on" | "standby" | "off" | "unknown"; source?: string | null } | null;
+  // The mousepad's light, as CyanManager's Lights service last set or read it (null: not known)
+  mousepad?: "on" | "off" | null;
 }
 
 async function j<T>(r: Response): Promise<T> {

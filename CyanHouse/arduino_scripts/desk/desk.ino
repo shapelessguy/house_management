@@ -24,9 +24,18 @@ static const IRCommand IR_COMMANDS[] = {
   { "white",              0x1F },
 };
 
+// The strips are IR-driven, with no feedback: their state is the last on/off sent
+// from here (-1: none since boot; a physical remote is not seen). GET /strips.
+int stripsOn = -1;
+
 void sendStrip(const String& c) {
   for (const auto& cmd : IR_COMMANDS) {
-    if (c.equals(cmd.name)) { IrSender.sendNEC(0x0, cmd.code, 2); return; }
+    if (c.equals(cmd.name)) {
+      IrSender.sendNEC(0x0, cmd.code, 2);
+      if (c.equals("on")) stripsOn = 1;
+      else if (c.equals("off")) stripsOn = 0;
+      return;
+    }
   }
   Serial.println(F("bad command"));
 }
@@ -55,6 +64,10 @@ void registerRoutes() {
     const String cmd = server.arg("cmd");
     sendStrip(cmd);
     server.send(200, F("text/plain"), "OK: " + cmd);
+  });
+  server.on("/strips", []() {
+    server.send(200, F("application/json"),
+                stripsOn < 0 ? "{\"on\":null}" : stripsOn ? "{\"on\":true}" : "{\"on\":false}");
   });
 }
 
