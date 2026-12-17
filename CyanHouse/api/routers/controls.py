@@ -15,6 +15,7 @@ users too (CyanManager/api_auth.py).
     POST /api/controls/voices/{name} ->  {CONTROLS_FN_URL}/voices/{name}/play
     GET  /api/controls/info          ->  {CONTROLS_FN_URL}/info
     GET  /api/controls/sensors       ->  the ESP32 boards' sensor data (api/services/sensors.py)
+    GET  /api/controls/strips        ->  {"on": the desk strips' last on/off sent, or null} (room.py)
     GET  /api/controls/users         ->  who the fn service lets in (users())
     WS   /api/controls/mouse         ->  {MOUSE_WS_URL}  (the Controls panel's Mouse section)
     WS   /api/controls/audio         ->  {AUDIO_WS_URL}  (the "PC audio" players, downstream only)
@@ -180,6 +181,15 @@ async def sensor_data(request: Request, since: str | None = None, wait: float = 
     Held like /info (`since`, `wait`). The controls permission, as the whole router."""
     async def read():
         return sensors.snapshot()
+    return await longpoll.hold(request, read, since, wait)
+
+
+@router.get("/strips")
+async def strips(request: Request, since: str | None = None, wait: float = 25):
+    """{"on": true|false|null}: the last on/off CyanHouse sent the desk strips (IR, so no
+    real feedback). Held like /info (`since`, `wait`). The controls permission, as the whole router."""
+    async def read():
+        return {"on": room.strips_on()}
     return await longpoll.hold(request, read, since, wait)
 
 

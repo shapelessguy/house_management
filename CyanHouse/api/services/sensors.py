@@ -27,8 +27,7 @@ log = logging.getLogger(__name__)
 
 SENSORS: dict[str, dict[str, tuple[str, ...]]] = {
     "main": {},
-    "desk": {"air": ("co2", "humidity", "temperature"),
-             "strips": ("on",)},     # IR-driven: the last on/off the board sent (null since boot)
+    "desk": {"air": ("co2", "humidity", "temperature")},
 }
 STALE = max(10.0, 5 * SENSORS_EVERY)
 _TIMEOUT = 1.5

@@ -82,6 +82,27 @@ _auto_state: dict = {"from": None, "to": None, "enabled": False}
 _auto_poller_started = False
 
 
+# The desk strips' on/off: IR-driven, so no feedback; CyanHouse is the only thing that
+# sends them commands, so it remembers the last on/off that went out (a physical IR
+# remote is not seen). None until the first one. Persisted, to survive a restart.
+_STRIPS_STATE_PATH = API_DATA_DIR / "strips.json"
+_strips_on: bool | None = None
+
+
+def strips_on() -> bool | None:
+    return _strips_on
+
+
+def _remember_strips(command: str) -> None:
+    global _strips_on
+    if command in ("on", "off") and _strips_on != (command == "on"):
+        _strips_on = command == "on"
+        try:
+            _STRIPS_STATE_PATH.write_text(json.dumps({"on": _strips_on}))
+        except OSError as e:
+            print(f"[room] saving the strips' state: {e}")
+
+
 class RoomError(Exception):
     def __init__(self, message: str, status_code: int = 400):
         super().__init__(message)
@@ -91,7 +112,11 @@ class RoomError(Exception):
 def init() -> None:
     """Load the persisted lights-auto schedule and resume its poller if it
     was left enabled."""
-    global _auto_state
+    global _auto_state, _strips_on
+    try:
+        _strips_on = json.loads(_STRIPS_STATE_PATH.read_text()).get("on")
+    except Exception:
+        _strips_on = None
     try:
         _auto_state = json.loads(_AUTO_STATE_PATH.read_text())
     except Exception:
@@ -214,4 +239,6 @@ def send(topic: str, command: str, set_auto_time: dict | None = None) -> dict:
 
     device = TOPIC_DEVICE.get(topic, "main")
     _send_to_esp32(device, topic, command)
+    if topic == "strips":
+        _remember_strips(command)
     return {"msg": f"{topic} [value={command}] sent to {device}."}

@@ -119,12 +119,12 @@ export function ControlsPanel() {
   const [managerUp, setManagerUp] = useState<boolean | null>(null);
   // The room's sensors, from CyanHouse itself (on with the PC off too).
   const [sensors, setSensors] = useState<Sensors>({});
-  // The desk strips' last on/off (desk.ino's /strips: IR, no real feedback); unknown once stale.
-  const strips = sensors.desk?.strips;
-  const stripsOn = strips && !strips.stale ? strips.on : null;
+  // The desk strips' last on/off as CyanHouse sent it (IR: no real feedback); null: not known.
+  const [stripsOn, setStripsOn] = useState<boolean | null>(null);
   useEffect(() => {
     const stop = new AbortController();
     follow<Sensors>("/api/controls/sensors", setSensors, stop.signal, 25, () => {});
+    follow<{ on: boolean | null }>("/api/controls/strips", (s) => setStripsOn(s.on), stop.signal, 25, () => {});
     return () => stop.abort();
   }, []);
   useEffect(() => {
@@ -415,13 +415,10 @@ const CO2_LEVELS = [1000, 1400];
 const co2Class = (v: unknown) =>
   typeof v !== "number" ? "" : v > CO2_LEVELS[1] ? " high" : v > CO2_LEVELS[0] ? " warn" : "";
 
-// Routes shown by highlighting their buttons instead (Strips ON/OFF), not as a line here.
-const ON_BUTTONS = new Set(["desk/strips"]);
-
 /** One line per board and route under the volume card: CO₂ 640 ppm · 💧 48.2 % · 🌡 21.5 °C. */
 function SensorsRow({ sensors }: { sensors: Sensors }) {
   const readings = Object.entries(sensors).flatMap(([device, routes]) =>
-    Object.entries(routes).filter(([route, r]) => r.at && !ON_BUTTONS.has(`${device}/${route}`)).map(([route, r]) => ({ key: `${device}/${route}`, r })));
+    Object.entries(routes).filter(([, r]) => r.at).map(([route, r]) => ({ key: `${device}/${route}`, r })));
   if (readings.length === 0) return null;
   return (
     <div className="ctl-sensors">
