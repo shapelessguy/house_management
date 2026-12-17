@@ -14,6 +14,7 @@ import threading
 from typing import Callable
 
 from . import ddc
+from .idle import InputIdle
 from .kwin import KWinBridge
 
 log = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ class KdePower:
         self._timer: threading.Timer | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._watch: threading.Thread | None = None
+        self._input = InputIdle()
         if ddc.available():       # which monitor is on which bus: found now, not when switching them
             threading.Thread(target=ddc.displays, name="ddc detect", daemon=True).start()
 
@@ -49,6 +51,10 @@ class KdePower:
         if not ddc.available():
             raise RuntimeError("ddcutil is not installed: it turns single screens on and off")
         ddc.set_power(screens, on)
+
+    def input_idle(self) -> float | None:
+        """Seconds since the last key, click or move; None if unknown."""
+        return self._input.seconds()
 
     def session_locked(self) -> bool | None:
         # the lock screen is KDE's screen saver: org.freedesktop.ScreenSaver.GetActive -> "(true,)"

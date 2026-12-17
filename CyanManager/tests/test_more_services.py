@@ -859,8 +859,10 @@ def test_an_old_profile_reads_start_and_shutdown_as_power():
     assert d["services"]["Power"]["settings"] == {"When idle": "Nothing"}
 
 
-def test_idle_lowers_the_volume_level_by_level(cm):
+def test_idle_lowers_the_volume_level_by_level(cm, monkeypatch):
     import cyanmanager.services.power.service as ps
+    import cyanmanager.services.power.prompt as prompt
+    monkeypatch.setattr(prompt, "PromptProcess", lambda *a: type("P", (), {"close": lambda self: None})())
     power, vol = cm.services.get("Power"), cm.services.get("Volume")
     cm.services.set_settings("Power", {"When idle": "Lower volume", "Idle for (min)": 1,
                                        "Idle from": "00:00", "Idle to": "23:59"})
@@ -868,6 +870,11 @@ def test_idle_lowers_the_volume_level_by_level(cm):
 
     def nobody_for_long():
         power._since = cm.services.last_interaction = time.time() - 120
+        power._prompt_done = 0.0
+        power.tick()                                                # "still there?" first
+        assert power._prompt is not None and power._fade_next is None
+        power._prompt_at -= ps.IDLE_PROMPT                          # nobody answered it
+        power._since = cm.services.last_interaction = power._prompt_at - 1
 
     vol.go(3)
     power.tick()

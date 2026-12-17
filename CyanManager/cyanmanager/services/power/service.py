@@ -12,6 +12,9 @@
   else (the Volume service's change events, while it runs) counts as someone there, as
   the pointer moving. Outside it, "Mouse Jiggle" nudges the pointer after a minute
   of nobody, so the PC does not lock or sleep (not at the lock screen, as the old one).
+- Before "When idle" (and the TV off) a "still there?" window on every screen (prompt/), for
+  IDLE_PROMPT: anyone there closes it, and nothing is done; nobody, the TV off (if its service
+  sees it on) and "When idle" done. Not asked again until someone is back.
 - When CyanManager ends (quit, restart, the session's end): the mousepad's and motherboard's
   lights, the desk's strips off, then the TV (if its service runs); at the session's end
   Screen 1 primary again too (core/devices.py service's), and the lights on again if the
@@ -43,6 +46,8 @@ COUNTDOWN = 60          # seconds between announcing the idle action and doing i
 JIGGLE_AFTER = 60       # seconds of nobody before the pointer is nudged
 FADE_EVERY = 600        # seconds between two levels down of "Lower volume"
 SESSION_END_TIMEOUT = 3  # the OS gives an application only a few seconds at the session's end
+PROMPT_EVERY = 0.2       # s between two ticks while it is up (else loop_every)
+IDLE_PROMPT = 180        # s the "still there?" window waits before "When idle" and the TV off
 TV_OFF_TIMEOUT = 1.5     # after the lights: within logind's 5 s for a delay inhibitor
 
 
@@ -63,14 +68,14 @@ class PowerService(BaseService):
     loop_every = 2.0
     restart_on_settings = False      # read as it goes: a change must not run the start (screens, lights) again
     settings = (
-        Param("Mouse Jiggle", "boolean", "nudge the pointer when nobody is there, outside the idle window",
-              default=False),
         Param("When idle", "string", "what the PC does when nobody is there, within the window",
               default="Nothing", choices=IDLE_ACTIONS),
-        Param("Idle for (min)", "integer", "minutes of nobody at the PC before it does it", default=120),
+        Param("Idle for (min)", "number", "minutes of nobody at the PC before it does it", default=120),
         Param("Idle from", "time", "the window's start", default="02:00"),
         Param("Idle to", "time", "the window's end", default="08:00"),
         Param("Startup apps", "boolean", "start the profile's start-up applications when CyanManager starts",
+              default=False),
+        Param("Mouse Jiggle", "boolean", "nudge the pointer when nobody is there, outside the idle window",
               default=False),
     )
 
@@ -85,6 +90,9 @@ class PowerService(BaseService):
         self._dark = False                 # the screens and lights turned off by us, not back on yet
         self._lit: bool | None = None      # the lights, as we last left them (None: not known)
         self._turning = threading.Lock()   # one on / off at a time: the ceiling light's "rgb" is a toggle
+        self._prompt = None                # that window, while it is up
+        self._prompt_at = 0.0
+        self._prompt_done = 0.0            # when it last ran out: not asked again until someone is back
         self._going = threading.Lock()     # going_away(): once, the session's end then CyanManager's own
         self._gone = False
         self._started = False              # the start's screens and lights: once, when CyanManager starts
@@ -107,6 +115,7 @@ class PowerService(BaseService):
         threading.Thread(target=self._at_start, name="startup", daemon=True).start()
 
     def on_stop(self) -> None:
+        self._prompt_close()
         if self.shutdown_at is not None:
             self._cancel()
         v = self._volume()
@@ -234,6 +243,11 @@ class PowerService(BaseService):
 
     # ------------------------------------------------------------ nobody there
 
+    def _typed(self) -> bool:
+        """Any input (keys too) since the last tick, if the OS can say."""
+        idle = getattr(self.backend, "input_idle", lambda: None)()
+        return idle is not None and idle < self.loop_every + 0.5
+
     def _moved(self) -> bool:
         pos = self.backend.cursor()
         if pos is not None and pos != self._last_pos:
@@ -248,7 +262,7 @@ class PowerService(BaseService):
         v = self._volume()
         if v is not None and self._volume_event not in v.listeners:   # its changes: someone there
             v.listeners.append(self._volume_event)
-        if self._moved():
+        if self._moved() or (window and self._typed()):
             self.cm.services.touch()
             self._since = now
         elif not window:
@@ -262,13 +276,43 @@ class PowerService(BaseService):
             self._since = max(self._since, self.cm.services.last_interaction)
         if self._fade_next is not None:
             self._fading(now)
-        elif s["When idle"] != "Nothing" and window and now - self._since > 60 * s["Idle for (min)"]:
-            if s["When idle"] == "Lower volume":
-                self._fade_next = self._fade_from = now
-                self._fading(now)
-            else:
-                self._idle(s["When idle"].casefold())
-                self._since = time.time()
+        elif self._prompt is not None:
+            self._asking(now, s["When idle"])
+        elif window and now - self._since > 60 * float(s["Idle for (min)"]) and self._since > self._prompt_done:
+            self._ask(now, s["When idle"])
+
+    # ------------------------------------------------------------ still there?
+
+    def _ask(self, now: float, action: str) -> None:
+        from .prompt import PromptProcess
+        what = "the TV off" + ("" if action == "Nothing" else f", {action.lower()}")
+        log.warning("Power: nobody at the PC: asking before %s", what)
+        self._prompt_at = now
+        self._prompt = PromptProcess("Still there?", (action if action != "Nothing" else "TV off") + "\n{left}",
+                                     IDLE_PROMPT)
+        self.loop_every = PROMPT_EVERY         # the mouse looked at often: it goes as soon as it moves
+
+    def _asking(self, now: float, action: str) -> None:
+        if self._since > self._prompt_at:       # someone there (tick saw the mouse, an action...)
+            self._prompt_close()
+            return
+        if now - self._prompt_at < IDLE_PROMPT:
+            return
+        self._prompt_close()
+        self._prompt_done = now
+        self._tv_off()
+        if action == "Lower volume":
+            self._fade_next = self._fade_from = now
+            self._fading(now)
+        elif action != "Nothing":
+            self._idle(action.casefold())
+            self._since = time.time()
+
+    def _prompt_close(self) -> None:
+        prompt, self._prompt = self._prompt, None
+        if prompt is not None:
+            prompt.close()
+            self.loop_every = type(self).loop_every
 
     # ------------------------------------------------------------ lower the volume
 

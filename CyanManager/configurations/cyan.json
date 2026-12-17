@@ -1006,9 +1006,9 @@
       "settings": {
         "Mouse Jiggle": false,
         "When idle": "Lower volume",
-        "Idle for (min)": 90,
-        "Idle from": "12:00",
-        "Idle to": "08:00",
+        "Idle for (min)": 45.0,
+        "Idle from": "00:00",
+        "Idle to": "06:00",
         "Startup apps": true
       }
     },
@@ -1037,7 +1037,11 @@
       "enabled": true
     },
     "TV": {
-      "enabled": true
+      "enabled": true,
+      "settings": {
+        "Host": "192.168.178.3",
+        "MAC": "d4:f9:21:c2:53:5a"
+      }
     }
   },
   "devices": {

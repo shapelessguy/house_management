@@ -104,6 +104,15 @@ class WindowsPower:
         pt = win32.POINT()
         return (pt.x, pt.y) if GetCursorPos(ctypes.byref(pt)) else None
 
+    def input_idle(self) -> float | None:
+        """Seconds since the last key, click or move (GetLastInputInfo)."""
+        class LASTINPUTINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+        info = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return None
+        return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000
+
     def session_locked(self) -> bool | None:
         # locked: the input desktop is Winlogon's (or not ours to open), not "Default"
         desk = OpenInputDesktop(0, False, DESKTOP_SWITCHDESKTOP)
