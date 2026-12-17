@@ -858,8 +858,11 @@ button.link:hover { color: var(--text); }
    laid out like VIDAA's app: menu/mute/home, back/exit, then volume, the
    D-pad around OK, and channel. */
 .remotes { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 4px 0 12px; }
-.remote-pick { display: flex; gap: 6px; justify-content: center; }
-.remote-pick button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 999px; }
+/* Which remote: a bar as wide as the remote, like the mode tabs, one line each. */
+.remote-pick { display: flex; gap: 4px; width: 100%; max-width: 360px; }
+.remote-pick button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center;
+                      gap: 5px; padding: 6px 4px; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.remote-pick button span { overflow: hidden; text-overflow: ellipsis; }
 .tv-remote { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 360px;
              background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 16px 14px; }
 .tv-remote button { display: inline-flex; align-items: center; justify-content: center; color: var(--text);

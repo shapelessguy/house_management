@@ -137,7 +137,7 @@ export function Remotes({ info, onStatus }: Props) {
       <div className="remote-pick">
         {REMOTES.map((r) => (
           <button key={r.id} className={r.id === remote ? "active" : ""} onClick={() => setRemote(r.id)}>
-            <Icon name={r.icon} size={18} className="" /> {t(r.label)}
+            <Icon name={r.icon} size={15} className="" /><span>{t(r.label)}</span>
           </button>
         ))}
       </div>
