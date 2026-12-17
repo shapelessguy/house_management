@@ -53,14 +53,11 @@ const BUTTON_KEYS: Record<string, Key> = {
   "Fan Mode": "ctlbtn_fan_mode",
   "PHONES": "ctlbtn_phones",
   "Speaker": "ctlbtn_speaker",
-  "HW Vol -": "ctlbtn_hw_vol_minus",
   "AUDIO PWR": "ctlbtn_audio_pwr",
-  "HW Vol +": "ctlbtn_hw_vol_plus",
   "Prev": "ctlbtn_prev",
   "PLAY": "ctlbtn_play",
   "Next": "ctlbtn_next",
   "Screens ON": "ctlbtn_screens_on",
-  "Startup": "ctlbtn_startup",
   "TV ON/OFF": "ctlbtn_tv_on_off",
   "Screens OFF": "ctlbtn_screens_off",
   "Strips": "ctlbtn_strips",
@@ -70,12 +67,12 @@ const BUTTON_KEYS: Record<string, Key> = {
 // The mode tabs' line icons and their colours (white on the active tab's
 // red, styles.css): the emoji of MODE_ICON got lost on the red.
 const MODE_LINE: Record<Exclude<ControlMode, "ALL">, [IconName, string]> = {
-  REMOTES: ["remote", TINT.violet], GROW: ["sprout", TINT.green], AUDIO: ["speaker", TINT.blue], PC: ["laptop", TINT.sky],
+  REMOTES: ["remote", TINT.violet], GROW: ["sprout", TINT.green], PC: ["laptop", TINT.sky],
   VOICES: ["voice", TINT.pink], MOUSE: ["mouse", TINT.amber],
 };
 
 const MODE_KEYS: Record<ControlMode, Key> = {
-  ALL: "controls_mode_all", REMOTES: "controls_mode_remotes", GROW: "controls_mode_grow", AUDIO: "controls_mode_audio",
+  ALL: "controls_mode_all", REMOTES: "controls_mode_remotes", GROW: "controls_mode_grow",
   PC: "controls_mode_pc", VOICES: "controls_mode_voices", MOUSE: "controls_mode_mouse",
 };
 
@@ -370,9 +367,9 @@ export function ControlsPanel() {
             </button>
           );
         })}
-        {/* The PC's sound on this device: in the AUDIO grid's empty cell. */}
-        {mode === "AUDIO" && (
-          <div style={{ gridRow: gridRowOf(0), gridColumn: 2 }} className="ctl-audio-cell">
+        {/* The PC's sound on this device: in the PC grid's empty cell. */}
+        {mode === "PC" && (
+          <div style={{ gridRow: gridRowOf(1), gridColumn: 2 }} className="ctl-audio-cell">
             <button
               className={"ctl-audio" + (pcAudio.on ? " on" : "")}
               aria-pressed={pcAudio.on}

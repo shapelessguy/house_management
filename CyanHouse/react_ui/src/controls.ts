@@ -29,13 +29,12 @@ export interface ControlItem {
 // buttons are whatever voices CyanManager reports, polled while the mode is open.
 // MOUSE has none either: it is the PC's touchpad (panels/MousePad.tsx); nor REMOTES,
 // the virtual remotes (panels/Remotes.tsx).
-export type ControlMode = "ALL" | "REMOTES" | "GROW" | "AUDIO" | "PC" | "VOICES" | "MOUSE";
-export const MODES: ControlMode[] = ["ALL", "REMOTES", "GROW", "AUDIO", "PC", "VOICES", "MOUSE"];
+export type ControlMode = "ALL" | "REMOTES" | "GROW" | "PC" | "VOICES" | "MOUSE";
+export const MODES: ControlMode[] = ["ALL", "REMOTES", "GROW", "PC", "VOICES", "MOUSE"];
 export const MODE_ICON: Record<ControlMode, string> = {
   ALL: "▦",
   REMOTES: "📱",
   GROW: "🌱",
-  AUDIO: "🔊",
   PC: "💻",
   VOICES: "🗣",
   MOUSE: "🖱",
@@ -43,9 +42,8 @@ export const MODE_ICON: Record<ControlMode, string> = {
 
 /** Separator lines are drawn above these rows in that mode's grid. */
 export const SEPARATOR_BEFORE_ROW: Partial<Record<ControlMode, number[]>> = {
-  GROW: [1, 3],
-  AUDIO: [2],
-  PC: [2],
+  GROW: [1, 3, 5],
+  PC: [1],
 };
 
 const CYAN = "#22b8cf";
@@ -70,24 +68,20 @@ export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "REMOTES" | "VOIC
     { label: "Fan Swing", icon: "🔃", topic: "fan", command: "swing", room: true, row: 3, col: 1, tint: BLUE },
     { label: "Fan ON", icon: "🌀", topic: "fan", command: "on", room: true, row: 3, col: 2, tint: GREEN },
     { label: "Fan Mode", icon: "🌬️", topic: "fan", command: "mode", room: true, row: 4, col: 1, tint: CYAN },
-  ],
-  AUDIO: [
-    { label: "PHONES", icon: "🎧", topic: "", command: "HEADPHONES", room: false, row: 0, col: 0, tint: BLUE },
-    { label: "Speaker", icon: "🔊", topic: "", command: "SPEAKERS", room: false, row: 0, col: 2, tint: CYAN },
-    { label: "HW Vol -", icon: "🔉", topic: "audio", command: "vol-", room: true, row: 1, col: 0 },
-    { label: "AUDIO PWR", icon: "⚡", topic: "audio", command: "on/off", room: true, row: 1, col: 1, tint: RED },
-    { label: "HW Vol +", icon: "🔊", topic: "audio", command: "vol+", room: true, row: 1, col: 2 },
-    { label: "Prev", icon: "⏮", topic: "", command: "PREV", room: false, row: 2, col: 0 },
-    { label: "PLAY", icon: "⏯", topic: "", command: "PLAY_PAUSE", room: false, row: 2, col: 1, tint: GREEN },
-    { label: "Next", icon: "⏭", topic: "", command: "NEXT", room: false, row: 2, col: 2 },
+    { label: "Strips", icon: "", strip: "on", topic: "strips", command: "on", off: "off", toggle: "strips", room: true, row: 5, col: 0, tint: GREEN },
+    { label: "Mouse", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", off: "TURN_OFF_MOUSEPAD", toggle: "mousepad", room: false, row: 5, col: 2, tint: GREEN },
   ],
   PC: [
     { label: "Screens ON", icon: "", screens: "on", topic: "", command: "TURN_ON_MONITORS", room: false, row: 0, col: 0, tint: GREEN },
-    { label: "Startup", icon: "🚀", topic: "", command: "STARTUP", room: false, row: 0, col: 1, tint: CYAN },
-    { label: "TV ON/OFF", icon: "📺", topic: "tv", command: "power", room: true, row: 0, col: 2, tint: RED },
-    { label: "Screens OFF", icon: "", screens: "off", topic: "", command: "SHUTDOWN_MONITORS", room: false, row: 1, col: 0, tint: RED },
-    { label: "Strips", icon: "", strip: "on", topic: "strips", command: "on", off: "off", toggle: "strips", room: true, row: 2, col: 0, tint: GREEN },
-    { label: "Mouse", icon: "🖱", topic: "", command: "TURN_ON_MOUSEPAD", off: "TURN_OFF_MOUSEPAD", toggle: "mousepad", room: false, row: 2, col: 2, tint: GREEN },
+    { label: "TV ON/OFF", icon: "📺", topic: "tv", command: "power", room: true, row: 0, col: 1, tint: RED },
+    { label: "Screens OFF", icon: "", screens: "off", topic: "", command: "SHUTDOWN_MONITORS", room: false, row: 0, col: 2, tint: RED },
+    // row 1, col 1: the PC's sound on this device (ControlsPanel's ctl-audio-cell)
+    { label: "PHONES", icon: "🎧", topic: "", command: "HEADPHONES", room: false, row: 1, col: 0, tint: BLUE },
+    { label: "Speaker", icon: "🔊", topic: "", command: "SPEAKERS", room: false, row: 1, col: 2, tint: CYAN },
+    { label: "Prev", icon: "⏮", topic: "", command: "PREV", room: false, row: 2, col: 0 },
+    { label: "PLAY", icon: "⏯", topic: "", command: "PLAY_PAUSE", room: false, row: 2, col: 1, tint: GREEN },
+    { label: "Next", icon: "⏭", topic: "", command: "NEXT", room: false, row: 2, col: 2 },
+    { label: "AUDIO PWR", icon: "⚡", topic: "audio", command: "on/off", room: true, row: 3, col: 1, tint: RED },
   ],
 };
 
