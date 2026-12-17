@@ -1005,9 +1005,9 @@
       "enabled": true,
       "settings": {
         "Mouse Jiggle": false,
-        "When idle": "Nothing",
-        "Idle for (min)": 120,
-        "Idle from": "02:00",
+        "When idle": "Lower volume",
+        "Idle for (min)": 90,
+        "Idle from": "12:00",
         "Idle to": "08:00",
         "Startup apps": true
       }
@@ -1106,17 +1106,77 @@
         "warn": null
       },
       {
-        "uid": "d6d0mau",
-        "title": "CPU clock",
+        "uid": "hgmty7z",
+        "title": "CPU cores",
         "sensors": [
           {
-            "id": "cpu:clock",
+            "id": "cpu:load:0",
             "color": "#22d3ee"
+          },
+          {
+            "id": "cpu:load:1",
+            "color": "#a78bfa"
+          },
+          {
+            "id": "cpu:load:2",
+            "color": "#f0b45e"
+          },
+          {
+            "id": "cpu:load:3",
+            "color": "#7ee08f"
+          },
+          {
+            "id": "cpu:load:4",
+            "color": "#f2777a"
+          },
+          {
+            "id": "cpu:load:5",
+            "color": "#60a5fa"
+          },
+          {
+            "id": "cpu:load:6",
+            "color": "#f472b6"
+          },
+          {
+            "id": "cpu:load:7",
+            "color": "#facc15"
+          },
+          {
+            "id": "cpu:load:8",
+            "color": "#2dd4bf"
+          },
+          {
+            "id": "cpu:load:9",
+            "color": "#fb923c"
+          },
+          {
+            "id": "cpu:load:10",
+            "color": "#22d3ee"
+          },
+          {
+            "id": "cpu:load:11",
+            "color": "#a78bfa"
+          },
+          {
+            "id": "cpu:load:12",
+            "color": "#f0b45e"
+          },
+          {
+            "id": "cpu:load:13",
+            "color": "#7ee08f"
+          },
+          {
+            "id": "cpu:load:14",
+            "color": "#f2777a"
+          },
+          {
+            "id": "cpu:load:15",
+            "color": "#60a5fa"
           }
         ],
-        "style": "area",
-        "min": 0,
-        "max": 5500,
+        "style": "line",
+        "min": null,
+        "max": null,
         "warn": null
       },
       {
