@@ -186,6 +186,8 @@ export const en = {
   remote_top: "Top lights",
   remote_fan: "Fan",
   remote_audio: "Audio",
+  remote_previous: "Previous remote",
+  remote_next: "Next remote",
   phone_alarms: "Calendar alarms",
   phone_weather: "Weather at 07:00",
   phone_apartment: "Apartment",

@@ -47,6 +47,8 @@ const IR_REMOTES: Record<Exclude<RemoteId, "tv">, IrSpec> = {
   },
 };
 const REMOTE_KEY = "controls.remote";
+/** A swipe this far across the remote (and mostly sideways) goes to the next or previous one. */
+const SWIPE_PX = 50;
 
 /** Held arrows, volume and channel repeat: first after HOLD_DELAY_MS, then every HOLD_REPEAT_MS. */
 const HOLD_DELAY_MS = 500;
@@ -132,17 +134,37 @@ export function Remotes({ info, onStatus }: Props) {
       /* ignore */
     }
   };
+  // The next or previous remote, round: the header's arrows, or a swipe across the remote.
+  const at = REMOTES.findIndex((r) => r.id === remote);
+  const step = (d: number) => setRemote(REMOTES[(at + d + REMOTES.length) % REMOTES.length].id);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const r = REMOTES[at];
   return (
     <div className="remotes">
-      <div className="remote-pick">
-        {REMOTES.map((r) => (
-          <button key={r.id} className={r.id === remote ? "active" : ""} onClick={() => setRemote(r.id)}>
-            <Icon name={r.icon} size={15} className="" /><span>{t(r.label)}</span>
-          </button>
-        ))}
+      <div
+        className="tv-remote"
+        onTouchStart={(e) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+        onTouchEnd={(e) => {
+          const s = swipe.current;
+          swipe.current = null;
+          if (!s) return;
+          const dx = e.changedTouches[0].clientX - s.x, dy = e.changedTouches[0].clientY - s.y;
+          if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+        }}
+      >
+        <div className="remote-head">
+          <button className="remote-arrow" aria-label={t("remote_previous")} onClick={() => step(-1)}><Glyph g="left" /></button>
+          <div className="remote-name">
+            <span><Icon name={r.icon} size={16} className="" /> {t(r.label)}</span>
+            <span className="remote-dots" aria-hidden>
+              {REMOTES.map((o) => <i key={o.id} className={o.id === remote ? "on" : ""} />)}
+            </span>
+          </div>
+          <button className="remote-arrow" aria-label={t("remote_next")} onClick={() => step(1)}><Glyph g="right" /></button>
+        </div>
+        {remote === "tv" ? <TvRemote info={info} onStatus={onStatus} />
+          : <IrRemote key={remote} spec={IR_REMOTES[remote]} onStatus={onStatus} />}
       </div>
-      {remote === "tv" ? <TvRemote info={info} onStatus={onStatus} />
-        : <IrRemote key={remote} spec={IR_REMOTES[remote]} onStatus={onStatus} />}
     </div>
   );
 }
@@ -164,8 +186,8 @@ function TvRemote({ info, onStatus }: Props) {
   const press = useKeys(send);
 
   return (
-    <div className="tv-remote">
-      <div className="tv-row">
+    <>
+      <div className="tv-row tv-top">
         <button className={"tv-power" + (on ? " on" : "")} aria-label="Power" aria-pressed={on} onClick={power}>
           <Glyph g="power" />
         </button>
@@ -210,7 +232,7 @@ function TvRemote({ info, onStatus }: Props) {
           <button aria-label="Channel down" {...press("KEY_CHANNELDOWN", true)}>−</button>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -235,7 +257,7 @@ function IrRemote({ spec, onStatus }: { spec: IrSpec; onStatus: (s: string) => v
       </div>
     ) : <span />;
   return (
-    <div className="tv-remote">
+    <>
       {spec.rows.map((row, i) => (
         <div key={i} className="tv-row">{row.map((k, j) => (k ? key(k) : <span key={`_${j}`} />))}</div>
       ))}
@@ -246,6 +268,6 @@ function IrRemote({ spec, onStatus }: { spec: IrSpec; onStatus: (s: string) => v
           {rocker(spec.right)}
         </div>
       )}
-    </div>
+    </>
   );
 }

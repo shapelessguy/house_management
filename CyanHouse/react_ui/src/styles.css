@@ -858,12 +858,16 @@ button.link:hover { color: var(--text); }
    laid out like VIDAA's app: menu/mute/home, back/exit, then volume, the
    D-pad around OK, and channel. */
 .remotes { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 4px 0 12px; }
-/* Which remote: a bar as wide as the remote, like the mode tabs, one line each. */
-.remote-pick { display: flex; gap: 4px; width: 100%; max-width: 360px; }
-.remote-pick button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center;
-                      gap: 5px; padding: 6px 4px; font-size: 12px; white-space: nowrap; overflow: hidden; }
-.remote-pick button span { overflow: hidden; text-overflow: ellipsis; }
-.tv-remote { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 360px;
+/* Which remote: its name on top of it, with arrows and a dot each; a swipe changes it too. */
+.remote-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.tv-remote .remote-arrow { width: 40px; height: 40px; border-radius: 50%; background: transparent; border: 0;
+                           color: var(--muted); }
+.remote-name { display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 600; }
+.remote-name > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.remote-dots { display: flex; gap: 6px; }
+.remote-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+.remote-dots i.on { background: var(--accent); }
+.tv-remote { display: flex; flex-direction: column; gap: 12px; touch-action: pan-y; width: 100%; max-width: 360px;
              background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 16px 14px; }
 .tv-remote button { display: inline-flex; align-items: center; justify-content: center; color: var(--text);
                     background: var(--panel-2); border: 1px solid var(--line); touch-action: manipulation;
@@ -875,7 +879,7 @@ button.link:hover { color: var(--text); }
 .tv-remote .tv-power { color: #e5484d; }
 .tv-remote .tv-power.on { border: 2px solid var(--accent); box-shadow: 0 0 10px rgba(255, 90, 90, 0.45); }
 /* INPUT's list floats over the remote, under the top row. */
-.tv-row:first-child { position: relative; }
+.tv-top { position: relative; }
 .tv-inputs-back { position: fixed; inset: 0; z-index: 4; }
 .tv-inputs { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 5;
              display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 10px;

@@ -184,6 +184,8 @@ export const it: Dict = {
   remote_top: "Luci",
   remote_fan: "Ventilatore",
   remote_audio: "Audio",
+  remote_previous: "Telecomando precedente",
+  remote_next: "Telecomando successivo",
   phone_alarms: "Allarmi calendario",
   phone_weather: "Meteo alle 07:00",
   phone_apartment: "Appartamento",
