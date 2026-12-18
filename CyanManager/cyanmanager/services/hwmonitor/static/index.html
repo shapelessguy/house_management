@@ -25,8 +25,30 @@
   #graphs { display: grid; gap: 18px 10px; padding: 20px 16px 40px; transition: margin-right .15s; min-height: 100%; align-content: start; }
   body.with-panel #graphs { margin-right: 380px; }
   /* the top row: the applications marked "Show in Monitoring", their icons only; green while running */
-  #apps { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 16px 0; flex: none; user-select: none; -webkit-user-select: none; }
-  body.with-panel #apps { margin-right: 380px; }
+  /* the top row: the applications on the left, the batteries on the right */
+  #top { display: flex; align-items: flex-start; gap: 10px; padding: 16px 16px 0; flex: none; }
+  body.with-panel #top { margin-right: 380px; }
+  #apps { display: flex; flex-wrap: wrap; gap: 10px; flex: 1; user-select: none; -webkit-user-select: none; }
+  #apps[hidden] { display: flex; visibility: hidden; }
+  /* the wireless devices' charge, as published to CyanHouse; dim: disconnected (its last charge) */
+  #batteries { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; user-select: none; -webkit-user-select: none; }
+  #batteries[hidden] { display: none; }
+  /* a device: its icon on the left; its battery over its charge on the right; its name in the tooltip */
+  .batt { height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 11px 0 9px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .batt > svg, .batt > img { width: 32px; height: 32px; flex: none; color: var(--text); object-fit: contain; }
+  .batt .side { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .batt .cell { position: relative; width: 26px; height: 12px; border: 1.5px solid var(--muted); border-radius: 3px; padding: 1px; }
+  .batt .cell::after { content: ""; position: absolute; right: -4px; top: 3px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: var(--muted); }
+  .batt .cell i { display: block; height: 100%; border-radius: 1px; background: var(--c); }
+  .batt .pc { font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--c); }
+  .batt.off { opacity: .45; }
+  /* stale: its publisher has said nothing for a while (the PC off, the phone away): the value is old */
+  .batt { position: relative; }
+  .batt.stale { opacity: .5; border-style: dashed; }
+  .batt.stale .pc { color: var(--muted); }
+  .batt.stale .cell i { background: var(--muted); }
+  .batt.stale::after { content: "⚠"; position: absolute; top: 2px; right: 4px; font-size: 9px; line-height: 1; color: var(--amber); }
   #apps button { position: relative; width: 46px; height: 46px; padding: 0; display: grid; place-items: center; cursor: pointer;
     background: var(--panel); border: 1px solid var(--line); border-radius: 10px; transition: border-color .15s, box-shadow .15s, opacity .15s; }
   #apps button:hover { border-color: #3a4658; }
@@ -119,6 +141,16 @@
   .srow.other { opacity: .35; cursor: not-allowed; }
   .srow.gone .nm { color: var(--muted); text-decoration: line-through; }
   .srow input[type=checkbox] { margin: 0; }
+  /* Settings → Batteries: one row per device, as the graphs' */
+  .bdev { display: flex; align-items: center; gap: 6px; margin: 6px 12px; padding: 6px 8px;
+    border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+  .bdev > svg, .bdev > img { width: 20px; height: 20px; flex: none; object-fit: contain; }
+  .bdev .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bdev .n { color: var(--muted); font-size: 11px; }
+  .bdev .sp { flex: 1; }
+  .bdev.hid > :not(.sp):not(button) { opacity: .4; }
+  .bdev.busy { opacity: .5; pointer-events: none; }
+  .bnone { color: var(--muted); font-size: 12px; padding: 4px 16px; }
   .srow .ren { visibility: hidden; padding: 0 5px; border: 0; color: var(--muted); }
   .srow:hover .ren { visibility: visible; }
   .srow .ren:hover { color: var(--cyan); }
@@ -127,7 +159,7 @@
 </head>
 <body>
 <header id="notes"></header>
-<nav id="apps" hidden></nav>
+<div id="top" hidden><nav id="apps" hidden></nav><div id="batteries" hidden></div></div>
 <main id="graphs"></main>
 <aside id="panel"></aside>
 <script>
@@ -474,6 +506,8 @@ function renderPanel() {
     <div class="field"><label>Graph height</label><div class="hrow">
       <input type="range" min="50" max="320" step="10" data-k="height" value="${cfg.height || 110}" ${cfg.autoHeight ? "disabled" : ""}>
       <label title="The graphs fill the window's height"><input type="checkbox" data-k="autoHeight" ${cfg.autoHeight ? "checked" : ""}>Auto</label></div></div>
+    <h3>Batteries</h3>
+    ${battEditor()}
     <h3>Graphs</h3>
     <div class="gscroll">${cfg.graphs.map((g, i) => graphEditor(g, i, open.has(g.uid))).join("")}
     <button class="add" data-a="add">+ Add a graph</button></div>`;
@@ -559,6 +593,8 @@ function graphEditor(g, i, open) {
 $("#panel").addEventListener("click", (e) => {
   const r = e.target.closest("button[data-rename]");
   if (r) { e.preventDefault(); return rename(r); }
+  const bb = e.target.closest("button[data-b]");
+  if (bb) { e.preventDefault(); return battAction(bb); }
   const b = e.target.closest("button[data-a]");
   if (!b) return;
   e.preventDefault();
@@ -671,6 +707,7 @@ function renderApps(list) {
   const grew = (box.hidden) !== (list.length === 0);
   appsKey = key;
   box.hidden = !list.length;
+  topShown();
   const have = new Map([...box.children].map((b) => [b.dataset.name, b]));
   box.replaceChildren(...list.map((a) => {
     let b = have.get(a.name);
@@ -690,6 +727,141 @@ function renderApps(list) {
     return b;
   }));
   if (grew) draw();          // the graphs below have less (or more) room
+}
+
+// the top row is there while it has applications or batteries; the graphs below get the room left
+function topShown() {
+  const top = $("#top"), was = top.hidden;
+  top.hidden = $("#apps").hidden && $("#batteries").hidden;
+  return was !== top.hidden;
+}
+
+// ------------------------------------------------------------------ the top row: batteries
+
+const battColor = (c) => (c <= 20 ? "var(--err)" : c <= 50 ? "var(--amber)" : "#3ddc97");
+// the icons a device may have (24×24, stroked)
+const SVG = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const BATT_ICONS = {
+  headphones: SVG('<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>'),
+  headset: SVG('<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 2-2 3-5 3h-2"/>'),
+  earbuds: SVG('<path d="M7 4a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3H6v8"/><circle cx="6" cy="7" r="3"/><path d="M17 4a3 3 0 0 0-3 3v2a3 3 0 0 0 3 3h1v8"/><circle cx="18" cy="7" r="3"/>'),
+  mouse: SVG('<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6"/><path d="M6 9h12"/>'),
+  keyboard: SVG('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
+  gamepad: SVG('<path d="M6 7h12a4 4 0 0 1 4 4l-1 6a2.5 2.5 0 0 1-4.3 1.3L15 16H9l-1.7 2.3A2.5 2.5 0 0 1 3 17l-1-6a4 4 0 0 1 4-4z"/><path d="M7 10v4M5 12h4"/><path d="M16 11h.01M18 13h.01"/>'),
+  phone: SVG('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>'),
+  watch: SVG('<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6l1-4h4l1 4M9 18l1 4h4l1-4"/><path d="M12 10v2l1.5 1.5"/>'),
+  speaker: SVG('<rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/>'),
+  bluetooth: SVG('<path d="M7 7l10 10-5 5V2l5 5L7 17"/>'),
+};
+// a device's icon until one is picked, from its name
+function battGuess(name) {
+  const n = name.toLowerCase();
+  return /mouse|g502|g pro|mx (master|anywhere)/.test(n) ? "mouse"
+    : /keyboard|keys/.test(n) ? "keyboard"
+    : /buds|airpods|earbud/.test(n) ? "earbuds"
+    : /headset|bt700|poly|jabra/.test(n) ? "headset"
+    : /headphone|wh-|q30|q35|xm\d|bose|life/.test(n) ? "headphones"
+    : /watch|band/.test(n) ? "watch"
+    : /controller|gamepad|dualsense|xbox|joy-?con/.test(n) ? "gamepad"
+    : /speaker|boom|flip|charge \d/.test(n) ? "speaker"
+    : /phone|galaxy s|pixel/.test(n) ? "phone" : "bluetooth";
+}
+// how they are set in Settings: kept with the graphs (the profile's "hwmonitor"); icons: a file
+// picked with CyanManager's "Application icon" window, in the profile's icons folder
+const bset = () => (cfg.batteries ||= { order: [], icons: {}, hidden: [] });
+const battIconHtml = (name) => {
+  const file = cfg?.batteries?.icons?.[name];
+  return file ? `<img alt="" src="/api/battery_icons/${encodeURIComponent(file)}">` : BATT_ICONS[battGuess(name)];
+};
+let battList = [];            // the devices as CyanHouse last said
+// every device known, in the order set: those placed first, then new ones (connected first, A-Z)
+function battOrdered() {
+  const order = cfg?.batteries?.order || [];
+  const pos = (n) => { const i = order.indexOf(n); return i < 0 ? Infinity : i; };
+  return [...battList].sort((a, b) => (pos(a.name) - pos(b.name)) || (b.connected - a.connected) || a.name.localeCompare(b.name));
+}
+
+// publishers send every 10 s (the PCs) or 60 s (the phone): after this long without news, the
+// value is old and its publisher gone (off, asleep, away)
+const STALE_S = 180;
+const isStale = (d) => Date.now() / 1000 - d.updated_at > STALE_S;
+const ago = (s) => (s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`);
+
+let battKey = "";
+function renderBatteries(force = false) {
+  const key = JSON.stringify([battList, cfg?.batteries, battList.map(isStale)]);
+  if (key === battKey && !force) return;
+  battKey = key;
+  const box = $("#batteries");
+  const hidden = new Set(cfg?.batteries?.hidden || []);
+  const list = battOrdered().filter((d) => !hidden.has(d.name));
+  box.hidden = !list.length;
+  box.innerHTML = list.map((d) => {
+    const when = new Date(d.updated_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const stale = isStale(d);
+    const tip = `${d.name}: ${d.charge} %${d.connected ? "" : " (disconnected: its last charge)"} · `
+      + (stale ? `no news from ${d.published_by} since ${when} (${ago(Date.now() / 1000 - d.updated_at)}): an old value`
+               : `from ${d.published_by}, ${when}`);
+    return `<div class="batt${d.connected ? "" : " off"}${stale ? " stale" : ""}" style="--c:${battColor(d.charge)}" title="${esc(tip)}">
+      ${battIconHtml(d.name)}<span class="side"><span class="cell"><i style="width:${Math.max(0, Math.min(100, d.charge))}%"></i></span>
+      <span class="pc">${d.charge}%</span></span></div>`;
+  }).join("");
+  if (topShown()) draw();
+}
+
+// Settings → Batteries: each device's place, icon, and whether it is shown
+function battEditor() {
+  const list = battOrdered();
+  if (!list.length) return `<div class="bnone">No devices published to CyanHouse yet</div>`;
+  const hidden = new Set(cfg.batteries?.hidden || []), icons = cfg.batteries?.icons || {};
+  return list.map((d, i) => {
+    const hid = hidden.has(d.name), n = esc(d.name);
+    return `<div class="bdev${hid ? " hid" : ""}" data-n="${n}">${battIconHtml(d.name)}<span class="nm" title="${n}">${n}</span>
+      <span class="n">${d.charge}%</span><span class="sp"></span>
+      <button class="icon" data-b="icon" data-n="${n}" title="Pick its icon (an image from the PC or the internet)">🖼</button>
+      ${icons[d.name] ? `<button class="icon" data-b="reset" data-n="${n}" title="Back to the default icon">↺</button>` : ""}
+      <button class="icon" data-b="up" data-n="${n}" title="Move left" ${i === 0 ? "disabled" : ""}>↑</button>
+      <button class="icon" data-b="down" data-n="${n}" title="Move right" ${i === list.length - 1 ? "disabled" : ""}>↓</button>
+      <button class="icon" data-b="hide" data-n="${n}" title="${hid ? "Show it again" : "Hide it"}">${hid ? "+" : "✕"}</button></div>`;
+  }).join("");
+}
+
+async function battAction(b) {
+  const s = bset(), name = b.dataset.n, act = b.dataset.b;
+  if (act === "icon") {               // the window comes up on this PC's screen; answers once closed
+    const row = b.closest(".bdev");
+    row.classList.add("busy");
+    try {
+      const r = await api("POST", `/api/batteries/icon/pick?name=${encodeURIComponent(name)}&old=${encodeURIComponent(s.icons[name] || "")}`);
+      if (r.icon) s.icons[name] = r.icon;
+    } catch (e) { console.error(e); }
+    row.classList.remove("busy");
+  } else if (act === "reset") {
+    const old = s.icons[name];
+    delete s.icons[name];
+    if (old) api("DELETE", `/api/batteries/icon?icon=${encodeURIComponent(old)}`).catch((e) => console.error(e));
+  } else if (act === "hide") {
+    s.hidden = s.hidden.includes(name) ? s.hidden.filter((n) => n !== name) : [...s.hidden, name];
+  } else {
+    const names = battOrdered().map((d) => d.name), i = names.indexOf(name), j = i + (act === "up" ? -1 : 1);
+    if (i < 0 || j < 0 || j >= names.length) return;
+    [names[i], names[j]] = [names[j], names[i]];
+    s.order = names;
+  }
+  save(); renderPanel(); renderBatteries();
+}
+
+let battTimer = null;
+async function pollBatteries() {
+  clearTimeout(battTimer);
+  try {
+    const list = await api("GET", "/api/batteries");
+    const changed = JSON.stringify(list) !== JSON.stringify(battList);
+    battList = list;
+    renderBatteries();
+    if (changed && !document.activeElement?.closest?.("#panel")) renderPanel();
+  } catch (e) { console.error(e); }
+  battTimer = setTimeout(pollBatteries, 30000);
 }
 
 let appsTimer = null;
@@ -718,6 +890,7 @@ async function toggleApp(b) {
   setTimeout(pollReadings, interval * 1000);
   setTimeout(pollSensors, 10000);
   pollApps();
+  pollBatteries();
 })();
 </script>
 </body>

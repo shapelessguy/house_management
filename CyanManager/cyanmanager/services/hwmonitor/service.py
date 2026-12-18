@@ -57,6 +57,7 @@ class HardwareMonitorService(BaseService):
         self._clashes: set[tuple[str, str]] = set()   # (plugin's path, machine) said in the log
         self._apps_lock = threading.Lock()
         self._apps_cache: tuple[float, list[dict]] | None = None   # (when, apps())
+        self._batteries_cache: tuple[float, list[dict]] | None = None   # (when, batteries())
 
     @property
     def available(self) -> str | None:
@@ -227,6 +228,35 @@ class HardwareMonitorService(BaseService):
         with self._apps_lock:
             self._apps_cache = None
         return {"name": name, "running": not running}
+
+    # ------------------------------------------------------------ the top row: batteries
+
+    BATTERIES_FRESH = 15.0   # seconds an answer from CyanHouse is good for
+
+    def batteries(self) -> list[dict]:
+        """The wireless devices' charge, as every machine and phone published it to CyanHouse
+        (GET /api/batteries: name, charge, connected, published_by, updated_at). Signs in as
+        this instance (CYANHOUSE_URL, INSTANCE_ID, INSTANCE_TOKEN in .env), which needs the
+        Controls right there. Raises when CyanHouse cannot be asked."""
+        with self._apps_lock:
+            cached = self._batteries_cache
+        now = time.monotonic()
+        if cached is not None and now - cached[0] <= self.BATTERIES_FRESH:
+            return cached[1]
+        import requests
+        from cyanmanager.core.env import read_env
+        env = read_env(self.cm.platform.config_dir)
+        url, user, token = env.get("CYANHOUSE_URL", ""), env.get("INSTANCE_ID", ""), env.get("INSTANCE_TOKEN", "")
+        if not (url and user and token):
+            raise RuntimeError("set CYANHOUSE_URL, INSTANCE_ID and INSTANCE_TOKEN in .env")
+        if "://" not in url:
+            url = "https://" + url
+        r = requests.get(f"{url.rstrip('/')}/api/batteries", auth=(user, token), timeout=5)
+        r.raise_for_status()
+        out = r.json()
+        with self._apps_lock:
+            self._batteries_cache = (now, out)
+        return out
 
     def graphs(self) -> dict:
         return self.cm.store.section(SECTION, {}) or {}

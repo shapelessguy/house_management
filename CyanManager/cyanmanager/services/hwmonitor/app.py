@@ -8,6 +8,10 @@
     GET /api/apps           the applications shown in the top row: name, running
     GET /api/apps/{name}/icon       its icon
     POST /api/apps/{name}/toggle    start it if it is down, shut it down if it runs
+    GET /api/batteries      the wireless devices' charge, from CyanHouse (the top row's right)
+    POST /api/batteries/icon/pick   ?name=&old= the "Application icon" window for a device: {"icon": file or null}
+    DELETE /api/batteries/icon      ?icon= its picked icon's file, gone (unless an application uses it)
+    GET /api/battery_icons/{icon}   a picked icon (the profile's icons folder)
 """
 from __future__ import annotations
 
@@ -72,5 +76,43 @@ def create_app(svc: "HardwareMonitorService") -> FastAPI:
             raise HTTPException(404, str(e)) from None
         except Exception as e:
             raise HTTPException(400, str(e)) from None
+
+    def drop_icon(icon: str) -> None:
+        """A device's old icon file, gone, unless an application uses the same file."""
+        p = svc.cm.icon_file(icon)
+        if p is not None and not any(a.icon == icon for a in svc.cm.store.list_apps()):
+            p.unlink(missing_ok=True)
+
+    @app.post("/api/batteries/icon/pick")
+    async def pick_battery_icon(name: str, old: str = ""):
+        """CyanManager's "Application icon" window (an image from the PC or the internet), for
+        a device: the page keeps the file name with its settings."""
+        from cyanmanager.platform.common.app_icon import pick
+        try:
+            chosen = await run_in_threadpool(pick, svc.cm.icons_dir, name)
+        except RuntimeError as e:
+            raise HTTPException(400, str(e)) from None
+        if chosen and old and old != chosen:
+            drop_icon(old)
+        return {"icon": chosen}
+
+    @app.delete("/api/batteries/icon")
+    def delete_battery_icon(icon: str):
+        drop_icon(icon)
+        return {"icon": None}
+
+    @app.get("/api/battery_icons/{icon}")
+    def battery_icon(icon: str):
+        p = svc.cm.icon_file(icon)
+        if p is None:
+            raise HTTPException(404, "no such icon")
+        return FileResponse(p, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+    @app.get("/api/batteries")
+    async def batteries():
+        try:
+            return await run_in_threadpool(svc.batteries)
+        except Exception as e:
+            raise HTTPException(502, f"CyanHouse: {e}") from None
 
     return app

@@ -1775,7 +1775,21 @@
       "disk:read": "Read",
       "disk:write": "Write"
     },
-    "autoHeight": true
+    "autoHeight": true,
+    "batteries": {
+      "order": [
+        "Logitech G502 X PLUS",
+        "Poly headset (BT700)",
+        "Claudio's WH-1000XM4",
+        "Soundcore Life Q30"
+      ],
+      "icons": {
+        "Claudio's WH-1000XM4": "Headphones phone corner.png",
+        "Poly headset (BT700)": "Headphones DLR corner.png",
+        "Soundcore Life Q30": "Headphones.png"
+      },
+      "hidden": []
+    }
   },
   "functions": {
     "Switch OS": {
