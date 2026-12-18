@@ -11,12 +11,15 @@ FQBN = "esp32:esp32:esp32:PartitionScheme=default"
 
 
 def find_arduino_cli():
-    return shutil.which("arduino-cli") or r"C:\Program Files\Arduino CLI\arduino-cli.exe"
+    if os.name == "nt":
+        return shutil.which("arduino-cli") or r"C:\Program Files\Arduino CLI\arduino-cli.exe"
+    return shutil.which("arduino-cli") or os.path.expanduser("~/.local/bin/arduino-cli")
 
 
 def find_espota():
-    pattern = os.path.join(os.environ["LOCALAPPDATA"], "Arduino15", "packages", "esp32",
-                           "hardware", "esp32", "*", "tools", "espota.py")
+    data = (os.path.join(os.environ["LOCALAPPDATA"], "Arduino15") if os.name == "nt"
+            else os.path.expanduser("~/.arduino15"))
+    pattern = os.path.join(data, "packages", "esp32", "hardware", "esp32", "*", "tools", "espota.py")
     found = sorted(glob.glob(pattern))
     if not found:
         sys.exit("espota.py not found, install the esp32 core")
@@ -59,8 +62,10 @@ def flash(name, octet, password):
     if not os.path.isfile(binary):
         binary = os.path.join(build_path, f"{name}.ino.bin")
 
-    subprocess.run([sys.executable, find_espota(), "-i", f"{NETWORK}.{octet}", "-p", "3232",
-                    "-a", password, "-f", binary], check=True)
+    ota = subprocess.run([sys.executable, find_espota(), "-i", f"{NETWORK}.{octet}", "-p", "3232",
+                          "-a", password, "-f", binary])
+    if ota.returncode:
+        sys.exit(f"{name}: OTA upload failed")   # not CalledProcessError: it would print the password
 
 
 if __name__ == "__main__":
