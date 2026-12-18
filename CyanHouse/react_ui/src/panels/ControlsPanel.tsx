@@ -435,7 +435,7 @@ export function ControlsPanel() {
       {mode === "GROW" && (
         <div className="ctl-deck ctl-fit">
           <div className="ctl-keys">{button(pick("Strips"), "key")}{button(pick("Top lights"), "key")}{button(pick("Mousepad"), "key")}</div>
-          <div className="ctl-dial v">{button(pick("UV ON"), "arc")}{button(pick("UV AUTO"), "arc mid")}{button(pick("UV OFF"), "arc")}</div>
+          <div className="ctl-dial v">{button(pick("UV ON"), "arc up")}{button(pick("UV AUTO"), "arc mid")}{button(pick("UV OFF"), "arc down")}</div>
           {button(pick("Voices"), "pill")}
         </div>
       )}
