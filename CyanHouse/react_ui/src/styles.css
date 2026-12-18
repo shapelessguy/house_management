@@ -979,7 +979,11 @@ html.phone .modal.sensor-chart { width: 100vw; max-width: 100vw; height: 100dvh;
    split into arcs around a middle key -- and, on PC, a rocker either side
    of it, like the TV remote's volume and channel. Drawn at one size and
    zoomed to fit by ControlsPanel (useFit, .ctl-fit). */
-.tv-remote.ctl-fit { width: 340px; flex: none; }
+.tv-remote.ctl-fit, .remote-stack.ctl-fit { width: 340px; flex: none; }
+/* The board's frame: every remote in one cell, the shown one at its top, the others unseen. */
+.remote-stack { display: grid; }
+.remote-stack > .tv-remote { grid-area: 1 / 1; align-self: start; }
+.remote-stack > .remote-ghost { visibility: hidden; pointer-events: none; }
 .ctl-deck { display: flex; flex-direction: column; align-items: center; gap: 22px; align-self: center; padding: 8px 0 12px; }
 .ctl-keys { display: flex; justify-content: center; align-items: flex-start; gap: 18px; }
 .ctl-row { display: flex; align-items: center; gap: 16px; }

@@ -531,7 +531,7 @@ export function ControlsPanel() {
           <BoardCard mode="PC" area="pc">{pcDeck}</BoardCard>
           {/* The remotes' column ends with the mouse's button: the pad opens full-screen. */}
           <div className="ctl-rem-col">
-            <BoardCard mode="REMOTES" area="rem"><Remotes info={info} onStatus={flash} /></BoardCard>
+            <BoardCard mode="REMOTES" area="rem"><Remotes info={info} onStatus={flash} steady /></BoardCard>
             <button className="ctl-mouse-open" onClick={() => setMouseOpen(true)}>
               <span className="ctl-mode-icon" style={{ color: MODE_LINE.MOUSE[1] }}>
                 <Icon name={MODE_LINE.MOUSE[0]} size={20} className="" />
