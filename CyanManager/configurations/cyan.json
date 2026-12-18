@@ -1778,10 +1778,11 @@
     "autoHeight": true,
     "batteries": {
       "order": [
-        "Logitech G502 X PLUS",
         "Poly headset (BT700)",
+        "Logitech G502 X PLUS",
         "Claudio's WH-1000XM4",
-        "Soundcore Life Q30"
+        "Soundcore Life Q30",
+        "AULA F99 Pro"
       ],
       "icons": {
         "Claudio's WH-1000XM4": "Headphones phone corner.png",

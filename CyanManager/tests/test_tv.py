@@ -104,7 +104,7 @@ def test_picture_mode_walks_the_menu_and_is_remembered(cm, monkeypatch, tmp_path
     s.toggle_picture()
     menu = ["KEY_MENU", "KEY_RIGHT", "KEY_RIGHT", "KEY_RIGHT"]
     assert tv.keys == menu + ["KEY_DOWN", "KEY_OK", "KEY_DOWN", "KEY_OK", "KEY_RETURNS", "KEY_RETURNS"]
-    assert s.picture_mode == "Filmmaker"
+    assert s.picture_mode == "Filmmaker" and s.state()["picture"] == "Filmmaker"
     tv.keys.clear()
     s.toggle_picture()
     assert tv.keys == menu + ["KEY_UP", "KEY_OK", "KEY_UP", "KEY_OK", "KEY_RETURNS", "KEY_RETURNS"] and s.picture_mode == "Standard"

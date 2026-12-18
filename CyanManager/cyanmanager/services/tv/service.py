@@ -181,8 +181,8 @@ class TvService(BaseService):
         return {"state": "on", "source": raw.get("sourcename") or raw.get("displayname") or raw.get("sourceid")}
 
     def state(self) -> dict:
-        """{"state": on | standby | off | unknown, "source", "volume", "sources": [{"id", "name"}] | None}
-        (part of CyanHouse's /info)."""
+        """{"state": on | standby | off | unknown, "source", "volume", "sources": [{"id", "name"}] | None,
+        "picture": the remembered picture mode} (part of CyanHouse's /info)."""
         if not self.running:
             return {"state": "unknown", "source": None, "volume": None, "why": "the TV service is off"}
         if not self._reachable:
@@ -192,7 +192,8 @@ class TvService(BaseService):
             return {"state": "unknown", "source": None, "volume": None, "why": self.why}
         out = self._describe(tv.state)
         return {**out, "volume": getattr(tv, "_cached_volume", None) if out["state"] == "on" else None,
-                "sources": self._sources or None, "why": "" if out["state"] != "unknown" else self.why}
+                "sources": self._sources or None, "picture": self.picture_mode,
+                "why": "" if out["state"] != "unknown" else self.why}
 
     @property
     def on(self) -> bool:
