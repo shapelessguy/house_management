@@ -464,7 +464,6 @@ export function ControlsPanel() {
           <div className="ctl-row">
             <div className="ctl-rocker">
               {button(pick("Screens ON"), "half", true)}
-              <span className="ctl-rocker-lbl"><Icon name="tv" size={16} className="" /></span>
               {button(pick("Screens OFF"), "half", true)}
             </div>
             {/* A D-pad: the PC's volume up and down, the previous and next track, play in the middle. */}
@@ -477,7 +476,6 @@ export function ControlsPanel() {
             </div>
             <div className="ctl-rocker">
               {button(pick("PHONES"), "half", true)}
-              <span className="ctl-rocker-lbl"><Icon name="speaker" size={16} className="" /></span>
               {button(pick("Speaker"), "half", true)}
             </div>
           </div>
