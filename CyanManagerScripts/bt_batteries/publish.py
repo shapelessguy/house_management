@@ -12,7 +12,8 @@ and the Poly headset behind a Poly BT700 USB adapter (poly_bt700.py).
 Signs in like outlook_sync/cyan_calendar.py: CyanManager's .env (CYANHOUSE_URL, and
 user/token or INSTANCE_ID/INSTANCE_TOKEN).
 
-CyanHouse is often out of reach (on the work VPN): it is given TIMEOUT seconds, name lookup
+On the Cisco VPN (Windows) nothing is sent: no connection to CyanHouse is even tried.
+Otherwise CyanHouse may still be out of reach: it is given TIMEOUT seconds, name lookup
 and connection together, and is otherwise declared unreachable (on the VPN the connection
 does open, but to its HTTPS proxy, whose certificate fails at once); the last charges are then
 kept, to be published on the next run that gets through. Each failure goes to
@@ -39,6 +40,7 @@ STATE = Path.home() / ".cache" / "cyanmanager" / "bt_batteries.json"
 OUTCOME = STATE.with_suffix(".outcome")     # the last run's outcome: "ok" or the failure
 LOG = Path(__file__).with_name("bt_batteries.log")
 TIMEOUT = 2.0                               # seconds CyanHouse gets before it counts as unreachable
+VPN_SKIP = "on the Cisco VPN: not sent"
 
 
 def connected_devices() -> dict[str, int]:
@@ -72,7 +74,8 @@ def connected_devices() -> dict[str, int]:
     return found
 
 
-def main(dry: bool) -> None:
+def main(dry: bool) -> str | None:
+    """Publishes; returns VPN_SKIP when it sent nothing for being on the VPN, else None."""
     now = connected_devices()
     try:
         last = json.loads(STATE.read_text(encoding="utf-8"))
@@ -84,6 +87,8 @@ def main(dry: bool) -> None:
         print(json.dumps(send, indent=1))
         return
     if send:
+        if vpn_up():
+            return VPN_SKIP          # not a failure: the charges wait for the next run off the VPN
         session, base = _session()
         why = unreachable(base)
         if why:
@@ -102,6 +107,22 @@ def main(dry: bool) -> None:
                 raise SystemExit(f"{body['name']}: HTTP {r.status_code} {r.text[:200]}")
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(now), encoding="utf-8")
+
+
+def vpn_up() -> bool:
+    """Whether the Cisco VPN is connected (Windows): its adapter ("Cisco AnyConnect Virtual
+    Miniport Adapter") is Up. Its HTTPS proxy stands in for CyanHouse there, so nothing is
+    sent at all, not even the sign-in. As in outlook_sync/trigger.py."""
+    if sys.platform != "win32":
+        return False
+    r = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+         "@(Get-NetAdapter -InterfaceDescription '*AnyConnect*' -IncludeHidden -ErrorAction SilentlyContinue"
+         " | Where-Object Status -eq 'Up').Count"],
+        capture_output=True, text=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+    if r.returncode != 0 or not r.stdout.strip().isdigit():
+        raise RuntimeError(f"could not read the network adapters: {r.stderr.strip() or r.stdout.strip()}")
+    return int(r.stdout.strip()) > 0
 
 
 def unreachable(base: str) -> str:
@@ -142,7 +163,7 @@ def log_outcome(outcome: str) -> None:
 if __name__ == "__main__":
     dry = "--dry" in sys.argv[1:]
     try:
-        main(dry)
+        outcome = main(dry)
     except SystemExit as e:
         if e.code in (None, 0):
             raise
@@ -155,4 +176,4 @@ if __name__ == "__main__":
         raise
     else:
         if not dry:
-            log_outcome("ok")
+            log_outcome(outcome or "ok")
