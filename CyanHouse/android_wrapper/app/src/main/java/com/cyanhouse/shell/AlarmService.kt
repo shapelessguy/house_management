@@ -133,10 +133,12 @@ class AlarmService : Service() {
                 (0 until visible.length()).any { visible.optString(it) == tab }
             val calendar = sees("calendar")
             val apartment = sees("apartment")
+            val controls = sees("controls")
             val p = prefs(context)
-            if (p.getBoolean("calendar_tab", true) == calendar && p.getBoolean("apartment_tab", false) == apartment) return
-            p.edit().putBoolean("calendar_tab", calendar).putBoolean("apartment_tab", apartment).apply()
-            Log.i(TAG, "calendar tab: $calendar, apartment tab: $apartment")
+            if (p.getBoolean("calendar_tab", true) == calendar && p.getBoolean("apartment_tab", false) == apartment &&
+                p.getBoolean("controls_tab", false) == controls) return
+            p.edit().putBoolean("calendar_tab", calendar).putBoolean("apartment_tab", apartment).putBoolean("controls_tab", controls).apply()
+            Log.i(TAG, "calendar tab: $calendar, apartment tab: $apartment, controls tab: $controls")
             recheck()
         }
 
@@ -191,6 +193,7 @@ class AlarmService : Service() {
         prefs(this).run { if (!contains("weather_day")) edit().putString("weather_day", LocalDate.now().toString()).apply() }
         scope.launch { loop() }
         scope.launch { watchVersions() }
+        scope.launch { batteries() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -222,6 +225,17 @@ class AlarmService : Service() {
             val due = if (alarms) due(events, System.currentTimeMillis()) else emptyList()
             withContext(Dispatchers.Main) { ring(due); weather() }
             delay(1000)
+        }
+    }
+
+    /** The Bluetooth devices' charge to CyanHouse (Batteries.kt): only with
+     *  the Controls tab (publishing needs it) and "Nearby devices" granted. */
+    private suspend fun batteries() {
+        while (true) {
+            if (prefs(this).getBoolean("controls_tab", false)) {
+                try { Batteries.tick(this) } catch (e: Exception) { Log.i(TAG, "batteries: ${e.javaClass.simpleName}: ${e.message}") }
+            }
+            delay(Batteries.EVERY_MS)
         }
     }
 
