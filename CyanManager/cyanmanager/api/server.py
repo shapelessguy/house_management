@@ -14,9 +14,9 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from cyanmanager.core.manager import CyanManager
+from cyanmanager.core.manager import ACTIVE, CyanManager
 from cyanmanager.core.models import AppDefinition, FunctionDefinition, AppPlacement, Rect, WindowState
-from cyanmanager.core.layout import desktops_needed
+from cyanmanager.core.layout import desktops_needed, layout_key
 from cyanmanager.core.placement import MODES
 from cyanmanager.core.store import ProfileError
 from .hotkeys import add_routes as add_hotkey_routes
@@ -51,6 +51,11 @@ class WindowDesktop(BaseModel):
 
 class Names(BaseModel):
     names: list[str] | None = None   # None: every application
+    layout: str | None = None        # a monitor profile's layout, "default"; None: the one in use
+
+
+def which(layout: str | None):
+    return ACTIVE if layout is None else layout
 
 
 class DesktopNumber(BaseModel):
@@ -322,31 +327,58 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         return {"number": await run_in_threadpool(cm.create_desktop)}
 
     @app.get("/api/layout")
-    def layout():
+    def layout(layout: str | None = None):
+        """A layout (?layout=<monitor profile> or default; without: the one in use), and which
+        there are: the default one, and those of the monitor profiles that have their own."""
         apps = cm.store.list_apps()
-        key = cm.platform.key      # this OS's layout: each OS has its own
+        try:
+            shown = cm.active_layout() if layout is None else cm._layout_name(layout)
+        except ProfileError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        key = layout_key(cm.platform.key, shown)      # this OS's layout: each OS has its own
         placed = [(a, a.placement_on(key)) for a in apps]
         return {"apps": [{"name": a.name, "placement": p.to_dict() if p else None} for a, p in placed],
-                "desktops_needed": desktops_needed(apps, key)}
+                "desktops_needed": desktops_needed(apps, key),
+                "layout": shown, "active": cm.active_layout(), "monitor_profile": cm.monitor_profile,
+                "layouts": cm.layouts(), "monitor_profiles": cm.devices.monitor_profile_names()}
+
+    @app.post("/api/layouts/{profile}")
+    def create_layout(profile: str):
+        """The monitor profile's own layout, a copy of the default one."""
+        try:
+            return {"layout": cm.create_layout(profile)}
+        except ProfileError as e:
+            raise bad(e)
+
+    @app.delete("/api/layouts/{profile}")
+    def delete_layout(profile: str):
+        try:
+            cm.delete_layout(profile)
+        except ProfileError as e:
+            raise bad(e)
+        return {"ok": True}
 
     @app.put("/api/applications/{name}/placement")
-    def put_placement(name: str, body: dict | None = None):
-        """The application's saved placement; an empty body or null removes it."""
+    def put_placement(name: str, body: dict | None = None, layout: str | None = None):
+        """The application's saved placement (in ?layout=, else the one in use); an empty body or null removes it."""
         try:
             p = AppPlacement.from_dict(body) if body else None
-            new = cm.set_placement(name, p)
+            new = cm.set_placement(name, p, which(layout))
         except (ProfileError, KeyError, TypeError, ValueError) as e:
             raise bad(e)
         return {new.name: new.to_dict()}
 
     @app.post("/api/layout/capture")
     async def capture_layout(body: Names):
-        return {"saved": await run_in_threadpool(cm.capture_layout, body.names)}
+        try:
+            return {"saved": await run_in_threadpool(cm.capture_layout, body.names, which(body.layout))}
+        except ProfileError as e:
+            raise bad(e)
 
     @app.post("/api/layout/apply")
     async def apply_layout(body: Names):
         try:
-            return await run_in_threadpool(cm.apply_layout, body.names)
+            return await run_in_threadpool(cm.apply_layout, body.names, None, which(body.layout))
         except Exception as e:
             raise bad(e)
 

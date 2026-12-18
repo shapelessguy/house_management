@@ -16,7 +16,8 @@ by id, so a screen or a pair of headphones not there now keeps its number or rol
 listed, not connected). A number, or an output's role, belongs to one device at a time: giving
 it to another swaps them. A screen role is shared: the desk is every screen on the desk.
 A monitor profile is the screens as they were when it was saved: which one was primary, and
-each monitor's input (DDC/CI); MONITORS_<NAME> puts them so again.
+each monitor's input (DDC/CI); MONITORS_<NAME> puts them so again, then the windows where
+its layout says (its own, if it has one: the manager's create_layout; else the default).
 
 A screen's id is what the monitor says it is, the same on every OS, so the screens are
 shared; an output's id is the OS's own (PipeWire's node, Windows' endpoint), so each OS
@@ -227,6 +228,12 @@ class Devices:
     def _profile(self, saved: dict, name: str) -> dict | None:
         return next((p for p in saved["monitor_profiles"] if p["name"].casefold() == name.casefold()), None)
 
+    def monitor_profile(self, name: str) -> dict | None:
+        return self._profile(self._saved(), name)
+
+    def monitor_profile_names(self) -> list[str]:
+        return [p["name"] for p in self._saved()["monitor_profiles"]]
+
     def save_monitor_profile(self, name: str) -> dict:
         """The screens as they are now (the primary one, each monitor's input) kept as this profile:
         a new one, or the one of this name again."""
@@ -261,6 +268,8 @@ class Devices:
                 raise KeyError(f"no monitor profile {name!r}")
             saved["monitor_profiles"].remove(hit)
             self._put(saved)
+        if any(n.casefold() == hit["name"].casefold() for n in self.cm.layouts()):
+            self.cm.delete_layout(hit["name"])      # this OS's layout for it with it
         return self.describe()
 
     def apply_monitor_profile(self, name: str) -> dict:
@@ -280,6 +289,7 @@ class Devices:
             for i, value in wanted.items():
                 if i in now and now[i]["current"] != value:
                     self.set_input(i, value)
+        self.cm.monitor_profile_applied(hit["name"])
         return hit
 
     def set_audio_role(self, output_id: str, role: str | None) -> dict:

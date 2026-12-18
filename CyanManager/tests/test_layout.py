@@ -1,3 +1,6 @@
+import pytest
+
+from cyanmanager.core.store import ProfileError
 from cyanmanager.core.models import AppPlacement, Rect, WindowState
 
 
@@ -95,3 +98,33 @@ def test_a_closed_placement_closes_the_windows_when_applied(cm):
     report = cm.apply_layout()
     assert report["closed"] == ["Konsole"] and report["moved"] == [] and report["failed"] == []
     assert all(w.id != "w2" for a in cm.scan().apps for w in a.windows)
+
+
+def test_a_monitor_profile_has_its_own_layout(cm):
+    cm.app_from_window("w2")                                    # Konsole: screen 2, in the default layout
+    cm.devices.save_monitor_profile("Work")
+    with pytest.raises(ProfileError):
+        cm.create_layout("Gaming")                              # no such monitor profile
+    assert cm.create_layout("work") == "Work" and cm.layouts() == ["Work"]
+    default = cm.store.get_app("Konsole").placement_on("linux")
+    assert cm.store.get_app("Konsole").placement_on("linux@Work") == default     # a copy to start from
+
+    cm.set_placement("Konsole", AppPlacement("acme-a24-1", Rect(10, 20, 800, 500)), "Work")
+    assert cm.store.get_app("Konsole").placement_on("linux") == default         # the default one untouched
+    assert cm.active_layout() is None                                           # Work not applied yet
+    cm.apply_layout()
+    w2 = next(w for s in cm.scan().apps for w in s.windows if w.id == "w2")
+    assert w2.display_id == "acme-a24-2"
+
+    cm.monitor_profile_applied = lambda name: cm._set_local(monitor_profile=name)   # not its layout later
+    cm.devices.apply_monitor_profile("Work")
+    assert cm.active_layout() == "Work"
+    cm.apply_layout()
+    w2 = next(w for s in cm.scan().apps for w in s.windows if w.id == "w2")
+    assert w2.display_id == "acme-a24-1" and w2.rect == Rect(10, 20, 800, 500)
+
+    with pytest.raises(ProfileError):
+        cm.delete_layout("default")
+    cm.devices.delete_monitor_profile("Work")                   # its layout with it
+    assert cm.layouts() == [] and cm.active_layout() is None
+    assert "linux@Work" not in cm.store.get_app("Konsole").placements

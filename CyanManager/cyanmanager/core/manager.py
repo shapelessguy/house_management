@@ -15,7 +15,7 @@ from .devices import Devices
 from .hotkeys import Hotkeys
 from .services import ServiceManager
 from .displays import display_order
-from .layout import capture, desktops_needed, plan
+from .layout import capture, desktops_needed, layout_key, plan
 from .linking import link_installed
 from .placement import place
 from .ports import Platform
@@ -23,6 +23,9 @@ from .scanner import scan as scan_apps, suggest_app, take_snapshot
 from .store import ProfileError, ProfileStore
 
 log = logging.getLogger(__name__)
+
+ACTIVE = object()       # the layout of the monitor profile in use (else the default one)
+LAYOUTS = "layouts"     # the profile's section: {<os>: [<monitor profile>, ...]}, those with a layout of their own
 
 
 class CyanManager:
@@ -138,13 +141,87 @@ class CyanManager:
         self.platform.desktop.create_desktop(f"Desktop {n}")
         return n
 
-    # ------------------------------------------------------------ saved layout
+    # ------------------------------------------------------------ saved layouts
 
-    def set_placement(self, name: str, placement: AppPlacement | None) -> AppDefinition:
+    def layouts(self) -> list[str]:
+        """The monitor profiles with a layout of their own on this OS (the others use the default)."""
+        saved = self.store.section(LAYOUTS, None)
+        names = saved.get(self.platform.key) if isinstance(saved, dict) else None
+        return [str(n) for n in names] if isinstance(names, list) else []
+
+    def _put_layouts(self, names: list[str]) -> None:
+        saved = self.store.section(LAYOUTS, None)
+        saved = dict(saved) if isinstance(saved, dict) else {}
+        saved[self.platform.key] = names
+        self.store.put_section(LAYOUTS, {k: v for k, v in sorted(saved.items()) if v})
+
+    def _layout_name(self, layout: str | None) -> str | None:
+        """A layout's name as kept (None, "" or "default": the default one); raises if there is none."""
+        if not layout or layout.casefold() == "default":
+            return None
+        hit = next((n for n in self.layouts() if n.casefold() == layout.casefold()), None)
+        if hit is None:
+            raise ProfileError(f"no layout for the monitor profile {layout!r}")
+        return hit
+
+    @property
+    def monitor_profile(self) -> str | None:
+        """The monitor profile last applied on this PC."""
+        return self._local().get("monitor_profile") or None
+
+    def active_layout(self) -> str | None:
+        """The layout in use: the monitor profile's own, if it has one; None: the default."""
+        mp = self.monitor_profile
+        return next((n for n in self.layouts() if mp and n.casefold() == mp.casefold()), None)
+
+    def _key(self, layout: Any = ACTIVE) -> str:
+        return layout_key(self.platform.key, self.active_layout() if layout is ACTIVE else self._layout_name(layout))
+
+    def create_layout(self, profile: str) -> str:
+        """A layout of its own for a monitor profile, a copy of the default one to start from."""
+        mp = self.devices.monitor_profile(profile)
+        if mp is None:
+            raise ProfileError(f"no monitor profile {profile!r}")
+        name, names = mp["name"], self.layouts()
+        if any(n.casefold() == name.casefold() for n in names):
+            raise ProfileError(f"{name} already has a layout")
+        key, apps = layout_key(self.platform.key, name), self.store.list_apps()
+        for app in apps:
+            app.set_placement(key, app.placement_on(self.platform.key))
+        self.store.put_apps(apps)
+        self._put_layouts(names + [name])
+        return name
+
+    def delete_layout(self, profile: str) -> None:
+        """The monitor profile's layout gone: it uses the default one again."""
+        name = self._layout_name(profile)
+        if name is None:
+            raise ProfileError("the default layout cannot be deleted")
+        key, apps = layout_key(self.platform.key, name), self.store.list_apps()
+        changed = [a for a in apps if key in a.placements]
+        for app in changed:
+            app.set_placement(key, None)
+        if changed:
+            self.store.put_apps(changed)
+        self._put_layouts([n for n in self.layouts() if n != name])
+
+    def monitor_profile_applied(self, name: str, settle: float = 3.0) -> None:
+        """Remembered as the one in use; its layout (or the default) applied once the screens settle."""
+        self._set_local(monitor_profile=name)
+
+        def later():
+            time.sleep(settle)
+            try:
+                log.info("monitor profile %s: layout %s: %s", name, self.active_layout() or "default", self.apply_layout())
+            except Exception:
+                log.exception("monitor profile %s: applying its layout", name)
+        threading.Thread(target=later, name=f"layout for {name}", daemon=True).start()
+
+    def set_placement(self, name: str, placement: AppPlacement | None, layout: Any = None) -> AppDefinition:
         app = self.store.get_app(name)
         if app is None:
             raise ProfileError(f"no application named {name!r}")
-        app.set_placement(self.platform.key, placement)     # this OS's: each OS has its own
+        app.set_placement(self._key(layout), placement)     # this OS's: each OS has its own
         self.store.put_app(app)
         return app
 
@@ -172,8 +249,9 @@ class CyanManager:
         p = self.icons_dir / Path(icon).name
         return p if icon and p.name == icon and p.is_file() else None
 
-    def capture_layout(self, names: list[str] | None = None) -> list[str]:
+    def capture_layout(self, names: list[str] | None = None, layout: Any = ACTIVE) -> list[str]:
         """Save where the running applications' windows are now (all, or those named)."""
+        key = self._key(layout)
         snap = take_snapshot(self.platform)
         apps = self.store.list_apps()
         statuses = {s.name: s for s in scan_apps(self.platform, apps, snap, installed=self.installed_apps()).apps}
@@ -182,27 +260,29 @@ class CyanManager:
             if names is not None and app.name not in names:
                 continue
             wins = statuses[app.name].windows
-            p = capture(wins[0], snap, app.placement_on(self.platform.key)) if wins else None
+            p = capture(wins[0], snap, app.placement_on(key)) if wins else None
             if p is not None:
-                app.set_placement(self.platform.key, p)
+                app.set_placement(key, p)
                 saved.append(app)
         if saved:
             self.store.put_apps(saved)
         return [a.name for a in saved]
 
-    def apply_layout(self, names: list[str] | None = None, windows: set[str] | None = None) -> dict:
-        """Put the placed applications' windows where the layout says, creating the
-        virtual desktops it needs first. `windows`: only these (by id), the others left
-        where they are."""
+    def apply_layout(self, names: list[str] | None = None, windows: set[str] | None = None,
+                     layout: Any = ACTIVE) -> dict:
+        """Put the placed applications' windows where the layout says (the one in use, or
+        that named: None the default), creating the virtual desktops it needs first.
+        `windows`: only these (by id), the others left where they are."""
+        key = self._key(layout)
         apps = [a for a in self.store.list_apps() if names is None or a.name in names]
         created = []
-        need = desktops_needed(apps, self.platform.key)
+        need = desktops_needed(apps, key)
         snap = take_snapshot(self.platform)
         while len(snap.desktops) < need:
             created.append(self.create_desktop())
             snap = take_snapshot(self.platform)
         statuses = scan_apps(self.platform, self.store.list_apps(), snap, installed=self.installed_apps()).apps
-        moves, skipped = plan(apps, list(statuses), list(snap.displays), self.platform.key)
+        moves, skipped = plan(apps, list(statuses), list(snap.displays), key)
         if windows is not None:
             moves = [m for m in moves if m.window_id in windows]
         by_number = {d.number: d.id for d in snap.desktops}
@@ -322,7 +402,7 @@ class CyanManager:
         if self.platform.launcher is None:
             raise ProfileError("this platform cannot start programs yet")
         self.platform.launcher.launch(spec)
-        p = app.placement_on(key)
+        p = app.placement_on(self._key())
         if p is not None and p.enabled:
             threading.Thread(target=self._place_when_shown, args=(name,), name=f"place {name}", daemon=True).start()
         return spec
@@ -476,6 +556,8 @@ class CyanManager:
                 raise ProfileError(f"an application named {name!r} already exists")
             app.name = name
         app.set_placement(self.platform.key, capture(win, snap))    # in this OS's layout as it is now
+        if (active := self.active_layout()) is not None:             # and in the one in use
+            app.set_placement(layout_key(self.platform.key, active), capture(win, snap))
         if save:
             self.store.put_app(app)
         return app

@@ -49,6 +49,19 @@
   button.num { min-width: 30px; font-weight: 600; }
   select { font: inherit; font-size: 12px; background: #1d2530; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
 
+  /* the layouts: one row of tabs, × to delete inside a tab, + at the end */
+  .lytabs { display: inline-flex; }
+  .lytabs > * { border-radius: 0; margin-left: -1px; font-size: 13px; padding: 6px 12px; height: 32px; }
+  .lytabs > :first-child { border-radius: 6px 0 0 6px; margin-left: 0; } .lytabs > :last-child { border-radius: 0 6px 6px 0; }
+  .lytabs > :only-child { border-radius: 6px; }
+  .lytabs button { display: inline-flex; align-items: center; gap: 6px; }
+  .lytabs .dot { color: var(--cyan); font-size: 11px; }
+  .lytabs .x { color: var(--muted); font-size: 15px; line-height: 1; margin: 0 -4px 0 2px; padding: 0 3px; border-radius: 4px; }
+  .lytabs .x:hover { color: #fff; background: #b8434366; }
+  .lytabs select.add { appearance: none; -webkit-appearance: none; width: 34px; padding: 6px 0; text-align: center;
+    text-align-last: center; color: var(--muted); font-size: 16px; cursor: pointer; }
+  .lytabs select.add:hover { border-color: var(--cyan); color: #fff; }
+  .lytabs select.add option { font-size: 13px; color: var(--text); text-align: left; }
   /* virtual desktops */
   #desktops { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; }
   /* a desktop: a small screen with its number, its apps below; Ctrl+F<n> in its tooltip */
@@ -564,18 +577,55 @@ function clampTo(r, d) {
   const w = Math.min(r.width, d.rect.width), h = Math.min(r.height, d.rect.height);
   return { x: Math.min(Math.max(r.x, 0), d.rect.width - w), y: Math.min(Math.max(r.y, 0), d.rect.height - h), width: w, height: h };
 }
+// the layout shown: the default one or a monitor profile's own (viewLayout: picked here; null: the one in use)
+let viewLayout = null;
+const shownLayout = () => (layout && layout.layout) || "default";
+const lq = () => `?layout=${encodeURIComponent(shownLayout())}`;
 async function savePlacement(name, changes) {
   const app = layout.apps.find((a) => a.name === name);
-  await api("PUT", `/api/applications/${encodeURIComponent(name)}/placement`, { ...app.placement, ...changes });
+  await api("PUT", `/api/applications/${encodeURIComponent(name)}/placement${lq()}`, { ...app.placement, ...changes });
+}
+// the layouts: Default, then each monitor profile's own (● the one in use, × deletes it), + one for a
+// profile without: one group of tabs that never changes shape under the pointer
+function layoutPicker() {
+  const tabs = document.createElement("span"); tabs.className = "lytabs";
+  for (const n of [null, ...layout.layouts]) {
+    const b = document.createElement("button"), on = (n || "default") === shownLayout();
+    b.className = on ? "on" : "";
+    b.innerHTML = esc(n || "Default") + (n === layout.active ? `<span class="dot">●</span>` : "")
+      + (n ? `<span class="x" title="Delete ${esc(n)}'s layout: it uses the default one again">×</span>` : "");
+    b.title = (n ? `Monitor profile ${n}'s layout` : "The default layout: every monitor profile without its own")
+      + (n === layout.active ? " · in use" : "");
+    b.onclick = (e) => {
+      if (e.target.classList.contains("x")) {
+        if (!confirm(`Delete ${n}'s layout? ${n} uses the default one again.`)) return;
+        return act(async () => { await api("DELETE", `/api/layouts/${encodeURIComponent(n)}`);
+                                 if (on) viewLayout = "default"; }, `${n}: the default layout again`);
+      }
+      if (!on) { viewLayout = n || "default"; plannedDesks = 0; viewDesk = 1; refresh(true); }
+    };
+    tabs.appendChild(b);
+  }
+  const free = layout.monitor_profiles.filter((m) => !layout.layouts.some((n) => n.toLowerCase() === m.toLowerCase()));
+  if (free.length) {
+    const sel = document.createElement("select"); sel.className = "add";
+    sel.title = "A layout of its own for a monitor profile: a copy of the default one to start from";
+    sel.innerHTML = `<option value="" hidden selected>+</option>` + free.map((m) => `<option>${esc(m)}</option>`).join("");
+    sel.onchange = () => { const m = sel.value; if (!m) return;
+      act(async () => { await api("POST", `/api/layouts/${encodeURIComponent(m)}`); viewLayout = m; }, `${m}: its own layout, from the default one`); };
+    tabs.appendChild(sel);
+  }
+  return tabs;
 }
 
 // ------------------------------------------------------------------ desktops strip
 function renderDesktops() {
   const box = $("#desktops"); box.innerHTML = "";
   if (view === "layout") {
-    $("#desk-title").textContent = "Saved layout · desktops";
-    $("#actions").innerHTML = `<button class="big primary" id="apply" title="Move the running applications where the layout says">Apply layout</button>`;
-    $("#apply").onclick = () => act(() => api("POST", "/api/layout/apply", {}), applyReport);
+    $("#desk-title").textContent = `Saved layout${shownLayout() === "default" ? "" : " · " + shownLayout()} · desktops`;
+    $("#actions").innerHTML = `<button class="big primary" id="apply" title="Move the running applications where this layout says">Apply layout</button>`;
+    $("#actions").prepend(layoutPicker());
+    $("#apply").onclick = () => act(() => api("POST", "/api/layout/apply", { layout: shownLayout() }), applyReport);
     for (let n = 1; n <= layoutDeskCount(); n++) {
       const exists = scan.desktops.some((d) => d.number === n);
       const count = layout.apps.filter((a) => a.placement && a.placement.desktops.includes(n)).length;
@@ -640,7 +690,7 @@ function mapItems() {
             // moved or sized by hand: a maximized / minimized window is a normal one from now on
             await savePlacement(a.name, { display_id: d.id, state: "normal",
                                           rect: clampTo({ x: r.x - d.rect.x, y: r.y - d.rect.y, width: r.width, height: r.height }, d) });
-            if (follow && running && p.enabled && !moved) await api("POST", "/api/layout/apply", { names: [a.name] });
+            if (follow && running && p.enabled && !moved) await api("POST", "/api/layout/apply", { names: [a.name], layout: shownLayout() });
           },
         };
       });
@@ -748,7 +798,7 @@ function drawPos(el, key, ro = false) {
   const p = layout.apps.find((x) => x.name === key).placement, s = status(key);
   const go = (changes, msg) => act(async () => {
     await savePlacement(key, changes);
-    if (follow && s && s.running && p.enabled) await api("POST", "/api/layout/apply", { names: [key] });
+    if (follow && s && s.running && p.enabled) await api("POST", "/api/layout/apply", { names: [key], layout: shownLayout() });
   }, msg);
   el.querySelectorAll("[data-sc]").forEach((b) => b.onclick = () => {
     const d = display(b.dataset.sc);
@@ -1219,9 +1269,10 @@ function appDetail(box, a) {
     M.title = F("title").value.trim(); delete M.title_include; delete M.title_exclude;
     d.startup = { ...(d.startup && typeof d.startup === "object" ? d.startup : {}), [osKey]: F("startup").checked };
     d.monitor = { ...(d.monitor && typeof d.monitor === "object" ? d.monitor : {}), [osKey]: F("monitor").checked };
-    // this OS's placement as the pad left it; the other OS's as saved
-    d.placement = { ...(d.placement && typeof d.placement === "object" && !d.placement.display_id ? d.placement : {}),
-                    [osKey]: (layout.apps.find((x) => x.name === a.name) || {}).placement || null };
+    // this OS's placement (in the layout shown) as the pad left it; the others as saved
+    d.placement = { ...(d.placement && typeof d.placement === "object" && !d.placement.display_id ? d.placement : {}) };
+    const shownPl = (layout.apps.find((x) => x.name === a.name) || {}).placement || null, shownKey = shownLayout() === "default" ? osKey : `${osKey}@${shownLayout()}`;
+    if (shownPl || shownKey === osKey) d.placement[shownKey] = shownPl; else delete d.placement[shownKey];
     const name = F("name").value.trim() || a.name;
     if (L.elevated) toast(`${name}: saving (if its program is new or changed, the password registers it)`);
     act(async () => {
@@ -1231,10 +1282,10 @@ function appDetail(box, a) {
   };
   box.querySelector("[data-place]")?.addEventListener("click", () => act(async () => {
     // where its window is; without one, the middle of the primary screen
-    if (w) return api("POST", "/api/layout/capture", { names: [a.name] });
+    if (w) return api("POST", "/api/layout/capture", { names: [a.name], layout: shownLayout() });
     const d = scan.displays.find((x) => x.primary) || scan.displays[0];
     const width = Math.round(d.rect.width * 0.6), height = Math.round(d.rect.height * 0.6);
-    return api("PUT", `/api/applications/${enc(a.name)}/placement`, { display_id: d.id, desktops: [viewDesk],
+    return api("PUT", `/api/applications/${enc(a.name)}/placement${lq()}`, { display_id: d.id, desktops: [viewDesk],
       rect: { x: Math.round((d.rect.width - width) / 2), y: Math.round((d.rect.height - height) / 2), width, height } });
   }, `${a.name}: in the layout`));
   box.querySelector("[data-icon-pick]").onclick = () => {
@@ -1244,7 +1295,7 @@ function appDetail(box, a) {
   box.querySelector("[data-icon-del]")?.addEventListener("click", () =>
     act(() => api("DELETE", `/api/applications/${enc(a.name)}/icon`), `${a.name}: the program's icon again`));
   box.querySelector("[data-unplace]")?.addEventListener("click", () =>
-    act(() => api("PUT", `/api/applications/${enc(a.name)}/placement`, {}), `${a.name}: out of the layout`));
+    act(() => api("PUT", `/api/applications/${enc(a.name)}/placement${lq()}`, {}), `${a.name}: out of the layout`));
   box.querySelector("[data-delete]").onclick = () => {
     if (!confirm(`Remove ${a.name} from this profile?`)) return;
     act(async () => { await api("DELETE", `/api/applications/${enc(a.name)}`); draft = null; selected = null; }, `${a.name} removed`);
@@ -2164,7 +2215,9 @@ async function refresh(force = false) {
     return;
   }
   try {
-    const [s, l, defs] = await Promise.all([api("GET", "/api/scan"), api("GET", "/api/layout"), api("GET", "/api/applications")]);
+    const lget = () => api("GET", "/api/layout" + (viewLayout ? `?layout=${encodeURIComponent(viewLayout)}` : ""))
+      .catch((e) => { viewLayout = null; return api("GET", "/api/layout"); });   // its layout deleted meanwhile
+    const [s, l, defs] = await Promise.all([api("GET", "/api/scan"), lget(), api("GET", "/api/applications")]);
     if (drag || pendingCommit || committing || gen !== editGen) return;
     // redrawn only when something changed since the last look
     // (an application's process list is not shown, and its helpers come and go: left out)
@@ -2174,7 +2227,8 @@ async function refresh(force = false) {
     if (!getSelection().isCollapsed) return;   // nor while text is selected (to copy it)
     scan = s; layout = l; appDefs = defs; lastSeen = seen;
     const placed = layout.apps.filter((a) => a.placement).length;
-    $("#status").textContent = `${scan.desktops.length} desktops · ${scan.displays.length} screens · ${placed}/${layout.apps.length} apps in the layout`;
+    $("#status").textContent = `${scan.desktops.length} desktops · ${scan.displays.length} screens · ${placed}/${layout.apps.length} apps in the layout`
+      + ` · monitors: ${layout.monitor_profile || "—"} (layout ${layout.active || "Default"})`;
     render();
   } catch (e) { $("#status").textContent = "error: " + e.message; }
 }

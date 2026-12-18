@@ -259,12 +259,15 @@ class AppDefinition:
         return self.launch.get(os_key) or LaunchSpec()
 
     # "*": every OS without its own (a profile saved before these were per OS, for an
-    # application with no program for any OS yet)
+    # application with no program for any OS yet). A monitor profile's own layout is
+    # "<os>@<profile>" (core/layout.py's layout_key): its placements alone, no fallback.
     def placement_on(self, os_key: str) -> AppPlacement | None:
+        if "@" in os_key:
+            return self.placements.get(os_key)
         return self.placements[os_key] if os_key in self.placements else self.placements.get("*")
 
     def set_placement(self, os_key: str, placement: AppPlacement | None) -> None:
-        if placement is None and "*" not in self.placements:
+        if placement is None and ("@" in os_key or "*" not in self.placements):
             self.placements.pop(os_key, None)
         else:
             self.placements[os_key] = placement     # None kept: not the "*" one either

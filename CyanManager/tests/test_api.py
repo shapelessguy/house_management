@@ -52,3 +52,23 @@ def test_close_window(cm):
     assert c.post("/api/windows/close", json={"window_id": "w2"}).status_code == 200
     assert all(w.id != "w2" for w in cm.platform.desktop.windows())
     assert c.post("/api/windows/close", json={"window_id": "w2"}).status_code == 400
+
+
+def test_layouts_per_monitor_profile(cm):
+    c = TestClient(create_app(cm))
+    cm.app_from_window("w2")
+    c.put("/api/devices/monitor-profiles/Work")
+    l = c.get("/api/layout").json()
+    assert (l["layout"], l["active"], l["layouts"], l["monitor_profiles"]) == (None, None, [], ["Work"])
+    assert c.post("/api/layouts/Work").json() == {"layout": "Work"}
+    assert c.post("/api/layouts/Work").status_code == 400
+    body = {"display_id": "acme-a24-1", "rect": {"x": 1, "y": 2, "width": 300, "height": 200}}
+    assert c.put("/api/applications/Konsole/placement?layout=Work", json=body).status_code == 200
+    work = c.get("/api/layout?layout=Work").json()
+    default = c.get("/api/layout?layout=default").json()
+    assert work["layout"] == "Work" and work["apps"][0]["placement"]["display_id"] == "acme-a24-1"
+    assert default["apps"][0]["placement"]["display_id"] == "acme-a24-2"
+    assert c.post("/api/layout/apply", json={"layout": "Work"}).json()["moved"] == ["Konsole"]
+    assert c.get("/api/layout?layout=Gaming").status_code == 404
+    assert c.delete("/api/layouts/default").status_code == 400
+    assert c.delete("/api/layouts/Work").json() == {"ok": True}

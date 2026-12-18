@@ -1,4 +1,5 @@
 """The saved layout: each application's desktop, display, rectangle and state.
+Each OS has a default layout, and may have one of its own per monitor profile.
 
 capture() reads it from a running window, plan() works out what "Apply layout"
 must do. Pure functions: the manager runs the plan through the platform.
@@ -9,6 +10,12 @@ from dataclasses import dataclass
 
 from .models import AppDefinition, AppPlacement, AppStatus, Display, Rect, Snapshot, WindowInfo, WindowState
 from .placement import clamp
+
+
+def layout_key(os_key: str, layout: str | None = None) -> str:
+    """Where a layout's placements are kept in an application: the OS's own key for the
+    default layout, "<os>@<monitor profile>" for that monitor profile's."""
+    return f"{os_key}@{layout}" if layout else os_key
 
 
 def desktop_numbers(win: WindowInfo, snap: Snapshot) -> tuple[int, ...]:
