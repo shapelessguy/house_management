@@ -17,7 +17,7 @@ connection is kept open while the TV answers, and the port is looked at every fe
 Turning it on from "off": wake-on-LAN, then, if the TV still does not answer, the IR
 remote through CyanHouse (its "power" toggles, which is safe: the TV is known to be off).
 
-Picture mode (TV_PICTURE_*): the TV takes no picture setting over the network, so its quick
+Picture mode (TV_PICTURE, TV_PICTURE_STANDARD, TV_PICTURE_FILMMAKER): the TV takes no picture setting over the network, so its quick
 settings are walked with the remote's keys: Menu, Right x3 (Picture Mode), then Down (Standard
 -> Filmmaker) or Up (back), OK on the energy prompt the first step brings up, OK, then Return x2 to close the menu.
 The list wraps, so the walk is relative: the mode is remembered in <config folder>/tv/picture_mode
@@ -332,8 +332,10 @@ class TvService(BaseService):
                    (Param("key", description="KEY_POWER, KEY_OK, KEY_UP, KEY_VOLUMEUP, KEY_HOME..."),)),
             Action("TV_PICTURE", "Switch the Hisense TV's picture mode between Standard (bright) and "
                    "Filmmaker (dim).", lambda cm, a: self.toggle_picture()),
-            Action("TV_PICTURE_SET", "Set the Hisense TV's picture mode.", lambda cm, a: self.set_picture(a["mode"]),
-                   (Param("mode", description="Standard (bright) or Filmmaker (dim)"),)),
+            Action("TV_PICTURE_STANDARD", "Set the Hisense TV's picture mode to Standard (bright).",
+                   lambda cm, a: self.set_picture("Standard")),
+            Action("TV_PICTURE_FILMMAKER", "Set the Hisense TV's picture mode to Filmmaker (dim).",
+                   lambda cm, a: self.set_picture("Filmmaker")),
             Action("TV_PAIR", "Show the pairing PIN on the Hisense TV (then TV_PIN).", lambda cm, a: self.pair()),
             Action("TV_PIN", "Pair with the Hisense TV: the PIN it shows.", lambda cm, a: self.pin(a["pin"]),
                    (Param("pin", description="the 4 digits on the TV"),)),
