@@ -1514,6 +1514,28 @@
           "interval": 1.0
         }
       }
+    },
+    "Desk USB hub for monitors": {
+      "description": "Desk USB hub (with the mouse) plugged in: Normal monitor profile; pulled out: Work",
+      "run": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/home/claudiociano/Documents/codebase/house_management/CyanManager/.venv/bin/python",
+            "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/mouse_monitors/apply.py"
+          ],
+          "cwd": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/mouse_monitors",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "trigger": {
+        "linux": {
+          "script": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/mouse_monitors/trigger.py",
+          "interval": 0.5
+        }
+      }
     }
   },
   "volume": {
