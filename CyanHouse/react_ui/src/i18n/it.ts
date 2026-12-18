@@ -1427,6 +1427,7 @@ export const it: Dict = {
   ctlbtn_next: "Succ.",
   ctlbtn_screens_on: "Schermi ACCESI",
   ctlbtn_tv_on_off: "TV",
+  ctlbtn_tv_dim: "Attenua TV",
   ctlbtn_screens_off: "Schermi SPENTI",
   ctlbtn_strips: "Strisce",
   ctlbtn_mousepad: "Tappetino",

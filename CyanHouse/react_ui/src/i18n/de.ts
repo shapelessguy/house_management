@@ -1427,6 +1427,7 @@ export const de: Dict = {
   ctlbtn_next: "Weiter",
   ctlbtn_screens_on: "Bildschirme AN",
   ctlbtn_tv_on_off: "TV",
+  ctlbtn_tv_dim: "TV dimmen",
   ctlbtn_screens_off: "Bildschirme AUS",
   ctlbtn_strips: "Streifen",
   ctlbtn_mousepad: "Mauspad",

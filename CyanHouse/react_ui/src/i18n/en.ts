@@ -1436,6 +1436,7 @@ export const en = {
   ctlbtn_next: "Next",
   ctlbtn_screens_on: "Screens ON",
   ctlbtn_tv_on_off: "TV",
+  ctlbtn_tv_dim: "Dim TV",
   ctlbtn_screens_off: "Screens OFF",
   ctlbtn_strips: "Strips",
   ctlbtn_mousepad: "Mousepad",

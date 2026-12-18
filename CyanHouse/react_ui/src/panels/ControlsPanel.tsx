@@ -118,6 +118,7 @@ const BUTTON_KEYS: Record<string, Key> = {
   "Next": "ctlbtn_next",
   "Screens ON": "ctlbtn_screens_on",
   "TV ON/OFF": "ctlbtn_tv_on_off",
+  "TV DIM": "ctlbtn_tv_dim",
   "Screens OFF": "ctlbtn_screens_off",
   "Strips": "ctlbtn_strips",
   "Mousepad": "ctlbtn_mousepad",
@@ -320,7 +321,8 @@ export function ControlsPanel() {
   const button = (item: ControlItem, shape = "", bare = false, disabled = false) => {
     // A toggle: lit (true), dark (false) or not known (null: its press turns it on).
     const lit = item.toggle === "strips" ? stripsOn
-      : item.toggle === "mousepad" ? (info.mousepad == null ? null : info.mousepad === "on") : null;
+      : item.toggle === "mousepad" ? (info.mousepad == null ? null : info.mousepad === "on")
+      : item.toggle === "tvdim" ? (info.tv?.picture == null ? null : info.tv.picture === "Filmmaker") : null;
     const it: ControlItem = !item.toggle ? item
       : lit ? { ...item, command: item.off ?? item.command }
       : { ...item, strip: item.strip && "off", tint: RED };
@@ -448,6 +450,7 @@ export function ControlsPanel() {
     <div className="ctl-deck ctl-fit">
       <div className="ctl-keys">
         {button(pick("TV ON/OFF"), "key")}
+        {button(pick("TV DIM"), "key", false, info.tv?.state !== "on")}
         <button
           className={"ctl-audio" + (pcAudio.on ? " on" : "")}
           aria-pressed={pcAudio.on}

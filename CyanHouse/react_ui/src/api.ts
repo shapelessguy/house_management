@@ -216,6 +216,8 @@ export interface ControlsInfo {
     state: "on" | "standby" | "off" | "unknown";
     source?: string | null;
     sources?: { id: string; name: string }[] | null;
+    // the picture mode CyanManager last set: Filmmaker is the dim one
+    picture?: "Standard" | "Filmmaker" | null;
   } | null;
   // The mousepad's light, as CyanManager's Lights service last set or read it (null: not known)
   mousepad?: "on" | "off" | null;
