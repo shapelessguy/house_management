@@ -91,3 +91,20 @@ def test_its_inputs_are_asked_once_and_switched_to(cm, monkeypatch):
     assert s.state()["sources"] == [{"id": "4", "name": "PC"}, {"id": "1", "name": "TV"}]
     s.source("HDMI1")                       # the TV's own id, not pyvidaa's old "3"
     assert tv.published[1] == {"sourceid": "HDMI1"} and "changesource" in tv.published[0]
+
+
+def test_picture_mode_walks_the_menu_and_is_remembered(cm, monkeypatch, tmp_path):
+    s, tv = service(cm, monkeypatch, raw={"statetype": "sourceswitch", "sourcename": "HDMI1"})
+    monkeypatch.setattr(type(s), "dir", property(lambda self: tmp_path))
+    monkeypatch.setattr("cyanmanager.services.tv.service.KEY_GAP", 0)
+    monkeypatch.setattr(s, "setting", lambda k: 2 if k == "Picture steps" else None)
+    assert s.picture_mode == "Standard"
+    s.set_picture("standard")
+    assert tv.keys == []                    # already in it: nothing pressed
+    s.toggle_picture()
+    menu = ["KEY_MENU", "KEY_RIGHT", "KEY_RIGHT", "KEY_RIGHT"]
+    assert tv.keys == menu + ["KEY_DOWN", "KEY_OK", "KEY_DOWN", "KEY_OK", "KEY_RETURNS", "KEY_RETURNS"]
+    assert s.picture_mode == "Filmmaker"
+    tv.keys.clear()
+    s.toggle_picture()
+    assert tv.keys == menu + ["KEY_UP", "KEY_OK", "KEY_UP", "KEY_OK", "KEY_RETURNS", "KEY_RETURNS"] and s.picture_mode == "Standard"

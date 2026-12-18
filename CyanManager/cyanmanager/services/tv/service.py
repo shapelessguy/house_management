@@ -17,6 +17,12 @@ connection is kept open while the TV answers, and the port is looked at every fe
 Turning it on from "off": wake-on-LAN, then, if the TV still does not answer, the IR
 remote through CyanHouse (its "power" toggles, which is safe: the TV is known to be off).
 
+Picture mode (TV_PICTURE_*): the TV takes no picture setting over the network, so its quick
+settings are walked with the remote's keys: Menu, Right x3 (Picture Mode), then Down (Standard
+-> Filmmaker) or Up (back), OK on the energy prompt the first step brings up, OK, then Return x2 to close the menu.
+The list wraps, so the walk is relative: the mode is remembered in <config folder>/tv/picture_mode
+and is only right while the picture mode is changed nowhere else.
+
 TV_POWER works without the network too: while this service is off, or the TV
 does not let it in ("unknown"), it goes to the IR remote through CyanHouse, as they did
 before this service (CyanHouse sends a TV it cannot see as "on"/"standby" to the IR).
@@ -37,6 +43,8 @@ PORT = 36669
 SLEEP = "fake_sleep_0"
 WAKE_WAIT = 20.0        # seconds for the TV to answer after wake-on-LAN, before IR
 STATE_WAIT = 10.0       # seconds a new connection may go without the TV's state before it is opened anew
+KEY_GAP = 0.5           # seconds between the presses of a menu walk (the TV drops keys sent faster)
+PICTURE_MODES = ("Standard", "Filmmaker")   # bright, dim: the two picture modes TV_PICTURE switches between
 
 
 class TvService(BaseService):
@@ -48,6 +56,8 @@ class TvService(BaseService):
         Param("Host", "string", "the TV's address (give it a fixed one in the router)", default="192.168.178.58"),
         Param("MAC", "string", "the TV's MAC address: wake-on-LAN, and the client id it was paired with",
               default="d4:f9:21:c2:53:5a"),
+        Param("Picture steps", "integer", "presses of Down from Standard to Filmmaker in the Picture Mode list",
+              default=1),
     )
 
     def __init__(self, cm):
@@ -219,6 +229,41 @@ class TvService(BaseService):
             if not tv._publish(get_topic(TOPIC_SET_SOURCE, tv.client_id), {"sourceid": source}):
                 raise RuntimeError("the TV did not take it")
 
+    # ------------------------------------------------------------ picture mode
+
+    @property
+    def picture_mode(self) -> str:
+        """The remembered picture mode (Standard if never set)."""
+        try:
+            mode = (self.dir / "picture_mode").read_text().strip()
+        except OSError:
+            mode = ""
+        return mode if mode in PICTURE_MODES else PICTURE_MODES[0]
+
+    def set_picture(self, mode: str) -> None:
+        """Standard or Filmmaker: walks the TV's quick settings, nothing if it is already in it."""
+        mode = next((m for m in PICTURE_MODES if m.lower() == str(mode).strip().lower()), None)
+        if mode is None:
+            raise ValueError(f"picture mode: one of {', '.join(PICTURE_MODES)}")
+        if mode == self.picture_mode:
+            return
+        step = "KEY_DOWN" if mode == PICTURE_MODES[1] else "KEY_UP"
+        steps = max(1, int(self.setting("Picture steps")))
+        walk = ["KEY_MENU", "KEY_RIGHT", "KEY_RIGHT", "KEY_RIGHT", step, "KEY_OK"] + [step] * (steps - 1) + ["KEY_OK", "KEY_RETURNS", "KEY_RETURNS"]
+        log.info("TV: picture mode %s -> %s", self.picture_mode, mode)
+        with self._lock:
+            tv = self._need()
+            if self._describe(tv.state)["state"] != "on":
+                raise RuntimeError("the TV is not on")
+            for i, key in enumerate(walk):
+                if i:
+                    time.sleep(KEY_GAP * (2 if walk[i - 1] in ("KEY_MENU", "KEY_OK") else 1))
+                tv.send_key(key)
+        (self.dir / "picture_mode").write_text(mode)
+
+    def toggle_picture(self) -> None:
+        self.set_picture(PICTURE_MODES[1] if self.picture_mode == PICTURE_MODES[0] else PICTURE_MODES[0])
+
     def power_off(self) -> None:
         if not self._port_open():
             return                          # already off
@@ -285,6 +330,10 @@ class TvService(BaseService):
                    (Param("source", description="its id, from /info's tv.sources (HDMI1, TV, AVS...)"),)),
             Action("TV_KEY", "Press a key of the Hisense TV's remote.", lambda cm, a: self.key(a["key"]),
                    (Param("key", description="KEY_POWER, KEY_OK, KEY_UP, KEY_VOLUMEUP, KEY_HOME..."),)),
+            Action("TV_PICTURE", "Switch the Hisense TV's picture mode between Standard (bright) and "
+                   "Filmmaker (dim).", lambda cm, a: self.toggle_picture()),
+            Action("TV_PICTURE_SET", "Set the Hisense TV's picture mode.", lambda cm, a: self.set_picture(a["mode"]),
+                   (Param("mode", description="Standard (bright) or Filmmaker (dim)"),)),
             Action("TV_PAIR", "Show the pairing PIN on the Hisense TV (then TV_PIN).", lambda cm, a: self.pair()),
             Action("TV_PIN", "Pair with the Hisense TV: the PIN it shows.", lambda cm, a: self.pin(a["pin"]),
                    (Param("pin", description="the 4 digits on the TV"),)),
