@@ -43,7 +43,7 @@ PORT = 36669
 SLEEP = "fake_sleep_0"
 WAKE_WAIT = 20.0        # seconds for the TV to answer after wake-on-LAN, before IR
 STATE_WAIT = 10.0       # seconds a new connection may go without the TV's state before it is opened anew
-KEY_GAP = 0.5           # seconds between the presses of a menu walk (the TV drops keys sent faster)
+KEY_GAP = 0.3           # seconds between the presses of a menu walk (the TV drops keys sent faster)
 PICTURE_MODES = ("Standard", "Filmmaker")   # bright, dim: the two picture modes TV_PICTURE switches between
 
 
