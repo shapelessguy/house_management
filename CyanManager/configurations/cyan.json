@@ -1908,7 +1908,7 @@
       "trigger": {
         "linux": {
           "script": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/bt_batteries/trigger.py",
-          "interval": 10.0
+          "interval": 60.0
         }
       }
     }
