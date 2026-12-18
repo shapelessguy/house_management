@@ -7,7 +7,8 @@ percentage. One seen on the last run and gone now is published once as disconnec
 the last charge it had. Those last charges are kept in STATE between runs.
 
 On Windows the devices are the Bluetooth ones, with the charge Settings shows (windows_bt.py),
-and the Poly headset behind a Poly BT700 USB adapter (poly_bt700.py).
+the Poly headset behind a Poly BT700 USB adapter (poly_bt700.py), and the mouse behind the
+Logitech Lightspeed receiver, the G502 X PLUS (logitech_hidpp.py).
 
 Signs in like outlook_sync/cyan_calendar.py: CyanManager's .env (CYANHOUSE_URL, and
 user/token or INSTANCE_ID/INSTANCE_TOKEN).
@@ -47,10 +48,15 @@ def connected_devices() -> dict[str, int]:
     """{device name: percent}: on Windows the Bluetooth devices' charge (windows_bt.py),
     on Linux every UPower device with a battery of its own."""
     if sys.platform == "win32":
+        import logitech_hidpp
         import poly_bt700
         import windows_bt
         found = windows_bt.connected_devices()
-        found.update(poly_bt700.connected_devices())    # the headset behind the Poly USB adapter
+        for extra in (poly_bt700, logitech_hidpp):  # the headset and the mouse behind USB adapters
+            try:
+                found.update(extra.connected_devices())
+            except Exception as e:                  # one adapter failing does not stop the rest
+                print(f"{extra.__name__}: {type(e).__name__}: {e}", file=sys.stderr)
         return found
     out = subprocess.run(["upower", "--dump"], capture_output=True, text=True, timeout=10).stdout
     found: dict[str, int] = {}
