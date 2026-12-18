@@ -332,8 +332,8 @@ export function ControlsPanel() {
       tvOn ||
       (it.topic === "lights" && it.command === uv) ||
       (it.command === "PLAY_PAUSE" && mediaPlayer?.status === "Playing");
-    // The dial's arcs and middle show it by their colour alone: no room for "(active)".
-    const label = name(it) + (active && !shape.includes("arc") ? ` (${t(tvOn ? "controls_tv_on" : "controls_active")})` : "");
+    // On or off shows by its ring or colour alone: no "(on)" after its name.
+    const label = name(it);
     return (
       <button
         key={it.label}
