@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import createPlotlyComponent from "react-plotly.js/factory";
 import Plotly from "plotly.js-dist-min";
 import type { PlotParams } from "react-plotly.js";
@@ -9,6 +10,7 @@ import { inShell, NativePcAudio, send, useNative } from "../native";
 import { MousePad } from "./MousePad";
 import { Remotes } from "./Remotes";
 import { useBackToClose } from "../backClose";
+import { usePhone } from "../narrow";
 import { Icon, IconName, TINT } from "./icons";
 import {
   ControlItem,
@@ -30,26 +32,36 @@ const MODE_KEY = "cc.mode";
  *  space under the tabs: up to FIT_MAX on a big window, down to FIT_MIN on a small phone. */
 const FIT_MIN = 0.85;
 const FIT_MAX = 2.2;
-function useFit(body: React.RefObject<HTMLDivElement>) {
+/** A card of the desktop board may shrink its deck further: three of them share the screen. */
+const CARD_FIT_MIN = 0.4;
+/** Zooms the `.ctl-fit` that `sel` finds in `body` to fill it (between `min` and FIT_MAX). */
+function useFit(body: React.RefObject<HTMLElement>, sel = ".ctl-fit", min = FIT_MIN) {
   useEffect(() => {
     const el = body.current;
     if (!el) return;
     let seen: Element | null = null;
     const fit = () => {
-      const c = el.querySelector<HTMLElement>(".ctl-fit");
+      const c = el.querySelector<HTMLElement>(sel);
       if (c && c !== seen) ro.observe((seen = c));
       if (!c) return;
       c.style.zoom = "1"; // its own size, unzoomed
+      // Measured from the top: a centred one (a board card) would count its centring as taken.
+      const jc = el.style.justifyContent;
+      el.style.justifyContent = "flex-start";
       const r = c.getBoundingClientRect();
+      const top = el.getBoundingClientRect().top;
+      el.style.justifyContent = jc;
       if (!r.width || !r.height) return;
       // The height left for it: the body's, less what is above it (an empty grid, gaps,
       // paddings) and the paddings under it, which zoom leaves alone.
-      const above = r.top - el.getBoundingClientRect().top + el.scrollTop;
+      const above = r.top - top + el.scrollTop;
       let below = 0;
       for (let p = c.parentElement; p && p !== el.parentElement; p = p.parentElement)
         below += parseFloat(getComputedStyle(p).paddingBottom) || 0;
-      const z = Math.min((el.clientWidth - 8) / r.width, (el.clientHeight - above - below - 4) / r.height);
-      c.style.zoom = String(Math.min(FIT_MAX, Math.max(FIT_MIN, z)));
+      const cs = getComputedStyle(el);
+      const w = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      const z = Math.min((w - 8) / r.width, (el.clientHeight - above - below - 4) / r.height);
+      c.style.zoom = String(Math.min(FIT_MAX, Math.max(min, z)));
     };
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -61,7 +73,24 @@ function useFit(body: React.RefObject<HTMLDivElement>) {
       ro.disconnect();
       mo.disconnect();
     };
-  }, [body]);
+  }, [body, sel, min]);
+}
+
+/** One panel of the desktop board: a header (the mode's icon and name), its deck zoomed to fit. */
+function BoardCard({ mode, area, children }: { mode: keyof typeof MODE_LINE; area: string; children: React.ReactNode }) {
+  const { t } = useT();
+  const ref = useRef<HTMLElement>(null);
+  useFit(ref, ".ctl-fit", CARD_FIT_MIN);
+  const [icon, tint] = MODE_LINE[mode];
+  return (
+    <section ref={ref} className={"ctl-card " + area}>
+      <h3 className="ctl-card-head">
+        <span className="ctl-mode-icon" style={{ color: tint }}><Icon name={icon} size={16} className="" /></span>
+        {t(MODE_KEYS[mode])}
+      </h3>
+      {children}
+    </section>
+  );
 }
 
 function loadMode(): ControlMode {
@@ -127,7 +156,13 @@ export function ControlsPanel() {
   const [status, setStatus] = useState<string>("");
   const draggingVol = useRef(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  useFit(bodyRef);
+  // The phone's one-mode-at-a-time body; the board's cards fit their own.
+  useFit(bodyRef, ".ctl-fit:not(.ctl-card .ctl-fit)");
+  // Not a phone (a desktop, a tablet): REMOTES, GROW and PC on one board, no tabs;
+  // the mouse opens full-screen over it.
+  const board = !usePhone();
+  const [mouseOpen, setMouseOpen] = useState(false);
+  useBackToClose(() => setMouseOpen(false), board && mouseOpen);
   const nudgeTimer = useRef<number>();
   const stopNudge = () => {
     window.clearTimeout(nudgeTimer.current);
@@ -259,8 +294,8 @@ export function ControlsPanel() {
     }
   };
 
-  const items = mode === "ALL" ? allItems() : mode === "MOUSE" || mode === "REMOTES" ? [] : MODE_CONFIGS[mode];
-  const pick = (label: string) => items.find((i) => i.label === label)!;
+  // GROW's and PC's keys by label: the board shows both decks whatever the mode.
+  const pick = (label: string) => [...MODE_CONFIGS.GROW, ...MODE_CONFIGS.PC].find((i) => i.label === label)!;
   // The players CyanManager lists (undefined: it can't), and the one PLAY/PREV/NEXT go to:
   // the one picked while it is there, else the first (playing before paused). With none
   // listed those keys are off; with no list they are the PC's media keys.
@@ -399,6 +434,64 @@ export function ControlsPanel() {
     </div>
   );
 
+  // GROW: the lights as round keys, the UV dial (ON / AUTO / OFF), Voices.
+  const growDeck = (
+    <div className="ctl-deck ctl-fit">
+      <div className="ctl-keys">{button(pick("Strips"), "key")}{button(pick("Top lights"), "key")}{button(pick("Mousepad"), "key")}</div>
+      <div className="ctl-dial v">{button(pick("UV ON"), "arc up")}{button(pick("UV AUTO"), "arc mid")}{button(pick("UV OFF"), "arc down")}</div>
+      {button(pick("Voices"), "pill")}
+    </div>
+  );
+  /* PC: TV, this device's sound, the audio's power as round keys; then the
+     screens' rocker, the player's dial (prev / play / next), the output's rocker. */
+  const pcDeck = (
+    <div className="ctl-deck ctl-fit">
+      <div className="ctl-keys">
+        {button(pick("TV ON/OFF"), "key")}
+        <button
+          className={"ctl-audio" + (pcAudio.on ? " on" : "")}
+          aria-pressed={pcAudio.on}
+          disabled={!pcAudio.on && managerUp !== true}
+          onClick={togglePcAudio}
+        >
+          <span className="ctl-audio-dot"><Icon name="pcSound" size={22} className="" /></span>
+          <span className="ctl-lbl">{t("controls_pc_audio_streaming")}</span>
+          <span className="ctl-audio-status muted">
+            {pcAudio.on
+              ? pcAudio.connected ? "" : t("connecting")
+              : pcAudio.error ? t(pcAudio.error) : ""}
+          </span>
+        </button>
+        {button(pick("AUDIO PWR"), "key")}
+      </div>
+      <div className="ctl-row">
+        <div className="ctl-rocker">
+          {button(pick("Screens ON"), "half", true)}
+          {button(pick("Screens OFF"), "half", true)}
+        </div>
+        {/* A D-pad: the PC's volume up and down, the previous and next track, play in the middle. */}
+        <div className="ctl-dial x">
+          <button className="ctl-btn arc up ctl-hold" aria-label={t("controls_volume_up")} title={t("controls_volume_up")}
+                  {...hold("VOLUME_UP")}>+</button>
+          {button(pick("Prev"), "arc left", true, noPlayer)}{button(pick("PLAY"), "arc mid", true, noPlayer)}{button(pick("Next"), "arc right", true, noPlayer)}
+          <button className="ctl-btn arc down ctl-hold" aria-label={t("controls_volume_down")} title={t("controls_volume_down")}
+                  {...hold("VOLUME_DOWN")}>−</button>
+        </div>
+        <div className="ctl-rocker">
+          {button(pick("PHONES"), "half", true)}
+          {button(pick("Speaker"), "half", true)}
+        </div>
+      </div>
+      {/* Who the dial's keys reach; a tap lists the others to pick from (PlayersSheet). */}
+      {players !== undefined && (
+        <button className={"ctl-player" + (noPlayer ? " none" : "")} disabled={noPlayer}
+                onClick={() => setPlayersOpen(true)}>
+          <span>{mediaPlayer ? mediaPlayer.artist || mediaPlayer.title || mediaPlayer.name : t("controls_no_player")}</span>
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="panel controls">
       {/* The volume card and the tabs: on top, or the left column of a
@@ -407,6 +500,7 @@ export function ControlsPanel() {
       {volumeCard}
       <SensorsRow sensors={sensors} onOpen={setSensorChart} />
       {sensorChart && <SensorChart which={sensorChart} onClose={() => setSensorChart(null)} />}
+      {!board && (
       <div className="ctl-modes">
         {/* One icon tab per mode. No ALL tab: ALL is simply "nothing selected" --
             click the selected tab again to deselect it and get back to everything. */}
@@ -424,70 +518,45 @@ export function ControlsPanel() {
           </button>
         ))}
       </div>
-      {mode !== "MOUSE" && <p className="muted small ctl-status">{status || " "}</p>}
+      )}
+      {(board || mode !== "MOUSE") && <p className="muted small ctl-status">{status || " "}</p>}
       </div>
 
       {/* Below the volume card and the tabs, which stay put: what scrolls,
           or, for the mouse, what fills the rest of the screen. */}
-      <div ref={bodyRef} className={"ctl-body" + (mode === "MOUSE" ? " fill" : "")}>
-      {mode === "ALL" && <div className="ctl-grid all">{items.map((it) => button(it))}</div>}
-      {/* GROW: the lights as round keys, the UV dial (ON / AUTO / OFF), Voices. */}
-      {mode === "GROW" && (
-        <div className="ctl-deck ctl-fit">
-          <div className="ctl-keys">{button(pick("Strips"), "key")}{button(pick("Top lights"), "key")}{button(pick("Mousepad"), "key")}</div>
-          <div className="ctl-dial v">{button(pick("UV ON"), "arc up")}{button(pick("UV AUTO"), "arc mid")}{button(pick("UV OFF"), "arc down")}</div>
-          {button(pick("Voices"), "pill")}
-        </div>
-      )}
-      {/* PC: TV, this device's sound, the audio's power as round keys; then the
-          screens' rocker, the player's dial (prev / play / next), the output's rocker. */}
-      {mode === "PC" && (
-        <div className="ctl-deck ctl-fit">
-          <div className="ctl-keys">
-            {button(pick("TV ON/OFF"), "key")}
-            <button
-              className={"ctl-audio" + (pcAudio.on ? " on" : "")}
-              aria-pressed={pcAudio.on}
-              disabled={!pcAudio.on && managerUp !== true}
-              onClick={togglePcAudio}
-            >
-              <span className="ctl-audio-dot"><Icon name="pcSound" size={22} className="" /></span>
-              <span className="ctl-lbl">{t("controls_pc_audio_streaming")}</span>
-              <span className="ctl-audio-status muted">
-                {pcAudio.on
-                  ? pcAudio.connected ? "" : t("connecting")
-                  : pcAudio.error ? t(pcAudio.error) : ""}
+      <div ref={bodyRef} className={"ctl-body" + (board ? " board" : mode === "MOUSE" ? " fill" : "")}>
+      {board && (
+        <div className="ctl-board">
+          <BoardCard mode="GROW" area="grow">{growDeck}</BoardCard>
+          <BoardCard mode="PC" area="pc">{pcDeck}</BoardCard>
+          {/* The remotes' column ends with the mouse's button: the pad opens full-screen. */}
+          <div className="ctl-rem-col">
+            <BoardCard mode="REMOTES" area="rem"><Remotes info={info} onStatus={flash} /></BoardCard>
+            <button className="ctl-mouse-open" onClick={() => setMouseOpen(true)}>
+              <span className="ctl-mode-icon" style={{ color: MODE_LINE.MOUSE[1] }}>
+                <Icon name={MODE_LINE.MOUSE[0]} size={20} className="" />
               </span>
+              {t(MODE_KEYS.MOUSE)}
             </button>
-            {button(pick("AUDIO PWR"), "key")}
           </div>
-          <div className="ctl-row">
-            <div className="ctl-rocker">
-              {button(pick("Screens ON"), "half", true)}
-              {button(pick("Screens OFF"), "half", true)}
-            </div>
-            {/* A D-pad: the PC's volume up and down, the previous and next track, play in the middle. */}
-            <div className="ctl-dial x">
-              <button className="ctl-btn arc up ctl-hold" aria-label={t("controls_volume_up")} title={t("controls_volume_up")}
-                      {...hold("VOLUME_UP")}>+</button>
-              {button(pick("Prev"), "arc left", true, noPlayer)}{button(pick("PLAY"), "arc mid", true, noPlayer)}{button(pick("Next"), "arc right", true, noPlayer)}
-              <button className="ctl-btn arc down ctl-hold" aria-label={t("controls_volume_down")} title={t("controls_volume_down")}
-                      {...hold("VOLUME_DOWN")}>−</button>
-            </div>
-            <div className="ctl-rocker">
-              {button(pick("PHONES"), "half", true)}
-              {button(pick("Speaker"), "half", true)}
-            </div>
-          </div>
-          {/* Who the dial's keys reach; a tap lists the others to pick from (PlayersSheet). */}
-          {players !== undefined && (
-            <button className={"ctl-player" + (noPlayer ? " none" : "")} disabled={noPlayer}
-                    onClick={() => setPlayersOpen(true)}>
-              <span>{mediaPlayer ? mediaPlayer.artist || mediaPlayer.title || mediaPlayer.name : t("controls_no_player")}</span>
-            </button>
-          )}
         </div>
       )}
+      {board && mouseOpen && createPortal(
+        <div className="ctl-mouse-full" role="dialog" aria-label={t(MODE_KEYS.MOUSE)}>
+          <div className="ctl-mouse-top">
+            <span className="ctl-mode-icon" style={{ color: MODE_LINE.MOUSE[1] }}>
+              <Icon name={MODE_LINE.MOUSE[0]} size={18} className="" />
+            </span>
+            <span>{t(MODE_KEYS.MOUSE)}</span>
+            <button className="ctl-mouse-close" aria-label={t("close")} onClick={() => setMouseOpen(false)}>✕</button>
+          </div>
+          <MousePad managerUp={managerUp} />
+        </div>,
+        document.body,
+      )}
+      {!board && mode === "ALL" && <div className="ctl-grid all">{allItems().map((it) => button(it))}</div>}
+      {!board && mode === "GROW" && growDeck}
+      {!board && mode === "PC" && pcDeck}
       {voicesOpen && (
         <VoicesSheet
           voices={voices}
@@ -506,8 +575,8 @@ export function ControlsPanel() {
           onClose={() => setPlayersOpen(false)}
         />
       )}
-      {mode === "MOUSE" && <MousePad managerUp={managerUp} />}
-      {mode === "REMOTES" && <Remotes info={info} onStatus={flash} />}
+      {!board && mode === "MOUSE" && <MousePad managerUp={managerUp} />}
+      {!board && mode === "REMOTES" && <Remotes info={info} onStatus={flash} />}
       </div>
     </div>
   );
