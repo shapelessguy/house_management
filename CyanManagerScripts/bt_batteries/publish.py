@@ -6,26 +6,50 @@ keyboards...; not the PC's own battery or mains): each is published as connected
 percentage. One seen on the last run and gone now is published once as disconnected, with
 the last charge it had. Those last charges are kept in STATE between runs.
 
+On Windows the devices are the Bluetooth ones, with the charge Settings shows (windows_bt.py),
+and the Poly headset behind a Poly BT700 USB adapter (poly_bt700.py).
+
 Signs in like outlook_sync/cyan_calendar.py: CyanManager's .env (CYANHOUSE_URL, and
 user/token or INSTANCE_ID/INSTANCE_TOKEN).
+
+CyanHouse is often out of reach (on the work VPN): it is given TIMEOUT seconds, name lookup
+and connection together, and is otherwise declared unreachable (on the VPN the connection
+does open, but to its HTTPS proxy, whose certificate fails at once); the last charges are then
+kept, to be published on the next run that gets through. Each failure goes to
+bt_batteries.log next to this file, only when it differs from the last run's outcome (no
+line every 10 s while on the VPN); getting through again is logged once too.
 
     python publish.py --dry     prints what it would publish, sends nothing
 """
 from __future__ import annotations
 
 import json
+import socket
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "outlook_sync"))
 from cyan_calendar import _session  # noqa: E402
 
 STATE = Path.home() / ".cache" / "cyanmanager" / "bt_batteries.json"
+OUTCOME = STATE.with_suffix(".outcome")     # the last run's outcome: "ok" or the failure
+LOG = Path(__file__).with_name("bt_batteries.log")
+TIMEOUT = 2.0                               # seconds CyanHouse gets before it counts as unreachable
 
 
 def connected_devices() -> dict[str, int]:
-    """{device name: percent} for every UPower device with a battery of its own."""
+    """{device name: percent}: on Windows the Bluetooth devices' charge (windows_bt.py),
+    on Linux every UPower device with a battery of its own."""
+    if sys.platform == "win32":
+        import poly_bt700
+        import windows_bt
+        found = windows_bt.connected_devices()
+        found.update(poly_bt700.connected_devices())    # the headset behind the Poly USB adapter
+        return found
     out = subprocess.run(["upower", "--dump"], capture_output=True, text=True, timeout=10).stdout
     found: dict[str, int] = {}
     for block in out.split("\n\n"):
@@ -61,13 +85,74 @@ def main(dry: bool) -> None:
         return
     if send:
         session, base = _session()
+        why = unreachable(base)
+        if why:
+            raise SystemExit(why)
+        import requests
         for body in send:
-            r = session.post(f"{base}/api/batteries", json=body, timeout=10)
+            try:
+                r = session.post(f"{base}/api/batteries", json=body, timeout=TIMEOUT)
+            except requests.exceptions.SSLError:
+                # on the work VPN its proxy answers in CyanHouse's place with a certificate of
+                # its own: refused before anything (sign-in included) is sent through it
+                raise SystemExit("CyanHouse not reached: TLS intercepted (work VPN)")
+            except requests.RequestException as e:
+                raise SystemExit(f"CyanHouse not reached in {TIMEOUT:g} s: {type(e).__name__}")
             if r.status_code >= 400:
                 raise SystemExit(f"{body['name']}: HTTP {r.status_code} {r.text[:200]}")
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(now), encoding="utf-8")
 
 
+def unreachable(base: str) -> str:
+    """Why CyanHouse cannot be reached within TIMEOUT seconds, name lookup included; "" if it can.
+    The lookup has no timeout of its own, so the attempt runs in a thread that is given up on."""
+    parts = urlsplit(base)
+    host, port = parts.hostname or "", parts.port or (443 if parts.scheme == "https" else 80)
+    result: list[str] = []
+
+    def attempt() -> None:
+        try:
+            socket.create_connection((host, port), timeout=TIMEOUT).close()
+            result.append("")
+        except OSError as e:
+            result.append(f"CyanHouse unreachable ({host}:{port}): {e}")
+
+    t = threading.Thread(target=attempt, daemon=True)
+    t.start()
+    t.join(TIMEOUT)
+    return result[0] if result else f"CyanHouse unreachable ({host}:{port}): no answer in {TIMEOUT:g} s"
+
+
+def log_outcome(outcome: str) -> None:
+    """Note the run's outcome in LOG when it is not the last run's."""
+    try:
+        last = OUTCOME.read_text(encoding="utf-8")
+    except OSError:
+        last = "ok"
+    if outcome == last:
+        return
+    line = "published again" if outcome == "ok" else outcome
+    with LOG.open("a", encoding="utf-8") as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}\n")
+    OUTCOME.parent.mkdir(parents=True, exist_ok=True)
+    OUTCOME.write_text(outcome, encoding="utf-8")
+
+
 if __name__ == "__main__":
-    main("--dry" in sys.argv[1:])
+    dry = "--dry" in sys.argv[1:]
+    try:
+        main(dry)
+    except SystemExit as e:
+        if e.code in (None, 0):
+            raise
+        if not dry:
+            log_outcome(str(e.code))
+        raise
+    except Exception as e:      # noqa: BLE001 - logged, then the run fails
+        if not dry:
+            log_outcome(f"{type(e).__name__}: {e}")
+        raise
+    else:
+        if not dry:
+            log_outcome("ok")
