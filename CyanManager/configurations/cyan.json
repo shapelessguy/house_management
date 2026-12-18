@@ -987,12 +987,12 @@
           "desktops": [],
           "display_id": "hisense-electric-co-ltd-hisense-1735156332",
           "rect": {
-            "x": 193,
-            "y": 92,
-            "width": 960,
-            "height": 1080
+            "x": 73,
+            "y": 69,
+            "width": 2423,
+            "height": 1259
           },
-          "state": "normal",
+          "state": "minimized",
           "enabled": true,
           "on_top": false
         },
@@ -1005,7 +1005,7 @@
             "width": 960,
             "height": 1080
           },
-          "state": "normal",
+          "state": "minimized",
           "enabled": true,
           "on_top": false
         },
@@ -1873,6 +1873,28 @@
         "linux": {
           "script": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/mouse_monitors/trigger.py",
           "interval": 0.5
+        }
+      }
+    },
+    "Batteries to CyanHouse": {
+      "description": "Every 10 s: publish the charge of the wireless devices connected to this PC (headphones, mouse...) to CyanHouse",
+      "run": {
+        "linux": {
+          "entry": "",
+          "command": [
+            "/home/claudiociano/Documents/codebase/house_management/CyanManager/.venv/bin/python",
+            "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/bt_batteries/publish.py"
+          ],
+          "cwd": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/bt_batteries",
+          "elevated": false,
+          "process": "",
+          "args": []
+        }
+      },
+      "trigger": {
+        "linux": {
+          "script": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/bt_batteries/trigger.py",
+          "interval": 10.0
         }
       }
     }
