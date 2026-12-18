@@ -36,6 +36,7 @@ log = logging.getLogger(__name__)
 PORT = 36669
 SLEEP = "fake_sleep_0"
 WAKE_WAIT = 20.0        # seconds for the TV to answer after wake-on-LAN, before IR
+STATE_WAIT = 10.0       # seconds a new connection may go without the TV's state before it is opened anew
 
 
 class TvService(BaseService):
@@ -56,6 +57,8 @@ class TvService(BaseService):
         self._reachable = False
         self._sources: list[dict] | None = None   # the TV's inputs, asked once a connection while it is on ([]: no answer)
         self.why = ""                       # why it is "unknown"
+        self._since = 0.0                   # when the open connection was opened (monotonic)
+        self._silent = 0                    # connections in a row that never got a state
 
     @property
     def dir(self):
@@ -100,6 +103,7 @@ class TvService(BaseService):
             else:
                 self.why = ""
             self._tv = tv
+            self._since = time.monotonic()
             return tv
 
     def _close(self) -> None:
@@ -132,6 +136,16 @@ class TvService(BaseService):
             # asked until it answers, or the TV would stay "unknown" until it next changes.
             if tv is not None and not tv.state:
                 tv.get_state(timeout=3)
+            # Reached while it boots (a cold start), the TV takes the connection but never
+            # answers on it: still "unknown" once it is on. A new connection gets its state.
+            if tv is not None and not tv.state and time.monotonic() - self._since > STATE_WAIT:
+                self._silent += 1
+                (log.info if self._silent == 1 else log.debug)(
+                    "TV: no state %.0f s after connecting: connecting again", STATE_WAIT)
+                self._close()
+                return
+            if tv is not None and tv.state:
+                self._silent = 0
             if tv is not None and self._sources is None and self._describe(tv.state)["state"] == "on":
                 self._sources = self._parse_sources(tv.get_sources(timeout=3))
         except Exception as e:
