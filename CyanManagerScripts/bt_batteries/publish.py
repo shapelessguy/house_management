@@ -8,7 +8,8 @@ the last charge it had. Those last charges are kept in STATE between runs.
 
 On Windows the devices are the Bluetooth ones, with the charge Settings shows (windows_bt.py),
 the Poly headset behind a Poly BT700 USB adapter (poly_bt700.py), and the mouse behind the
-Logitech Lightspeed receiver, the G502 X PLUS (logitech_hidpp.py).
+Logitech Lightspeed receiver, the G502 X PLUS (logitech_hidpp.py). On Linux the AULA F99 Pro
+keyboard behind its 2.4G dongle is added too (aula_f99.py asks it), since UPower does not see it.
 
 Signs in like outlook_sync/cyan_calendar.py: CyanManager's .env (CYANHOUSE_URL, and
 user/token or INSTANCE_ID/INSTANCE_TOKEN).
@@ -72,10 +73,35 @@ def connected_devices() -> dict[str, int]:
             continue
         if info.get("present") == "no":
             continue
+        if info.get("native-path", "").startswith("hidpp_battery"):
+            continue            # the Logitech ones are read from the kernel below
         name = info.get("model") or info.get("native-path", "")
         try:
             found[name] = round(float(info["percentage"].rstrip("%").replace(",", ".")))
         except ValueError:
+            continue
+    found.update(logitech_kernel())
+    try:                      # the AULA keyboard behind its 2.4G dongle, which UPower misses
+        import aula_f99
+        found.update(aula_f99.connected_devices())
+    except Exception as e:
+        print(f"aula_f99: {type(e).__name__}: {e}", file=sys.stderr)
+    return found
+
+
+def logitech_kernel() -> dict[str, int]:
+    """{"Logitech <model>": percent} from the kernel's hidpp_battery_* (Linux), not UPower's:
+    a mouse plugged in by cable has a second entry (same serial) next to its receiver's, and
+    UPower then drops both; it also names one first by the bare model ("G502 X PLUS"). The
+    entry with status Unknown is the path the mouse is not on right now: skipped."""
+    found: dict[str, int] = {}
+    for d in sorted(Path("/sys/class/power_supply").glob("hidpp_battery_*")):
+        try:
+            if (d / "status").read_text().strip() == "Unknown":
+                continue
+            model = (d / "model_name").read_text().strip()
+            found[f"Logitech {model}"] = int((d / "capacity").read_text())
+        except (OSError, ValueError):
             continue
     return found
 

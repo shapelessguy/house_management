@@ -1,0 +1,5 @@
+# AULA F99 Pro's 2.4G dongle (3554:fa09): let the logged-in user read its vendor interface,
+# where the keyboard is asked for its charge (CyanManagerScripts/bt_batteries/aula_f99.py).
+# (ENV, not ATTRS: the interface number and the USB ids sit on different parent devices.)
+# Install: sudo cp 70-aula-f99.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger -s hidraw
+SUBSYSTEM=="hidraw", ENV{ID_USB_VENDOR_ID}=="3554", ENV{ID_USB_MODEL_ID}=="fa09", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
