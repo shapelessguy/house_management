@@ -52,6 +52,15 @@ class KdePower:
             raise RuntimeError("ddcutil is not installed: it turns single screens on and off")
         ddc.set_power(screens, on)
 
+    def inputs(self, screens: list[dict]) -> dict[str, dict]:
+        """{connector: {"current", "choices"}}: the inputs of those monitors that answer DDC/CI."""
+        return ddc.inputs(screens) if ddc.available() else {}
+
+    def set_input(self, screens: list[dict], connector: str, value: int) -> None:
+        if not ddc.available():
+            raise RuntimeError("ddcutil is not installed: it switches the monitors' inputs")
+        ddc.set_input(screens, connector, value)
+
     def input_idle(self) -> float | None:
         """Seconds since the last key, click or move; None if unknown."""
         return self._input.seconds()

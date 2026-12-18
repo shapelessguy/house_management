@@ -284,6 +284,15 @@ class FakePower:
     def monitors_on(self):
         return getattr(self, "screens_on", None)
 
+    def inputs(self, screens):
+        cur = getattr(self, "input_of", {})
+        return {s["connector"]: {"current": cur.get(s["connector"], 3),
+                                 "choices": [{"value": 1, "name": "VGA-1"}, {"value": 3, "name": "DVI-1"}]}
+                for s in screens}
+
+    def set_input(self, screens, connector, value):
+        self.input_of = {**getattr(self, "input_of", {}), connector: value}
+
     def session_locked(self):
         return getattr(self, "locked", False)
 

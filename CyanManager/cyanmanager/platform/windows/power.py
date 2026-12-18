@@ -141,6 +141,13 @@ class WindowsPower:
         else:
             PostMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)
 
+    def inputs(self, screens: list[dict]) -> dict[str, dict]:
+        """{connector: {"current", "choices"}}: the inputs of those monitors that answer DDC/CI."""
+        return ddc.inputs(screens)
+
+    def set_input(self, screens: list[dict], connector: str, value: int) -> None:
+        ddc.set_input(connector, value)
+
     def schedule_power(self, action: str, seconds: int) -> None:
         self.cancel_power()
         if action == "sleep":            # shutdown.exe has no sleep: our own countdown

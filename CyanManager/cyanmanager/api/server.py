@@ -387,12 +387,24 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         """The screens and the audio outputs, with their numbers and roles."""
         return cm.devices.describe()
 
+    @app.get("/api/devices/inputs")
+    def screen_inputs():
+        """{screen id: {"current": 3, "choices": [{"value": 3, "name": "DVI-1"}]}}: the monitors'
+        inputs, of those that answer DDC/CI."""
+        return cm.devices.inputs()
+
     @app.put("/api/devices/screens/{screen_id:path}")
     def screen_number(screen_id: str, body: dict):
         """{"number": 1} (or null): this screen is Screen 1, whoever was takes its old number;
         {"role": one of the screen roles, or null} (several screens may share one);
-        {"primary": true}: make it the primary screen now."""
+        {"primary": true}: make it the primary screen now;
+        {"input": 3}: the monitor to this input (DDC/CI's VCP 60: 1 VGA-1, 3 DVI-1, 15 DP-1...)."""
         try:
+            if "input" in body:
+                try:
+                    cm.devices.set_input(screen_id, body["input"])
+                except RuntimeError as e:
+                    raise HTTPException(status_code=502, detail=str(e))
             if body.get("primary"):
                 cm.set_primary([screen_id])
             if "number" in body:
@@ -406,6 +418,35 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(e))
         except ProfileError as e:
             raise HTTPException(status_code=400, detail=str(e))
+
+    @app.put("/api/devices/monitor-profiles/{name}")
+    def save_monitor_profile(name: str):
+        """The screens as they are now (the primary one, each monitor's input) saved as this
+        profile, new or again; its action is MONITORS_<NAME>."""
+        try:
+            return cm.devices.save_monitor_profile(name)
+        except ValueError as e:
+            raise bad(e)
+
+    @app.delete("/api/devices/monitor-profiles/{name}")
+    def delete_monitor_profile(name: str):
+        try:
+            return cm.devices.delete_monitor_profile(name)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+
+    @app.post("/api/devices/monitor-profiles/{name}/apply")
+    def apply_monitor_profile(name: str):
+        """Its primary screen, then each monitor's input."""
+        try:
+            cm.devices.apply_monitor_profile(name)
+            return cm.devices.describe()
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except (ValueError, ProfileError) as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except RuntimeError as e:
+            raise HTTPException(status_code=502, detail=str(e))
 
     @app.put("/api/devices/screen-roles")
     def screen_roles(body: dict):

@@ -15,6 +15,7 @@ import threading
 import time
 from ctypes import wintypes as W
 
+from ..common import ddc_inputs
 from . import win32
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,8 @@ def _api():
             "set": p(d, "SetVCPFeature", W.BOOL, W.HANDLE, ctypes.c_ubyte, W.DWORD),
             "read": p(d, "GetVCPFeatureAndVCPFeatureReply", W.BOOL, W.HANDLE, ctypes.c_ubyte, ctypes.c_void_p,
                       ctypes.POINTER(W.DWORD), ctypes.POINTER(W.DWORD)),
+            "caps_len": p(d, "GetCapabilitiesStringLength", W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD)),
+            "caps": p(d, "CapabilitiesRequestAndCapabilitiesReply", W.BOOL, W.HANDLE, ctypes.c_char_p, W.DWORD),
         }
     return _dxva2
 
@@ -138,3 +141,52 @@ def set_power(screens: list[dict], on: bool) -> None:
         _parallel(send, pending)
     for s, _ in pending:
         log.warning("DDC: screen %s (%s) did not turn on", s["connector"], s["name"])
+
+
+# ------------------------------------------------------------ inputs (VCP 60)
+
+_listed: dict[str, list[int]] = {}    # each screen's inputs from its capabilities: asked once
+
+
+def _read(h, code: int) -> int | None:
+    cur, top = W.DWORD(), W.DWORD()
+    return cur.value if _api()["read"](h, code, None, ctypes.byref(cur), ctypes.byref(top)) else None
+
+
+def _capabilities(h) -> str:
+    n = W.DWORD()
+    if not _api()["caps_len"](h, ctypes.byref(n)) or not n.value:
+        return ""
+    buf = ctypes.create_string_buffer(n.value)
+    return buf.value.decode("ascii", "replace") if _api()["caps"](h, buf, n.value) else ""
+
+
+def inputs(screens: list[dict]) -> dict[str, dict]:
+    """{connector: {"current": 3 or None, "choices": [{"value", "name"}]}} for those that answer."""
+    by_name, out = _hmonitors(), {}
+
+    def ask(s: dict) -> None:
+        conn = str(s.get("connector", ""))
+        h = by_name.get(conn.casefold())
+        if h is None:
+            return
+        with _Physical(h) as handles:
+            for ph in handles:
+                current = _read(ph, ddc_inputs.VCP_INPUT)
+                if current is None:
+                    continue
+                if conn not in _listed:
+                    _listed[conn] = ddc_inputs.from_capabilities(_capabilities(ph))
+                out[conn] = {"current": current, "choices": ddc_inputs.choices(_listed[conn], current)}
+                return
+    _parallel(ask, screens)
+    return out
+
+
+def set_input(connector: str, value: int) -> None:
+    h = _hmonitors().get(connector.casefold())
+    if h is None:
+        raise RuntimeError(f"{connector} is not among Windows' screens now")
+    with _Physical(h) as handles:
+        if not any([bool(_api()["set"](ph, ddc_inputs.VCP_INPUT, value)) for ph in handles]):
+            raise RuntimeError(f"the screen on {connector} does not answer DDC/CI")

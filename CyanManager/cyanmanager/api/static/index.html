@@ -305,7 +305,12 @@
   .role.add:hover, .role.add:focus-within { border-color: var(--cyan); }
   .role.add input { font: inherit; color: var(--text); background: none; border: 0; outline: none; padding: 0; width: 100%; }
   .role.add input::placeholder { color: var(--muted); }
+  .role .mp-line { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .role .mp-line b { color: var(--cyan); font-weight: 500; }
+  .role .mp-acts { display: flex; gap: 6px; margin-top: 8px; }
+  .role .mp-acts button { font-size: 12px; padding: 3px 10px; }
   .dvcols .group { flex: none; }
+  .dvcols .row > .dv-input { flex: none; }
   .dvcols .row > .tag, .dvcols .row > button { flex: none; margin: 0; }
   /* the volume levels' calibration: a chart (dB across, level up) beside its table */
   #dv-vol { margin-top: 28px; }
@@ -444,7 +449,9 @@
     <div class="dvcols">
       <div><h3>Screens</h3><div class="list" id="dv-screens"></div>
         <div class="dv-roles-head"><h3>Roles</h3><span class="meta">the desk's screens: SHUTDOWN_MONITORS turns them off, TURN_ON_MONITORS on</span></div>
-        <div class="dv-roles" id="dv-sroles"></div></div>
+        <div class="dv-roles" id="dv-sroles"></div>
+        <div class="dv-roles-head"><h3>Monitor profiles</h3><span class="meta">the primary screen and the monitors' inputs, saved as they are now: each one a hotkey action</span></div>
+        <div class="dv-roles" id="dv-mprofiles"></div></div>
       <div><h3>Audio outputs</h3><div class="list" id="dv-audio"></div>
         <div class="dv-roles-head"><h3>Roles</h3><span class="meta">each one a hotkey action that switches the sound to its output</span></div>
         <div class="dv-roles" id="dv-roles"></div></div>
@@ -1589,6 +1596,16 @@ function settingsRow(s) {
   return box;
 }
 let devices = null;
+// the monitors' inputs (DDC/CI): asked apart from the devices, each one takes a monitor a moment
+let dvInputs = {}, inputsAt = 0, inputsLoading = false;
+async function loadInputs(force = false) {
+  if (inputsLoading || (!force && Date.now() - inputsAt < 15000)) return;
+  inputsLoading = true;
+  try { const got = await api("GET", "/api/devices/inputs"), changed = JSON.stringify(got) !== JSON.stringify(dvInputs);
+        dvInputs = got; inputsAt = Date.now(); if (changed && view === "devices") renderDevices(); }
+  catch { inputsAt = Date.now(); }
+  finally { inputsLoading = false; }
+}
 function renderDevices() {
   if (!devices) return;
   const put = (kind, id, body, ok) => act(async () => { devices = await api("PUT", `/api/devices/${kind}/${encodeURIComponent(id)}`, body); }, ok);
@@ -1619,6 +1636,15 @@ function renderDevices() {
   for (const s of devices.screens) {
     const meta = s.connected ? `${s.connector} · ${s.width}×${s.height}` : "not connected";
     const ctl = document.createDocumentFragment();
+    const inp = dvInputs[s.id];
+    if (s.connected && inp) {     // the monitor's input: switched on choosing it
+      const sel = document.createElement("select"); sel.className = "dv-input"; sel.title = "The monitor's input (DDC/CI)";
+      sel.innerHTML = inp.choices.map((c) => `<option value="${c.value}"${c.value === inp.current ? " selected" : ""}>${esc(c.name)}</option>`).join("");
+      sel.onchange = () => { const v = +sel.value, nm = sel.selectedOptions[0].textContent;
+        act(async () => { await api("PUT", `/api/devices/screens/${encodeURIComponent(s.id)}`, { input: v });
+                          inp.current = v; inputsAt = Date.now(); }, `${s.name}: ${nm}`); };
+      ctl.append(sel);
+    }
     ctl.append(seg(sroles, s.role, (v) => put("screens", s.id, { role: v }, v ? `${s.name}: ${v}` : `${s.name}: no role`)),
       seg(nums, s.number, (v) => put("screens", s.id, { number: v }, v ? `${s.name}: Screen ${v}` : `${s.name}: no number`)));
     sc.appendChild(row(s.name, meta, !s.connected, s.primary, "primary", "Make primary",
@@ -1650,6 +1676,37 @@ function renderDevices() {
   $("#dv-newsrole").onkeydown = (e) => {
     const v = e.target.value.trim();
     if (e.key === "Enter" && v) putSRoles([...devices.screen_roles, v], `Role ${v} added`);
+  };
+
+  // the monitor profiles: the primary screen and each monitor's input, each one an action (MONITORS_GAMING)
+  const mpUrl = (n) => `/api/devices/monitor-profiles/${encodeURIComponent(n)}`;
+  const mpAct = (method, url, ok) => act(async () => { devices = await api(method, url); }, ok);
+  const scrLabel = (id, saved) => { const s = devices.screens.find((x) => x.id === id);
+    return s && s.connected ? `${s.connector}` : (saved?.name || id); };
+  const inName = (id, v) => (dvInputs[id]?.choices.find((c) => c.value === v)?.name) || `input ${v}`;
+  const mp = $("#dv-mprofiles");
+  mp.innerHTML = devices.monitor_profiles.map((p, i) => {
+    const lines = [];
+    if (p.primary) lines.push(`primary: <b>${esc(scrLabel(p.primary, p.screens?.[p.primary]))}</b>`);
+    for (const [id, v] of Object.entries(p.screens || {}))
+      if (v.input) lines.push(`${esc(scrLabel(id, v))}: <b>${esc(inName(id, v.input))}</b>`);
+    return `<div class="role"><div class="rn">${esc(p.name)}</div>
+      ${lines.map((l) => `<div class="mp-line">${l}</div>`).join("")}
+      <code title="The hotkey action that applies it">${esc(p.action)}</code>
+      <div class="mp-acts"><button data-mp-apply="${i}" title="Put the screens as this profile says">Apply</button>
+        <button data-mp-save="${i}" title="Save the screens as they are now in this profile">Save current</button></div>
+      <button class="x" data-mp-del="${i}" title="Remove the profile ${esc(p.name)}">✕</button></div>`;
+  }).join("") + `<label class="role add"><input id="dv-newmp" maxlength="32" placeholder="+ Save as a profile" title="A name (Enter): the primary screen and the inputs as they are now"></label>`;
+  const mpName = (b, key) => devices.monitor_profiles[+b.dataset[key]].name;
+  mp.querySelectorAll("[data-mp-apply]").forEach((b) => b.onclick = () => {
+    const n = mpName(b, "mpApply"); mpAct("POST", mpUrl(n) + "/apply", `Monitor profile ${n} applied`); inputsAt = 0; });
+  mp.querySelectorAll("[data-mp-save]").forEach((b) => b.onclick = () => {
+    const n = mpName(b, "mpSave"); mpAct("PUT", mpUrl(n), `Monitor profile ${n} saved`); });
+  mp.querySelectorAll("[data-mp-del]").forEach((b) => b.onclick = () => {
+    const n = mpName(b, "mpDel"); mpAct("DELETE", mpUrl(n), `Monitor profile ${n} removed`); });
+  $("#dv-newmp").onkeydown = (e) => {
+    const v = e.target.value.trim();
+    if (e.key === "Enter" && v) mpAct("PUT", mpUrl(v), `Monitor profile ${v} saved`);
   };
 
   // the roles an output can have: each one an action (SPEAKERS) that switches to its output
@@ -2064,7 +2121,7 @@ async function refresh(force = false) {
   if (drag || pendingCommit || committing) return;
   const gen = editGen;
   if (view === "devices") {
-    vlLoad(force);
+    vlLoad(force); loadInputs();
     try { const dv = await api("GET", "/api/devices"), seen = JSON.stringify(["devices", dv]);
           if (seen === lastSeen && !force) return;
           devices = dv; lastSeen = seen; renderDevices();

@@ -16,6 +16,8 @@ import subprocess
 import threading
 import time
 
+from ..common import ddc_inputs
+
 log = logging.getLogger(__name__)
 ON, OFF = "01", "04"            # D6: 1 on, 4 off (DPM off)
 # each call straight to the setting: no DDC check of the monitor, no MCCS version probe (both
@@ -112,3 +114,66 @@ def set_power(screens: list[dict], on: bool) -> None:
         pending = [b for b in pending if modes.get(b) != want]
     for b in pending:
         log.warning("DDC: the monitor on bus %s did not turn %s", b, "on" if on else "off")
+
+
+# ------------------------------------------------------------ inputs (VCP 60)
+
+_listed: dict[int, list[int]] = {}    # each bus's inputs from its capabilities: asked once
+
+
+def _natural(text: str) -> list:
+    return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", text)]
+
+
+def screen_buses(screens: list[dict]) -> dict[str, int]:
+    """{connector: bus} for these screens ({"connector", "name"}): by the connector where ddcutil
+    names a different one for each, else by model, identical monitors paired in order (the
+    lowest bus with the first connector: the NVIDIA driver numbers them so)."""
+    found = displays()
+    unique = {c for c in (d["connector"] for d in found) if c and sum(x["connector"] == c for x in found) == 1}
+    out: dict[str, int] = {}
+    for s in screens:
+        hit = next((d for d in found if d["connector"] in unique and d["connector"] == s["connector"]), None)
+        if hit:
+            out[s["connector"]] = hit["bus"]
+    left = [d for d in found if d["bus"] not in out.values()]
+    for model in {d["model"] for d in left if d["model"]}:
+        buses_ = sorted(d["bus"] for d in left if d["model"] == model)
+        same = sorted((s["connector"] for s in screens if s["connector"] not in out
+                       and model.casefold() in s["name"].casefold()), key=_natural)
+        out.update(zip(same, buses_))
+    return out
+
+
+def _inputs_listed(bus: int) -> list[int]:
+    if bus not in _listed:
+        out = _ddcutil("--bus", str(bus), "--skip-ddc-checks", "capabilities", "--verbose", timeout=20).stdout
+        m = re.search(r"Unparsed capabilities string:\s*(.*)", out)
+        _listed[bus] = ddc_inputs.from_capabilities(m.group(1)) if m else []
+    return _listed[bus]
+
+
+def inputs(screens: list[dict]) -> dict[str, dict]:
+    """{connector: {"current": 3 or None, "choices": [{"value", "name"}]}} for those that answer."""
+    by_conn = screen_buses(screens)
+    out: dict[str, dict] = {}
+
+    def ask(conn: str) -> None:
+        bus = by_conn[conn]
+        m = re.search(r"sl=0x([0-9a-fA-F]{2})", _ddcutil("--bus", str(bus), *FAST, "getvcp", "60", timeout=5).stdout)
+        if m:
+            current = int(m.group(1), 16)
+            out[conn] = {"current": current, "choices": ddc_inputs.choices(_inputs_listed(bus), current)}
+    _parallel(ask, list(by_conn))
+    return out
+
+
+def set_input(screens: list[dict], connector: str, value: int) -> None:
+    """The screen on this connector to this input; screens: every one connected (identical
+    monitors are told apart by their order)."""
+    bus = screen_buses(screens).get(connector)
+    if bus is None:
+        raise RuntimeError(f"the screen on {connector} does not answer DDC/CI")
+    r = _ddcutil("--bus", str(bus), *FAST, "--noverify", "setvcp", "60", f"0x{value:02x}", timeout=5)
+    if r.returncode:
+        raise RuntimeError(f"{connector}: {(r.stderr or r.stdout).strip() or 'ddcutil failed'}")

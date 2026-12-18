@@ -9,10 +9,14 @@ Kept in the profile as
                 "audio":   {"linux":   {<output id>: {"name": ..., "role": "speakers"}},
                             "windows": {<output id>: {...}}},
                 "roles":   ["speakers", "headphones", "tv"],
-                "screen_roles": ["desk", "cinema"]}
+                "screen_roles": ["desk", "cinema"],
+                "monitor_profiles": [{"name": "Gaming", "primary": <display id>,
+                                      "screens": {<display id>: {"name": ..., "input": 3}}}]}
 by id, so a screen or a pair of headphones not there now keeps its number or role (and is
 listed, not connected). A number, or an output's role, belongs to one device at a time: giving
 it to another swaps them. A screen role is shared: the desk is every screen on the desk.
+A monitor profile is the screens as they were when it was saved: which one was primary, and
+each monitor's input (DDC/CI); MONITORS_<NAME> puts them so again.
 
 A screen's id is what the monitor says it is, the same on every OS, so the screens are
 shared; an output's id is the OS's own (PipeWire's node, Windows' endpoint), so each OS
@@ -34,6 +38,12 @@ DEFAULT_ROLES = ("speakers", "headphones")
 DEFAULT_SCREEN_ROLES = ("desk", "cinema")
 DESK = "desk"           # the screens the monitors' actions turn off and on
 _ROLE = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,31}$")
+_PROFILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,31}$")
+
+
+def profile_action(name: str) -> str:
+    """The action that applies a monitor profile: "Gaming" -> MONITORS_GAMING."""
+    return "MONITORS_" + role_action(name)
 
 
 def role_action(role: str) -> str:
@@ -70,7 +80,9 @@ class Devices:
         audio = {k: dict(v) for k, v in audio.items() if isinstance(v, dict)} if isinstance(audio, dict) else {}
         out = {"screens": {k: dict(v) for k, v in (saved.get("screens") or {}).items() if isinstance(v, dict)},
                "audio": audio, "roles": list(roles) if isinstance(roles, list) else list(DEFAULT_ROLES),
-               "screen_roles": list(screen_roles) if isinstance(screen_roles, list) else list(DEFAULT_SCREEN_ROLES)}
+               "screen_roles": list(screen_roles) if isinstance(screen_roles, list) else list(DEFAULT_SCREEN_ROLES),
+               "monitor_profiles": [dict(p) for p in saved.get("monitor_profiles") or []
+                                    if isinstance(p, dict) and p.get("name")]}
         self._from_monitors_flag(out)
         self._from_screens_off(out)
         return out
@@ -123,7 +135,9 @@ class Devices:
 
     def describe(self) -> dict[str, Any]:
         return {"screens": self.screens(), "audio": self.audio(), "roles": self.roles(),
-                "screen_roles": self.screen_roles(), "has_audio": self.cm.platform.audio is not None}
+                "screen_roles": self.screen_roles(), "has_audio": self.cm.platform.audio is not None,
+                "monitor_profiles": [{**p, "action": profile_action(p["name"])}
+                                     for p in self._saved()["monitor_profiles"]]}
 
     # ------------------------------------------------------------ naming them
 
@@ -176,6 +190,97 @@ class Devices:
             return None
         return [{"connector": s["connector"], "name": s["name"]} for s in connected
                 if s["role"] == DESK and s["connector"]]
+
+    # ------------------------------------------------------------ the monitors' inputs (DDC/CI)
+
+    def _switcher(self):
+        """The platform's Power backend, if it switches the monitors' inputs."""
+        backend = self.cm.platform.backends.get("Power")
+        return backend if hasattr(backend, "set_input") else None
+
+    def _connected(self) -> list[dict]:
+        return [{"connector": d.connector, "name": d.name, "id": d.id} for d in self.cm.displays()]
+
+    def inputs(self) -> dict[str, dict]:
+        """{screen id: {"current": 3, "choices": [{"value": 3, "name": "DVI-1"}]}}: the connected
+        screens whose monitor answers DDC/CI (asked each time: they take a second)."""
+        backend, screens = self._switcher(), self._connected()
+        if backend is None or not screens:
+            return {}
+        found = backend.inputs([{"connector": s["connector"], "name": s["name"]} for s in screens])
+        return {s["id"]: found[s["connector"]] for s in screens if s["connector"] in found}
+
+    def set_input(self, screen_id: str, value: int) -> None:
+        backend = self._switcher()
+        if backend is None:
+            raise ValueError("this platform does not switch the monitors' inputs")
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 < value < 256:
+            raise ValueError("an input is a number from 1 to 255")
+        screens = self._connected()
+        hit = next((s for s in screens if s["id"] == screen_id), None)
+        if hit is None:
+            raise KeyError(f"no screen {screen_id!r} connected")
+        backend.set_input([{"connector": s["connector"], "name": s["name"]} for s in screens], hit["connector"], value)
+
+    # ------------------------------------------------------------ monitor profiles
+
+    def _profile(self, saved: dict, name: str) -> dict | None:
+        return next((p for p in saved["monitor_profiles"] if p["name"].casefold() == name.casefold()), None)
+
+    def save_monitor_profile(self, name: str) -> dict:
+        """The screens as they are now (the primary one, each monitor's input) kept as this profile:
+        a new one, or the one of this name again."""
+        name = str(name).strip()
+        if not _PROFILE.match(name):
+            raise ValueError(f"a profile's name is up to 32 letters, digits, spaces, - or _: {name!r}")
+        connected = [d for d in self.cm.displays()]
+        inputs = self.inputs()
+        profile = {"name": name, "primary": next((d.id for d in connected if d.primary), None),
+                   "screens": {d.id: {"name": d.name, **({"input": inputs[d.id]["current"]}
+                                                         if inputs.get(d.id, {}).get("current") else {})}
+                               for d in connected}}
+        with self._lock:
+            saved = self._saved()
+            old = self._profile(saved, name)
+            clash = next((p for p in saved["monitor_profiles"] if p is not old
+                          and profile_action(p["name"]) == profile_action(name)), None)
+            if clash:
+                raise ValueError(f"{clash['name']} already has the action {profile_action(name)}")
+            if old:
+                saved["monitor_profiles"][saved["monitor_profiles"].index(old)] = profile
+            else:
+                saved["monitor_profiles"].append(profile)
+            self._put(saved)
+        return self.describe()
+
+    def delete_monitor_profile(self, name: str) -> dict:
+        with self._lock:
+            saved = self._saved()
+            hit = self._profile(saved, name)
+            if hit is None:
+                raise KeyError(f"no monitor profile {name!r}")
+            saved["monitor_profiles"].remove(hit)
+            self._put(saved)
+        return self.describe()
+
+    def apply_monitor_profile(self, name: str) -> dict:
+        """Its primary screen first (a monitor switched to another input may leave the PC's
+        screens), then each monitor's input; screens not connected now are skipped."""
+        hit = self._profile(self._saved(), name)
+        if hit is None:
+            raise KeyError(f"no monitor profile {name!r}")
+        connected = {d.id: d for d in self.cm.displays()}
+        primary = hit.get("primary")
+        if primary in connected and not connected[primary].primary:
+            self.cm.set_primary([primary])
+        backend = self._switcher()
+        wanted = {i: v["input"] for i, v in (hit.get("screens") or {}).items() if v.get("input") and i in connected}
+        if backend is not None and wanted:
+            now = self.inputs()
+            for i, value in wanted.items():
+                if i in now and now[i]["current"] != value:
+                    self.set_input(i, value)
+        return hit
 
     def set_audio_role(self, output_id: str, role: str | None) -> dict:
         hit = next((o for o in self.audio() if o["id"] == output_id), None)
@@ -265,6 +370,9 @@ class Devices:
         numbers = sorted({v.get("number") for v in saved["screens"].values() if v.get("number")} | {1, 2})
         out += [Action(f"PRIMARY_SCREEN_{n}", f"Make screen {n} the primary display.",
                        lambda cm, a, n=n: self.make_primary(n)) for n in numbers]
+        out += [Action(profile_action(p["name"]), f"Monitor profile {p['name']}: its primary screen and inputs.",
+                       lambda cm, a, name=p["name"]: self.apply_monitor_profile(name))
+                for p in saved["monitor_profiles"]]
         return out
 
     # ------------------------------------------------------------ the old Devices service, Power's setting

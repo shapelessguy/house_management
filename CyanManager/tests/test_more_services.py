@@ -925,3 +925,60 @@ def test_media_player_names_read_well():
     from cyanmanager.platform.linux_kde.media import _pretty
     assert _pretty("Mozilla org.mozilla.firefox") == "Mozilla Firefox"
     assert _pretty("Spotify") == "Spotify"
+
+
+def test_the_page_switches_a_monitors_input(cm):
+    from fastapi.testclient import TestClient
+    from cyanmanager.api.server import create_app
+    a = cm.displays()[0]
+    c = TestClient(create_app(cm))
+    got = c.get("/api/devices/inputs").json()
+    assert got[a.id]["current"] == 3 and {x["name"] for x in got[a.id]["choices"]} == {"VGA-1", "DVI-1"}
+    assert c.put(f"/api/devices/screens/{a.id}", json={"input": 1}).status_code == 200
+    assert c.get("/api/devices/inputs").json()[a.id]["current"] == 1
+    assert c.put(f"/api/devices/screens/{a.id}", json={"input": "x"}).status_code == 400
+    assert c.put("/api/devices/screens/nobody", json={"input": 1}).status_code == 404
+
+
+def test_ddc_inputs_from_capabilities():
+    from cyanmanager.platform.common import ddc_inputs
+    caps = "(prot(monitor)vcp(04 10 14(04 05 08) 60(01 03 0F) D6(01 04))mccs_ver(2.2))"
+    assert ddc_inputs.from_capabilities(caps) == [1, 3, 15]
+    assert ddc_inputs.from_capabilities("(vcp(04 0C 14(04 05 08) 62 FF))") == []
+    assert [c["name"] for c in ddc_inputs.choices([], 3)][:2] == ["VGA-1", "DVI-1"]
+    assert ddc_inputs.choices([1, 3], 0x42)[-1]["name"] == "Input 0x42"
+
+
+def test_identical_monitors_are_paired_in_order(monkeypatch):
+    from cyanmanager.platform.linux_kde import ddc
+    found = [{"bus": 21, "connector": "DP-2", "model": "24N1A", "monitor": "HKC:24N1A:1"},
+             {"bus": 19, "connector": "DP-2", "model": "24N1A", "monitor": "HKC:24N1A:1"}]
+    monkeypatch.setattr(ddc, "displays", lambda refresh=False: found)
+    screens = [{"connector": "DP-4", "name": "HKC 24N1A"}, {"connector": "DP-2", "name": "HKC 24N1A"},
+               {"connector": "HDMI-A-3", "name": "HISENSE"}]
+    assert ddc.screen_buses(screens) == {"DP-2": 19, "DP-4": 21}
+
+
+def test_monitor_profiles_save_and_apply_the_screens(cm):
+    from fastapi.testclient import TestClient
+    from cyanmanager.api.server import create_app
+    a, b = cm.displays()[:2]
+    power = cm.platform.backends["Power"]
+    c = TestClient(create_app(cm))
+    cm.set_primary([b.id])
+    c.put(f"/api/devices/screens/{a.id}", json={"input": 1})
+    r = c.put("/api/devices/monitor-profiles/Gaming")
+    assert r.status_code == 200
+    p = r.json()["monitor_profiles"][0]
+    assert p["name"] == "Gaming" and p["action"] == "MONITORS_GAMING" and p["primary"] == b.id
+    assert p["screens"][a.id]["input"] == 1
+    cm.set_primary([a.id])
+    c.put(f"/api/devices/screens/{a.id}", json={"input": 3})
+    assert "MONITORS_GAMING" in cm.services.actions()
+    cm.services.run_action("MONITORS_GAMING")
+    assert next(d for d in cm.displays() if d.primary).id == b.id
+    assert power.input_of[a.connector] == 1
+    assert c.put("/api/devices/monitor-profiles/gaming").json()["monitor_profiles"][0]["name"] == "gaming"
+    assert c.put("/api/devices/monitor-profiles/!!").status_code == 400
+    assert c.delete("/api/devices/monitor-profiles/GAMING").json()["monitor_profiles"] == []
+    assert c.post("/api/devices/monitor-profiles/Gaming/apply").status_code == 404

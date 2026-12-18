@@ -14,6 +14,11 @@ class PowerBackend(Protocol):
         if None: standby, any input wakes them."""
         ...
 
+    # optional: a monitor's input (DDC/CI's VCP 60), for Devices; screens: every one connected
+    # ({"connector", "name"}), identical monitors told apart by their order
+    #   inputs(screens) -> {connector: {"current": 3, "choices": [{"value": 3, "name": "DVI-1"}]}}
+    #   set_input(screens, connector, value) -> None
+
     def session_locked(self) -> bool | None:
         """Whether the session is locked (the lock screen up); None if unknown."""
         ...
