@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ControlsInfo, follow, Sensors } from "../api";
+import createPlotlyComponent from "react-plotly.js/factory";
+import Plotly from "plotly.js-dist-min";
+import type { PlotParams } from "react-plotly.js";
+import { api, ControlsInfo, follow, SensorHistory, Sensors } from "../api";
 import { PcAudio, PcAudioState } from "../pcAudio";
-import { Key, useT } from "../i18n";
+import { Key, plotSeparators, useT } from "../i18n";
 import { inShell, NativePcAudio, send, useNative } from "../native";
 import { MousePad } from "./MousePad";
 import { Remotes } from "./Remotes";
@@ -146,6 +149,8 @@ export function ControlsPanel() {
   const [managerUp, setManagerUp] = useState<boolean | null>(null);
   // The room's sensors, from CyanHouse itself (on with the PC off too).
   const [sensors, setSensors] = useState<Sensors>({});
+  // The sensor row whose 24 h chart is open ("device/route"), if any.
+  const [sensorChart, setSensorChart] = useState<string | null>(null);
   // The desk strips' last on/off as CyanHouse sent it (IR: no real feedback); null: not known.
   const [stripsOn, setStripsOn] = useState<boolean | null>(null);
   // The UV lights' last command, as CyanHouse remembers it (no feedback either); null: not known.
@@ -400,7 +405,8 @@ export function ControlsPanel() {
           phone held sideways (styles.css). */}
       <div className="ctl-head">
       {volumeCard}
-      <SensorsRow sensors={sensors} />
+      <SensorsRow sensors={sensors} onOpen={setSensorChart} />
+      {sensorChart && <SensorChart which={sensorChart} onClose={() => setSensorChart(null)} />}
       <div className="ctl-modes">
         {/* One icon tab per mode. No ALL tab: ALL is simply "nothing selected" --
             click the selected tab again to deselect it and get back to everything. */}
@@ -521,8 +527,9 @@ const CO2_LEVELS = [1000, 1400];
 const co2Class = (v: unknown) =>
   typeof v !== "number" ? "" : v > CO2_LEVELS[1] ? " high" : v > CO2_LEVELS[0] ? " warn" : "";
 
-/** One line per board and route under the volume card: CO₂ 640 ppm · 💧 48.2 % · 🌡 21.5 °C. */
-function SensorsRow({ sensors }: { sensors: Sensors }) {
+/** One line per board and route under the volume card: CO₂ 640 ppm · 💧 48.2 % · 🌡 21.5 °C.
+ *  A click opens its last 24 h. */
+function SensorsRow({ sensors, onOpen }: { sensors: Sensors; onOpen: (key: string) => void }) {
   const readings = Object.entries(sensors).flatMap(([device, routes]) =>
     Object.entries(routes).filter(([, r]) => r.at).map(([route, r]) => ({ key: `${device}/${route}`, r })));
   if (readings.length === 0) return null;
@@ -532,6 +539,8 @@ function SensorsRow({ sensors }: { sensors: Sensors }) {
         const fields = Object.entries(r).filter(([f]) => !["at", "stale"].includes(f));
         return (
         <div key={key} className={"ctl-sensor" + (r.stale ? " stale" : "")} title={key + (r.at ? ` · ${r.at}` : "")}
+          role="button" tabIndex={0} onClick={() => onOpen(key)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(key); } }}
           style={{ gridTemplateColumns: `repeat(${fields.length}, 1fr)` }}>
           {fields.map(([f, v]) => {
               const [label, unit] = SENSOR_FIELDS[f] ?? [f, ""];
@@ -544,6 +553,109 @@ function SensorsRow({ sensors }: { sensors: Sensors }) {
         </div>
         );
       })}
+    </div>
+  );
+}
+
+const Plot = createPlotlyComponent(Plotly);
+const DAY_MS = 24 * 3600 * 1000;
+const FIELD_COLOR: Record<string, string> = { co2: "#5fd38d", humidity: "#4da3ff", temperature: "#ff9a4d" };
+// A gap longer than this between samples (the board was down) breaks the line.
+const STEP_S = 10; // as SENSORS_HISTORY_EVERY in api/config.py
+const GAP_S = 3 * STEP_S;
+// Each field's y axis, fixed (a field not listed scales to its values).
+const FIELD_RANGE: Record<string, [number, number]> = { co2: [500, 2500], humidity: [0, 100], temperature: [10, 45] };
+// The y axes' titles: words, as the emoji turn sideways there.
+const FIELD_TITLE: Record<string, Key> = { co2: "controls_sensor_co2", humidity: "controls_sensor_humidity", temperature: "controls_sensor_temperature" };
+const GRID = "#333";
+
+/** A sensor row's last 24 h, one sample every 10 s: one chart per field, sharing the time axis.
+ *  Fetched again after each new sample while open. Its ✕, a tap outside or Back closes it. */
+function SensorChart({ which, onClose }: { which: string; onClose: () => void }) {
+  const { t } = useT();
+  useBackToClose(onClose);
+  const [device, route] = which.split("/");
+  const [data, setData] = useState<SensorHistory[string][string] | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const load = () => api.sensorHistory(device, route)
+      .then((h) => { if (live) setData(h[device]?.[route] ?? null); })
+      .catch(() => { if (live) setData((d) => d ?? null); });
+    load();
+    // Just after each sample is written.
+    let timer: number;
+    const next = () => { timer = window.setTimeout(() => { load(); next(); }, STEP_S * 1000 - (Date.now() % (STEP_S * 1000)) + 1500); };
+    next();
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [device, route]);
+
+  const fields = data ? Object.keys(data).filter((f) => f !== "t") : [];
+  // Null where the samples stop for a while, so Plotly leaves a gap there.
+  const x: (Date | null)[] = [];
+  const ys: Record<string, (number | null)[]> = Object.fromEntries(fields.map((f) => [f, []]));
+  data?.t.forEach((s, i) => {
+    if (i > 0 && s - data.t[i - 1] > GAP_S) {
+      x.push(new Date((data.t[i - 1] + STEP_S) * 1000));
+      fields.forEach((f) => ys[f].push(null));
+    }
+    x.push(new Date(s * 1000));
+    fields.forEach((f) => ys[f].push(data[f][i]));
+  });
+  const now = Date.now();
+  const traces: PlotParams["data"] = fields.map((f, i) => {
+    const [label, unit] = SENSOR_FIELDS[f] ?? [f, ""];
+    return {
+      x, y: ys[f], type: "scatter", mode: "lines", name: label, connectgaps: false,
+      line: { color: FIELD_COLOR[f] ?? "#ccc", width: 1.6 },
+      xaxis: "x", yaxis: i === 0 ? "y" : `y${i + 1}`,
+      hovertemplate: `%{y}${unit}<extra>${label}</extra>`,
+    };
+  });
+  const layout: Partial<PlotParams["layout"]> = {
+    autosize: true,
+    margin: { l: 56, r: 16, t: 8, b: 36 },
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    font: { color: "#bbb" },
+    separators: plotSeparators(),
+    showlegend: false,
+    hovermode: "x unified",
+    hoverlabel: { bgcolor: "#1c2029", bordercolor: "#2a2f3a", font: { color: "#e6e6e6" } },
+    grid: { rows: Math.max(1, fields.length), columns: 1, pattern: "coupled", ygap: 0.12 },
+    // No zoom or pan: every new sample redraws the chart, which would undo them.
+    dragmode: false,
+    xaxis: { type: "date", range: [new Date(now - DAY_MS), new Date(now)], gridcolor: GRID, tickformat: "%H:%M", fixedrange: true,
+      showspikes: false }, // no dashed line down the charts on hover
+    // A frame round each chart: its top and bottom are the range's ends, where no grid line is drawn.
+    shapes: fields.map((_, i) => ({
+      type: "rect", xref: "x domain", yref: `${i === 0 ? "y" : `y${i + 1}`} domain`,
+      x0: 0, x1: 1, y0: 0, y1: 1, line: { color: GRID, width: 1 }, layer: "below",
+    })) as PlotParams["layout"]["shapes"],
+    ...Object.fromEntries(fields.map((f, i) => {
+      const [label, unit] = SENSOR_FIELDS[f] ?? [f, ""];
+      return [i === 0 ? "yaxis" : `yaxis${i + 1}`,
+        { title: { text: (FIELD_TITLE[f] ? t(FIELD_TITLE[f]) : label) + (unit ? ` (${unit.trim()})` : "") },
+          gridcolor: GRID, zeroline: false, automargin: true, fixedrange: true,
+          ...(FIELD_RANGE[f] ? { range: FIELD_RANGE[f], autorange: false } : {}) }];
+    })),
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal sensor-chart" onClick={(e) => e.stopPropagation()}>
+        <div className="fin-sheet-head">
+          <h4>{which} · {t("controls_sensors_24h")}</h4>
+          <button className="ghost icon-only" title={t("close")} aria-label={t("close")} onClick={onClose}>
+            <Icon name="close" size={16} className="" />
+          </button>
+        </div>
+        <div className="sensor-chart-body">
+          {data === undefined ? null : fields.length === 0 || data!.t.length === 0
+            ? <p className="muted small">{t("controls_sensors_no_history")}</p>
+            : <Plot data={traces} layout={layout as PlotParams["layout"]} config={{ displayModeBar: false }}
+                    style={{ position: "absolute", inset: 0 }} useResizeHandler />}
+        </div>
+      </div>
     </div>
   );
 }

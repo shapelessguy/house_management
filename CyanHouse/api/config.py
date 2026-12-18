@@ -270,6 +270,9 @@ MOUSE_WS_URL = f"ws://{CONTROLS_FN_HOST}:{CONTROLS_FN_PORT}/ws" if CONTROLS_FN_H
 AUDIO_WS_URL = f"ws://{CONTROLS_FN_HOST}:{CONTROLS_FN_PORT}/ws/audio" if CONTROLS_FN_HOST else ""
 # Seconds between two readings of the ESP32 boards' sensors (api/services/sensors.py).
 SENSORS_EVERY = float(os.environ.get("SENSORS_EVERY", "2"))
+# The sensors' history: one sample every SENSORS_HISTORY_EVERY s (on :00, :10, ...), the last 24 h kept.
+SENSORS_HISTORY_EVERY = int(os.environ.get("SENSORS_HISTORY_EVERY", "10"))
+SENSORS_DB = Path(os.environ.get("SENSORS_DB", API_DATA_DIR / "sensors.db"))
 
 # ── qBittorrent ────────────────────────────────────────────────────────────
 # Its Web UI, served to the Media panel through /api/qbt/ (api/routers/qbt.py)

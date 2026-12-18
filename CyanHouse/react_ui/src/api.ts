@@ -195,6 +195,9 @@ export type SensorReading = Record<string, number | string | boolean | null> & {
   stale: boolean;
 };
 export type Sensors = Record<string, Record<string, SensorReading>>;
+/** The sensors' last 24 h (/api/controls/sensors/history), one sample a minute:
+ *  device -> route -> "t" (epoch seconds) and one value list per field, as long as "t". */
+export type SensorHistory = Record<string, Record<string, { t: number[] } & Record<string, (number | null)[]>>>;
 
 export interface ControlsInfo {
   volume?: number;
@@ -1131,6 +1134,8 @@ export const api = {
 
   // ── controls (CC) — thin proxy to the CyanControls RoomServer services ──
   controlInfo: () => f("/api/controls/info").then(j<ControlsInfo>),
+  sensorHistory: (device: string, route: string) =>
+    f(`/api/controls/sensors/history?${new URLSearchParams({ device, route })}`).then(j<SensorHistory>),
   controlRoom: (topic: string, command: string, extra?: Record<string, unknown>) =>
     f(`/api/controls/room/${topic}`, {
       method: "POST",

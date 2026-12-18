@@ -15,6 +15,7 @@ users too (CyanManager/api_auth.py).
     POST /api/controls/voices/{name} ->  {CONTROLS_FN_URL}/voices/{name}/play
     GET  /api/controls/info          ->  {CONTROLS_FN_URL}/info
     GET  /api/controls/sensors       ->  the ESP32 boards' sensor data (api/services/sensors.py)
+    GET  /api/controls/sensors/history -> their last 24 h, one sample every 10 s (sensors.history())
     GET  /api/controls/strips        ->  {"on": the desk strips' last on/off sent, or null,
                                           "uv": the UV lights' "on" | "off" | "auto", or null} (room.py)
     GET  /api/controls/users         ->  who the fn service lets in (users())
@@ -183,6 +184,14 @@ async def sensor_data(request: Request, since: str | None = None, wait: float = 
     async def read():
         return sensors.snapshot()
     return await longpoll.hold(request, read, since, wait)
+
+
+@router.get("/sensors/history")
+async def sensor_history(device: str | None = None, route: str | None = None):
+    """The last 24 h of sensor samples, one every 10 s: {device: {route: {"t": [epoch s],
+    field: [value | null]}}}, narrowed by `device` / `route`. The controls permission,
+    as the whole router."""
+    return await run_in_threadpool(sensors.history, device, route)
 
 
 @router.get("/strips")
