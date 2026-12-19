@@ -7,6 +7,7 @@ import { usePhone } from "../narrow";
 import { CatTree, CategoryCards, CategorySelect, FinSheet, FormButtons, useCategoryTree } from "./CategoryTree";
 import { Floating } from "./Floating";
 import { Icon, IconName } from "./icons";
+import { Avatar, UserName } from "../Avatar";
 import { CatIcon, IconPicker } from "./IconPicker";
 
 const CHOSEN_KEY = "home.apartment";
@@ -239,7 +240,7 @@ function ApartmentSettings({ apartment, onClose, onChanged, onTasks }: {
         {members.length === 0 && <p className="muted small apt-empty-row">{t("apt_no_members")}</p>}
         {members.map((u) => (
           <div key={u} className="settings-row apt-row">
-            <span>{u}</span>
+            <UserName name={u} size={28} />
             <button className="ghost icon-btn" title={t("apt_remove", { name: u })} aria-label={t("apt_remove", { name: u })}
                     disabled={busy} onClick={() => setMembers(members.filter((m) => m !== u))}>
               <Icon name="close" size={16} className="apt-icon" />
@@ -783,7 +784,7 @@ function Stats({ apartment }: { apartment: Apartment }) {
       </div>
       {rows.map((r) => (
         <div key={r.user} className="apt-stat-row">
-          <span className="apt-stat-name">{r.user}</span>
+          <UserName name={r.user} size={28} className="apt-stat-name" />
           <span className="apt-stat-bar"><span style={{ width: `${(r[period].effort / top) * 100}%` }} /></span>
           <span className="apt-stat-num" title={t("apt_stat_effort")}>{r[period].effort}<span className="apt-star-on">★</span></span>
           <span className="apt-stat-num muted" title={t("apt_stat_claims")}>{r[period].claims}<Icon name="check" size={12} className="apt-icon" /></span>
@@ -977,6 +978,7 @@ function Expenses({ apartment }: { apartment: Apartment }) {
     if (e.day !== day) { day = e.day; out.push(<h5 key={"d" + day} className={"apt-group" + (out.length ? "" : " apt-group-first")}>{dayOf(day)}</h5>); }
     out.push(
       <button key={e.id} className={"apt-exp-row" + (e.paid_back_at ? " paid" : "")} onClick={() => setOpen(e)}>
+        <span className="apt-exp-who" title={e.user}><Avatar name={e.user} size={32} /></span>
         <span className="apt-claim-what">
           <b>{e.items.map((i) => i.name).join(", ")}</b>
           <small className="muted">{e.user} · {tn("apt_exp_items", e.items.length)}</small>

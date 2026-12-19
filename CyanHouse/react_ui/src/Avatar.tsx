@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { api } from "./api";
+import { api, useAvatars } from "./api";
 import { useT } from "./i18n";
 import { Icon } from "./panels/icons";
 
@@ -18,7 +18,11 @@ function hue(name: string): number {
   return h;
 }
 
-export function Avatar({ name, url, size = 36 }: { name: string; url?: string | null; size?: number }) {
+/** `url`: their picture, or null for the initials; left out, it is looked
+ *  up by name (everyone's pictures, api.ts's useAvatars). */
+export function Avatar({ name, url: given, size = 36 }: { name: string; url?: string | null; size?: number }) {
+  const all = useAvatars();
+  const url = given === undefined ? all[name] : given;
   const [broken, setBroken] = useState<string | null>(null);
   const style = { width: size, height: size, fontSize: size * 0.4 };
   if (url && broken !== url) {
@@ -27,7 +31,17 @@ export function Avatar({ name, url, size = 36 }: { name: string; url?: string | 
   return (
     <span className="avatar avatar-initials" aria-label={name} role="img"
           style={{ ...style, background: `hsl(${hue(name)} 45% 38%)` }}>
-      {initials(name)}
+      <span className="avatar-letters">{initials(name)}</span>
+    </span>
+  );
+}
+
+/** A small picture and the name beside it, wherever other people are listed. */
+export function UserName({ name, size = 24, className = "" }: { name: string; size?: number; className?: string }) {
+  return (
+    <span className={"user-name " + className} title={name}>
+      <Avatar name={name} size={size} />
+      <span className="user-name-text">{name}</span>
     </span>
   );
 }

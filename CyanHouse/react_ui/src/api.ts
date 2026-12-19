@@ -1,5 +1,5 @@
 import type { VaultFile } from "./vault";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { onAuthFailed } from "./auth";
 import { translate } from "./i18n";
 import { ApiError, apiError, serverText } from "./serverText";
@@ -993,6 +993,8 @@ export const api = {
   financeDelete: (kind: FinKind, id: number) =>
     f(`/api/finance/${kind}/${id}`, { method: "DELETE" }).then(j<FinSnapshot>),
   me: () => f("/api/me").then(j<Me>),
+  /** Every user's picture that is set, by name (the rest: their initials). */
+  avatars: () => f("/api/avatars").then(j<Record<string, string>>),
   /** A user's picture (base64), or null: back to the initials. Theirs, or anyone's for an admin. */
   setAvatar: (name: string, image: string | null) =>
     f(`/api/avatar/${encodeURIComponent(name)}`,
@@ -1533,6 +1535,17 @@ export function sees(visible: string[] | null, id: string): boolean {
   return visible === null || visible.includes(id);
 }
 
+/** Everyone's pictures by name (Avatar.tsx), asked again whenever the users
+ *  change (useVisibility) or one is set here. */
+let avatars: Record<string, string> = {};
+const avatarSubs = new Set<() => void>();
+export function refreshAvatars(): void {
+  api.avatars().then((m) => { avatars = m; avatarSubs.forEach((f) => f()); }, () => {});
+}
+export function useAvatars(): Record<string, string> {
+  return useSyncExternalStore((f) => { avatarSubs.add(f); return () => avatarSubs.delete(f); }, () => avatars);
+}
+
 export function useVisibility(): {
   visible: string[] | null;
   loaded: boolean;
@@ -1556,6 +1569,8 @@ export function useVisibility(): {
           setVisible(me.visible_panels);
           setPermissions(me.permissions || {});
           setAvatar(me.avatar ?? null);
+          // Everyone's pictures, with the users' version as /api/me.
+          refreshAvatars();
           setLoaded(true);
           // The Android shell's background work follows the tabs too: no
           // calendar tab, no alarm watching (AlarmService.kt).

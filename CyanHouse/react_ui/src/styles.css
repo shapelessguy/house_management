@@ -154,10 +154,20 @@ html:not(.phone) .switcher:not(.compact) > button.whoami-btn {
 .switcher > button.whoami-btn:focus { outline: none; }
 .switcher > button.whoami-btn:focus-visible .avatar { box-shadow: 0 0 0 2px var(--text); }
 .avatar {
-  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
-  border-radius: 50%; object-fit: cover; overflow: hidden;
-  color: #fff; font-weight: 600; letter-spacing: 0.02em; line-height: 1; user-select: none;
+  display: inline-grid; place-items: center; flex: 0 0 auto; box-sizing: border-box;
+  margin: 0; padding: 0; border-radius: 50%; object-fit: cover; overflow: hidden;
+  color: #fff; font-weight: 600; letter-spacing: 0; text-indent: 0; text-align: center;
+  text-transform: none; line-height: 1; user-select: none;
 }
+/* The letters as a block exactly as tall as the capitals (not the font's
+   line box, whose middle is off theirs): the circle centres the letters
+   themselves. Only on a block of its own, not on the circle. */
+.avatar-letters { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
+/* A picture and a name, a row of a list: the name cut short, not the picture. */
+.user-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.user-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.user-name-small { gap: 6px; }
+.apt-exp-who { display: inline-flex; flex: 0 0 auto; }
 /* The picture at the top of Settings (and of a user's admin page): tap it to change it. */
 .avatar-editor { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0 8px; }
 .avatar-editor-pic { position: relative; padding: 0; border: 0; border-radius: 50%; background: transparent; }

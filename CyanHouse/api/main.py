@@ -362,6 +362,14 @@ class NewAvatar(BaseModel):
 
 # The picture in the bar: any signed-in user sees anyone's (the admin page
 # and the apartment show others'); only they themselves or an admin change it.
+@app.get("/api/avatars", tags=["meta"])
+def get_avatars(user: str = Depends(require_user)):
+    """Every user's picture that is set, {name: URL}: the names beside them
+    in the Apartment and the sharing dialog. Whoever is missing has initials."""
+    return {name: url for name, u in USERS.items()
+            if (url := users_db.avatar_url(name, u.get("avatar_at")))}
+
+
 @app.get("/api/avatar/{name}", tags=["meta"])
 def get_avatar(name: str, user: str = Depends(require_user)):
     data = users_db.avatar(name)
