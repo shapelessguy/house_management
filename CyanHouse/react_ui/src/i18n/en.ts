@@ -135,6 +135,7 @@ export const en = {
   sign_out: "Sign out",
   avatar_change: "Change picture",
   avatar_remove: "Remove picture",
+  avatar_remove_ask: "Remove {name}'s picture? Their initials show instead.",
   no_panels: "No panels available for this account.",
   username: "Username",
   token: "Token",

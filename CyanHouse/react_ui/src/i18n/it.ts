@@ -133,6 +133,7 @@ export const it: Dict = {
   sign_out: "Esci",
   avatar_change: "Cambia immagine",
   avatar_remove: "Rimuovi immagine",
+  avatar_remove_ask: "Rimuovere l'immagine di {name}? Al suo posto le iniziali.",
   no_panels: "Nessun pannello disponibile per questo account.",
   username: "Nome utente",
   token: "Token",

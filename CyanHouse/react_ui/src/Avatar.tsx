@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { api, useAvatars } from "./api";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { useT } from "./i18n";
 import { Icon } from "./panels/icons";
 
@@ -77,6 +78,8 @@ export function AvatarEditor({ name, url, onChange, size = 88 }: {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Removing asks first: the link is small and easy to hit by mistake.
+  const [askRemove, setAskRemove] = useState(false);
   const save = async (image: string | null) => {
     setBusy(true);
     setError("");
@@ -103,11 +106,15 @@ export function AvatarEditor({ name, url, onChange, size = 88 }: {
       }} />
       <b className="avatar-editor-name">{name}</b>
       {url && (
-        <button type="button" className="ghost avatar-editor-remove" disabled={busy} onClick={() => save(null)}>
+        <button type="button" className="ghost avatar-editor-remove" disabled={busy} onClick={() => setAskRemove(true)}>
           {t("avatar_remove")}
         </button>
       )}
       {error && <p className="error small">{error}</p>}
+      {askRemove && (
+        <ConfirmDialog danger message={t("avatar_remove_ask", { name })} yesLabel={t("avatar_remove")}
+                       onNo={() => setAskRemove(false)} onYes={() => { setAskRemove(false); save(null); }} />
+      )}
     </div>
   );
 }
