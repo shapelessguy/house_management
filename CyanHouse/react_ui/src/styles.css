@@ -268,6 +268,9 @@ html.phone .apt-task-badge .apt-repeat { display: none; }
 .apt-claim-what > b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apt-claim-row .icon-btn { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); }
 .apt-claim-gap { width: 36px; flex: none; }
+.apt-claim-row .icon-btn.apt-down { width: auto; min-width: 36px; gap: 3px; grid-auto-flow: column; padding: 0 6px; }
+.apt-claim-row .icon-btn.apt-down.mine { color: #ff7b72; }
+.apt-down > span { font-size: 0.8rem; }
 html.phone .apt-claim { width: 44px; height: 40px; padding: 0; justify-content: center; }
 html.phone .apt-claim > span { display: none; }
 /* The Apartment's own menu: tabs on top (wide), a bar at the bottom (phone). */

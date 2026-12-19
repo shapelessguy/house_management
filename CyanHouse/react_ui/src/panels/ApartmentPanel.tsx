@@ -672,6 +672,15 @@ function History({ apartment, manager }: { apartment: Apartment; manager: boolea
       setClaims((list) => list?.filter((x) => x.id !== c.id) ?? null);
     } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
+  // Anyone's thumbs down on a done task: pressed again, taken back.
+  const down = async (c: AptClaim) => {
+    setBusy(true);
+    setError("");
+    try {
+      const n = await api.downAptClaim(apartment.id, c.id, !c.my_down);
+      setClaims((list) => list?.map((x) => (x.id === n.id ? n : x)) ?? null);
+    } catch (e) { setError(errText(e)); } finally { setBusy(false); }
+  };
 
   if (!claims) return error ? <p className="error">{error}</p> : <p className="muted">{t("loading")}</p>;
   // A task's latest claim (the list is newest first): the one that can be taken back.
@@ -699,7 +708,12 @@ function History({ apartment, manager }: { apartment: Apartment; manager: boolea
           <b>{c.task_name}</b>
           <small className="muted">{c.user} · {new Date(c.claimed_at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}</small>
         </span>
-        {c.effort > 0 && <EffortValue value={c.effort} />}
+        {(c.effort > 0 || c.downs > 0) && <EffortValue value={c.effort} />}
+        <button className={"ghost icon-btn apt-down" + (c.my_down ? " mine" : "")} disabled={busy}
+                title={t(c.my_down ? "apt_down_undo" : "apt_down")} aria-label={t(c.my_down ? "apt_down_undo" : "apt_down")}
+                aria-pressed={c.my_down} onClick={() => down(c)}>
+          <Icon name="thumbDown" size={16} className="apt-icon" />{c.downs > 0 && <span>{c.downs}</span>}
+        </button>
         {latest.has(c.id) && (c.user === me || manager) ? (
           <button className="ghost icon-btn" title={t("apt_unclaim")} aria-label={t("apt_unclaim")} disabled={busy}
                   onClick={() => undo(c)}>

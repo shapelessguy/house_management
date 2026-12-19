@@ -318,6 +318,8 @@ export interface AptTask {
 /** A task done: who, when (local time), and its effort then. */
 export interface AptClaim {
   id: number; task_id: number | null; task_name: string; task_icon: string; user: string; claimed_at: string; effort: number;
+  /** Thumbs down given to it (each cuts its stars: ½, ¼, then none); my_down: one of them is this user's. */
+  downs: number; my_down: boolean;
 }
 export interface AptBoard {
   tasks: AptTask[]; claims: AptClaim[]; me: string;
@@ -1083,6 +1085,9 @@ export const api = {
     f(`/api/apartment/apartments/${apt}/claims`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ids }) }).then(j<AptBoard>),
   claimAptTask: (apt: number, id: number) =>
     f(`/api/apartment/apartments/${apt}/tasks/${id}/claim`, { method: "POST" }).then(j<AptBoard>),
+  downAptClaim: (apt: number, claim: number, down: boolean) =>
+    f(`/api/apartment/apartments/${apt}/claims/${claim}/down`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ down }) })
+      .then(j<AptClaim>),
   undoAptClaim: (apt: number, claim: number) =>
     f(`/api/apartment/apartments/${apt}/claims/${claim}`, { method: "DELETE" }).then(j<AptBoard>),
   aptShopping: (apt: number, all = false) =>

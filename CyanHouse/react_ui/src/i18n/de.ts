@@ -95,6 +95,8 @@ export const de: Dict = {
   apt_stat_claims: "Erledigte Aufgaben",
   apt_claim: "Erledigt",
   apt_unclaim: "Zurücknehmen",
+  apt_down: "Daumen runter: nicht gut gemacht",
+  apt_down_undo: "Daumen runter zurücknehmen",
   apt_due_today: "Heute",
   apt_due_tomorrow: "Morgen",
   apt_yesterday: "Gestern",

@@ -245,6 +245,17 @@ def undo_claim(apartment_id: int, claim_id: int, user: str = Depends(require_use
         return apartment.undo_claim(conn, user, apartment_id, claim_id)
 
 
+class DownIn(BaseModel):
+    down: bool
+
+
+@router.put("/apartments/{apartment_id}/claims/{claim_id}/down")
+def down_claim(apartment_id: int, claim_id: int, body: DownIn, user: str = Depends(require_user)):
+    """This user's thumbs down on a claim (down false: taken back)."""
+    with apartment.connect() as conn:
+        return apartment.down_claim(conn, user, apartment_id, claim_id, body.down)
+
+
 # ── shopping ───────────────────────────────────────────────────────────────
 # Each answers with the apartment's shopping list as it is now.
 
