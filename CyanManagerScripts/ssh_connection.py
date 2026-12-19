@@ -11,9 +11,12 @@ Opening it needs the FIDO USB key: a desktop notification says to touch it, othe
 say how it went and when it closes. Only if the key wants a PIN (or a passphrase)
 does a dialog ask for it. From a terminal, the prompts are in the terminal instead.
 
+Unplugging the FIDO key closes the connection (checked every second).
+
     ssh_connection.py           open it and stay with it (one already open: stay with that one)
     ssh_connection.py --close   close it (the running script then ends)
 """
+import glob
 import os
 import shutil
 import signal
@@ -23,7 +26,7 @@ import time
 
 HOST = "cyanserver"
 DIALOG = "/usr/bin/ksshaskpass"
-POLL = 3          # seconds between looks at the connection
+POLL = 1          # seconds between looks at the connection and the key
 OPEN_WAIT = 120   # seconds given to touch the key (and type a PIN)
 
 
@@ -42,6 +45,19 @@ def notify(text: str, urgent: bool = False) -> None:
         return
     subprocess.run(["notify-send", "-a", "CyanManager", "-i", "network-connect",
                     *(["-u", "critical"] if urgent else []), "SSH cyanserver", text])
+
+
+def key_plugged() -> bool:
+    """A FIDO key is plugged in: a hidraw device whose report descriptor opens with
+    the FIDO usage page (0xF1D0), whatever the key's maker."""
+    for path in glob.glob("/sys/class/hidraw/hidraw*/device/report_descriptor"):
+        try:
+            with open(path, "rb") as f:
+                if f.read(3) == b"\x06\xd0\xf1":
+                    return True
+        except OSError:
+            pass
+    return False
 
 
 def is_open() -> bool:
@@ -119,8 +135,15 @@ def main() -> int:
                 time.sleep(0.5)
             notify(f"Connected to {HOST}: open until this is stopped.")
 
+        had_key = key_plugged()
         while (master.poll() is None) if master else is_open():
             time.sleep(POLL)
+            if key_plugged():
+                had_key = True
+            elif had_key:
+                # the key was unplugged: drop the connection
+                notify(f"USB key unplugged: closing the connection to {HOST}.", urgent=True)
+                raise Stop
         notify(f"The connection to {HOST} closed.")
         return 0
     except Stop:
