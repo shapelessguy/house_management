@@ -95,6 +95,7 @@ export const it: Dict = {
   apt_stat_claims: "Compiti fatti",
   apt_claim: "Fatto",
   apt_unclaim: "Annulla",
+  apt_unclaim_ask: "Annullare {name} di {who}?",
   apt_down: "Pollice verso: fatto male",
   apt_down_undo: "Togli il pollice verso",
   apt_due_today: "Oggi",

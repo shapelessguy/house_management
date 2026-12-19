@@ -97,6 +97,7 @@ export const en = {
   apt_stat_claims: "Tasks done",
   apt_claim: "Claim",
   apt_unclaim: "Take back",
+  apt_unclaim_ask: "Take back {name} by {who}?",
   apt_down: "Thumbs down: not done well",
   apt_down_undo: "Take back your thumbs down",
   apt_due_today: "Today",

@@ -650,6 +650,8 @@ function History({ apartment, manager }: { apartment: Apartment; manager: boolea
   const [what, setWhat] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The claim whose X was pressed: taken back once confirmed.
+  const [askUndo, setAskUndo] = useState<AptClaim | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -717,7 +719,7 @@ function History({ apartment, manager }: { apartment: Apartment; manager: boolea
         </button>
         {latest.has(c.id) && (c.user === me || manager) ? (
           <button className="ghost icon-btn" title={t("apt_unclaim")} aria-label={t("apt_unclaim")} disabled={busy}
-                  onClick={() => undo(c)}>
+                  onClick={() => setAskUndo(c)}>
             <Icon name="close" size={16} className="apt-icon" />
           </button>
         ) : <span className="apt-claim-gap" />}
@@ -739,6 +741,12 @@ function History({ apartment, manager }: { apartment: Apartment; manager: boolea
       </div>
       {error && <p className="error small">{error}</p>}
       {shown.length === 0 ? <p className="muted">{t("apt_history_none")}</p> : out}
+      {askUndo && (
+        <ConfirmDialog danger yesLabel={t("apt_unclaim")}
+                       message={t("apt_unclaim_ask", { name: askUndo.task_name, who: askUndo.user })}
+                       onNo={() => setAskUndo(null)}
+                       onYes={() => { const c = askUndo; setAskUndo(null); undo(c); }} />
+      )}
       {more && <button className="ghost apt-more" onClick={() => setAll(true)}>{t("apt_load_more")}</button>}
     </div>
   );
