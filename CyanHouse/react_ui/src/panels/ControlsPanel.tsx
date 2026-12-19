@@ -633,15 +633,24 @@ const FIELD_COLOR: Record<string, string> = { co2: "#5fd38d", humidity: "#4da3ff
 // A gap longer than this between samples (the board was down) breaks the line.
 const STEP_S = 10; // as SENSORS_HISTORY_EVERY in api/config.py
 const GAP_S = 3 * STEP_S;
-// Each field's y axis, fixed (a field not listed scales to its values).
+// Each field's y axis while there is nothing to fit it to (a field not listed scales to its values).
 const FIELD_RANGE: Record<string, [number, number]> = { co2: [500, 3000], humidity: [0, 100], temperature: [10, 45] };
 // CO₂'s top follows the day: 3000 while it stays under 2500, else its highest, rounded up to 500.
 const CO2_STEP = 500;
+// Humidity and temperature fit the day: its lowest rounded down, its highest rounded up, by these.
+const FIT_STEP: Record<string, number> = { humidity: 10, temperature: 5 };
 function fieldRange(f: string, values: (number | null)[]): [number, number] | undefined {
   const r = FIELD_RANGE[f];
-  if (f !== "co2" || !r) return r;
-  const high = Math.max(0, ...values.filter((v): v is number => v != null));
-  return high < 2500 ? r : [r[0], Math.max(r[1], Math.ceil(high / CO2_STEP) * CO2_STEP)];
+  const seen = values.filter((v): v is number => v != null);
+  if (!r || !seen.length) return r;
+  const low = Math.min(...seen), high = Math.max(...seen);
+  if (f === "co2") return high < 2500 ? r : [r[0], Math.max(r[1], Math.ceil(high / CO2_STEP) * CO2_STEP)];
+  const step = FIT_STEP[f];
+  if (!step) return r;
+  let lo = Math.floor(low / step) * step, hi = Math.ceil(high / step) * step;
+  if (hi <= lo) hi = lo + step; // all on one multiple: still a band to draw in
+  if (f === "humidity") [lo, hi] = [Math.max(0, lo), Math.min(100, hi)];
+  return [lo, hi];
 }
 // The y axes' titles: words, as the emoji turn sideways there.
 const FIELD_TITLE: Record<string, Key> = { co2: "controls_sensor_co2", humidity: "controls_sensor_humidity", temperature: "controls_sensor_temperature" };
