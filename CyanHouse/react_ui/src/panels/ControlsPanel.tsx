@@ -634,7 +634,15 @@ const FIELD_COLOR: Record<string, string> = { co2: "#5fd38d", humidity: "#4da3ff
 const STEP_S = 10; // as SENSORS_HISTORY_EVERY in api/config.py
 const GAP_S = 3 * STEP_S;
 // Each field's y axis, fixed (a field not listed scales to its values).
-const FIELD_RANGE: Record<string, [number, number]> = { co2: [500, 4500], humidity: [0, 100], temperature: [10, 45] };
+const FIELD_RANGE: Record<string, [number, number]> = { co2: [500, 3000], humidity: [0, 100], temperature: [10, 45] };
+// CO₂'s top follows the day: 3000 while it stays under 2500, else its highest, rounded up to 500.
+const CO2_STEP = 500;
+function fieldRange(f: string, values: (number | null)[]): [number, number] | undefined {
+  const r = FIELD_RANGE[f];
+  if (f !== "co2" || !r) return r;
+  const high = Math.max(0, ...values.filter((v): v is number => v != null));
+  return high < 2500 ? r : [r[0], Math.max(r[1], Math.ceil(high / CO2_STEP) * CO2_STEP)];
+}
 // The y axes' titles: words, as the emoji turn sideways there.
 const FIELD_TITLE: Record<string, Key> = { co2: "controls_sensor_co2", humidity: "controls_sensor_humidity", temperature: "controls_sensor_temperature" };
 const GRID = "#333";
@@ -703,10 +711,11 @@ function SensorChart({ which, onClose }: { which: string; onClose: () => void })
     })) as PlotParams["layout"]["shapes"],
     ...Object.fromEntries(fields.map((f, i) => {
       const [label, unit] = SENSOR_FIELDS[f] ?? [f, ""];
+      const range = fieldRange(f, ys[f]);
       return [i === 0 ? "yaxis" : `yaxis${i + 1}`,
         { title: { text: (FIELD_TITLE[f] ? t(FIELD_TITLE[f]) : label) + (unit ? ` (${unit.trim()})` : "") },
           gridcolor: GRID, zeroline: false, automargin: true, fixedrange: true,
-          ...(FIELD_RANGE[f] ? { range: FIELD_RANGE[f], autorange: false } : {}) }];
+          ...(range ? { range, autorange: false } : {}) }];
     })),
   };
 
