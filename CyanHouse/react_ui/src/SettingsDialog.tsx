@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useBackToClose } from "./backClose";
 import { LanguageSelect, useT } from "./i18n";
 import { PasswordDialog, PasswordForm } from "./PasswordDialog";
-import { logout } from "./auth";
+import { currentUsername, logout } from "./auth";
+import { AvatarEditor } from "./Avatar";
 import { usePhone } from "./narrow";
 import { Icon } from "./panels/icons";
 import { api, sees } from "./api";
@@ -10,8 +11,9 @@ import { inShell, NativeShare, NativeSync, PhoneSettings, send, useNative } from
 import { size } from "./ShareTarget";
 import { UsersAdmin } from "./UsersAdmin";
 
-/** The signed-in user's settings, behind the gear by their name: the
- *  app's language, and their password (its own dialog, over this one). In
+/** The signed-in user's settings, behind their picture in the bar: the
+ *  picture itself at the top (theirs to change), the app's language, their
+ *  password (its own dialog, over this one) and Sign out. In
  *  the Android shell also the phone's own: whether calendar alarms ring on
  *  it, and whether the weather overview comes up at 07:00. On a phone it
  *  takes the whole screen, with the password form right in it and Sign
@@ -28,7 +30,20 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   // The admin page (an admin's only), over this one.
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
-  useEffect(() => { api.me().then((me) => setIsAdmin(!!me.permissions?.admin), () => {}); }, []);
+  // Their picture: the bar's follows by itself (the users' version moves).
+  const username = currentUsername();
+  const [avatar, setAvatar] = useState<string | null>(null);
+  useEffect(() => {
+    api.me().then((me) => { setIsAdmin(!!me.permissions?.admin); setAvatar(me.avatar ?? null); }, () => {});
+  }, []);
+  const avatarEditor = username && <AvatarEditor name={username} url={avatar} onChange={setAvatar} />;
+  const signOutIcon = (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+         strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v9" />
+      <path d="M6.3 7.2a8 8 0 1 0 11.4 0" />
+    </svg>
+  );
   useBackToClose(onClose);
   // Images and Documents, whether this user has them at all (/api/me): the
   // folder sync is of Documents, the uploads go to either.
@@ -94,6 +109,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <span className="back-bar-name">{t("settings")}</span>
         </button>
         <div className="settings-full-body">
+          {avatarEditor}
           <h5 className="settings-group">{t("settings_general")}</h5>
           <label className="settings-row">
             <span>{t("language")}</span>
@@ -121,11 +137,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </button>
           {pwShown && <PasswordForm className="settings-full-password" />}
           <button type="button" className="danger settings-full-signout" onClick={logout}>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 3v9" />
-              <path d="M6.3 7.2a8 8 0 1 0 11.4 0" />
-            </svg>
+            {signOutIcon}
             {t("sign_out")}
           </button>
         </div>
@@ -139,6 +151,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <div className="modal-backdrop" onClick={onClose}>
         <div className="modal settings-dialog" onClick={(e) => e.stopPropagation()}>
           <h4>{t("settings")}</h4>
+          {avatarEditor}
           <label className="settings-row">
             <span>{t("language")}</span>
             <LanguageSelect />
@@ -156,7 +169,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           {notifyRows}
           {syncRows}
           <div className="row-actions">
-            <button type="button" className="ghost" onClick={onClose}>{t("close")}</button>
+            <button type="button" className="danger settings-signout" onClick={logout}>
+              {signOutIcon}{t("sign_out")}
+            </button>
+            <button type="button" className="ghost" style={{ marginLeft: "auto" }} onClick={onClose}>{t("close")}</button>
           </div>
         </div>
       </div>

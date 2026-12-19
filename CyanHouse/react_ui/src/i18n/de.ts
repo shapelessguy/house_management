@@ -131,6 +131,8 @@ export const de: Dict = {
   panel_media: "Medien",
   sign_in: "Anmelden",
   sign_out: "Abmelden",
+  avatar_change: "Bild ändern",
+  avatar_remove: "Bild entfernen",
   no_panels: "Für dieses Konto sind keine Bereiche verfügbar.",
   username: "Benutzername",
   token: "Token",

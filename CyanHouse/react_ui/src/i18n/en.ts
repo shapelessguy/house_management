@@ -133,6 +133,8 @@ export const en = {
   panel_media: "Media",
   sign_in: "Sign in",
   sign_out: "Sign out",
+  avatar_change: "Change picture",
+  avatar_remove: "Remove picture",
   no_panels: "No panels available for this account.",
   username: "Username",
   token: "Token",

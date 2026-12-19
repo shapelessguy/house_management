@@ -131,6 +131,8 @@ export const it: Dict = {
   panel_media: "Media",
   sign_in: "Accedi",
   sign_out: "Esci",
+  avatar_change: "Cambia immagine",
+  avatar_remove: "Rimuovi immagine",
   no_panels: "Nessun pannello disponibile per questo account.",
   username: "Nome utente",
   token: "Token",

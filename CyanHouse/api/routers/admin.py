@@ -46,7 +46,8 @@ def _page(me: str) -> dict:
     return {
         "me": me,
         "users": [{"name": name, "token": u["token"], "admin": u["admin"], "has_password": bool(u.get("password")),
-                   "created_at": u.get("created_at"), "permissions": u["permissions"]}
+                   "created_at": u.get("created_at"), "permissions": u["permissions"],
+                   "avatar": users_db.avatar_url(name, u.get("avatar_at"))}
                   for name, u in sorted(auth.USERS.items())],
         "groups": [{"group": g, "permissions": [{"name": n, "kind": k} for n, k in perms]}
                    for g, perms in users_db.PERMISSIONS],

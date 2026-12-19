@@ -143,6 +143,36 @@ html:not(.phone) .switcher:not(.compact) > button {
   white-space: nowrap;
 }
 .whoami-name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+/* The user's round picture (Avatar.tsx), a button to Settings. It sits
+   straight in .switcher, so it must outrank the panel tabs' own sizes. */
+.switcher > button.whoami-btn, .switcher.compact > button.whoami-btn,
+html:not(.phone) .switcher:not(.compact) > button.whoami-btn {
+  flex: 0 0 auto; width: auto; height: auto; min-height: 0; padding: 2px;
+  border: 0; border-radius: 50%; background: transparent;
+}
+.switcher > button.whoami-btn:hover .avatar { box-shadow: 0 0 0 2px var(--muted); }
+.switcher > button.whoami-btn:focus { outline: none; }
+.switcher > button.whoami-btn:focus-visible .avatar { box-shadow: 0 0 0 2px var(--text); }
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  border-radius: 50%; object-fit: cover; overflow: hidden;
+  color: #fff; font-weight: 600; letter-spacing: 0.02em; line-height: 1; user-select: none;
+}
+/* The picture at the top of Settings (and of a user's admin page): tap it to change it. */
+.avatar-editor { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0 8px; }
+.avatar-editor-pic { position: relative; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.avatar-editor-pic:hover .avatar { box-shadow: 0 0 0 2px var(--muted); }
+.avatar-editor-badge {
+  position: absolute; right: 0; bottom: 0; width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--panel-2); border: 2px solid var(--bg); color: var(--text);
+}
+.avatar-editor-name { font-size: 1.05rem; }
+.avatar-editor-remove { padding: 2px 8px; font-size: 0.8rem; color: var(--muted); border-color: transparent; }
+.avatar-editor-remove:hover { color: var(--text); }
+.adm-user-btn, .adm-list-row { display: flex; align-items: center; gap: 8px; }
+.adm-list-row .adm-list-name { flex: 1 1 auto; }
+.settings-signout { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .whoami-actions { display: flex; gap: 2px; }
 .whoami .icon-btn {
   display: flex; align-items: center; justify-content: center;
@@ -4253,14 +4283,10 @@ html.phone .content { padding: 10px 8px; }
  * padding (10+10), the section tab (40, gap 8), the month row (40) and the
  * table's own margin (10): no second scrollbar for the page. */
 html.phone .personal .table-wrap { max-height: calc(100vh - 175px); max-height: calc(100dvh - 175px); }
-/* A phone: the bar shows just the user's name, small, a button to the settings. */
-/* It sits straight in .switcher, so it must outrank the panel tabs' own
-   `.switcher.compact > button` sizes (and the sideways column's). */
+/* A phone: the bar's user picture outranks the panel tabs' sizes, the sideways column's too. */
 html.phone .switcher > button.whoami-btn, html.phone .switcher.compact > button.whoami-btn {
-  flex: 0 0 auto; width: auto; height: auto; min-height: 0; padding: 2px;
-  border-color: transparent; font-size: 0.7rem; line-height: 1.2;
+  flex: 0 0 auto; width: auto; height: auto; min-height: 0; padding: 2px; border: 0;
 }
-html.phone .whoami-btn .whoami-name { max-width: 5em; }
 /* ...which take the whole screen: a back bar, then language, the phone's
    own switches, a Change password row that opens the form under it, and
    Sign out, all finger-sized. */

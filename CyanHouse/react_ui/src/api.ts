@@ -407,6 +407,8 @@ export interface Me {
   permissions: Record<string, boolean>;
   /** Whether they have set a password of their own (PasswordDialog). */
   has_password?: boolean;
+  /** Their picture's URL; null: their initials (Avatar.tsx). */
+  avatar?: string | null;
 }
 
 /** The admin page (api/routers/admin.py): every user and the matrix of
@@ -414,6 +416,7 @@ export interface Me {
 export interface AdminUser {
   name: string; token: string; admin: boolean; has_password: boolean; created_at: string | null;
   permissions: Record<string, boolean | number>;
+  avatar?: string | null;
 }
 export interface AdminPage {
   me: string;
@@ -990,6 +993,10 @@ export const api = {
   financeDelete: (kind: FinKind, id: number) =>
     f(`/api/finance/${kind}/${id}`, { method: "DELETE" }).then(j<FinSnapshot>),
   me: () => f("/api/me").then(j<Me>),
+  /** A user's picture (base64), or null: back to the initials. Theirs, or anyone's for an admin. */
+  setAvatar: (name: string, image: string | null) =>
+    f(`/api/avatar/${encodeURIComponent(name)}`,
+      { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ image }) }).then(j<{ avatar: string | null }>),
   adminUsers: () => f("/api/admin/users").then(j<AdminPage>),
   adminAddUser: (name: string) =>
     f("/api/admin/users", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name }) }).then(j<AdminPage>),
@@ -1530,8 +1537,10 @@ export function useVisibility(): {
   visible: string[] | null;
   loaded: boolean;
   permissions: Record<string, boolean>;
+  avatar: string | null;
 } {
   const [visible, setVisible] = useState<string[] | null>(null);
+  const [avatar, setAvatar] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
   // Asked again whenever the users change (an admin gave or took a tab).
@@ -1546,6 +1555,7 @@ export function useVisibility(): {
           if (!alive) return;
           setVisible(me.visible_panels);
           setPermissions(me.permissions || {});
+          setAvatar(me.avatar ?? null);
           setLoaded(true);
           // The Android shell's background work follows the tabs too: no
           // calendar tab, no alarm watching (AlarmService.kt).
@@ -1564,5 +1574,5 @@ export function useVisibility(): {
     };
   }, [users]);
 
-  return { visible, loaded, permissions };
+  return { visible, loaded, permissions, avatar };
 }
