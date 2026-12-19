@@ -23,6 +23,10 @@ settings are walked with the remote's keys: Menu, Right x3 (Picture Mode), then 
 The list wraps, so the walk is relative: the mode is remembered in <config folder>/tv/picture_mode
 and is only right while the picture mode is changed nowhere else.
 
+Auto dim: with "Auto dim" ticked, the first time the TV is seen on (for DIM_WAIT seconds) between
+"Dim from" and "Dim until" it is set to Filmmaker, and the first time outside them to Standard.
+Once each time the window opens or closes: switched by hand afterwards, it stays so until the next.
+
 TV_POWER works without the network too: while this service is off, or the TV
 does not let it in ("unknown"), it goes to the IR remote through CyanHouse, as they did
 before this service (CyanHouse sends a TV it cannot see as "on"/"standby" to the IR).
@@ -33,6 +37,7 @@ import logging
 import socket
 import threading
 import time
+from datetime import datetime
 
 from cyanmanager.core.actions import Action, Param
 from ..base import BaseService
@@ -43,6 +48,7 @@ PORT = 36669
 SLEEP = "fake_sleep_0"
 WAKE_WAIT = 20.0        # seconds for the TV to answer after wake-on-LAN, before IR
 STATE_WAIT = 10.0       # seconds a new connection may go without the TV's state before it is opened anew
+DIM_WAIT = 5.0          # seconds the TV must have been on before auto dim walks its menu (it misses keys right after waking)
 KEY_GAP = 0.3           # seconds between the presses of a menu walk (the TV drops keys sent faster)
 PICTURE_MODES = ("Standard", "Filmmaker")   # bright, dim: the two picture modes TV_PICTURE switches between
 
@@ -58,6 +64,10 @@ class TvService(BaseService):
               default="d4:f9:21:c2:53:5a"),
         Param("Picture steps", "integer", "presses of Down from Standard to Filmmaker in the Picture Mode list",
               default=1),
+        Param("Auto dim", "boolean", "Filmmaker (dim) within the window, Standard outside it: set once when the TV is on",
+              default=True),
+        Param("Dim from", "time", "the auto dim window's start", default="00:00"),
+        Param("Dim until", "time", "the auto dim window's end", default="06:00"),
     )
 
     def __init__(self, cm):
@@ -69,6 +79,9 @@ class TvService(BaseService):
         self.why = ""                       # why it is "unknown"
         self._since = 0.0                   # when the open connection was opened (monotonic)
         self._silent = 0                    # connections in a row that never got a state
+        self._auto_mode = None              # the picture mode auto dim wants now (Filmmaker in the window)
+        self._auto_done = False             # ... and it was set (or found) since the window last opened or closed
+        self._on_since = None               # when the TV was first seen on (monotonic), None while it is not
 
     @property
     def dir(self):
@@ -138,6 +151,7 @@ class TvService(BaseService):
     def tick(self) -> None:
         self._reachable = self._port_open()
         if not self._reachable:
+            self._on_since = None
             self._close()
             return
         try:
@@ -158,6 +172,8 @@ class TvService(BaseService):
                 self._silent = 0
             if tv is not None and self._sources is None and self._describe(tv.state)["state"] == "on":
                 self._sources = self._parse_sources(tv.get_sources(timeout=3))
+            if tv is not None:
+                self._auto_dim(tv)
         except Exception as e:
             self.why = str(e)
             log.debug("TV: %s", e, exc_info=True)
@@ -261,6 +277,26 @@ class TvService(BaseService):
                     time.sleep(KEY_GAP * (2 if walk[i - 1] in ("KEY_MENU", "KEY_OK") else 1))
                 tv.send_key(key)
         (self.dir / "picture_mode").write_text(mode)
+
+    def _auto_dim(self, tv) -> None:
+        """Filmmaker within the window, Standard outside it: once, the first time the TV is seen on."""
+        now = datetime.now().strftime("%H:%M")
+        start, end = self.setting("Dim from"), self.setting("Dim until")
+        window = start <= now < end if start <= end else (now >= start or now < end)
+        mode = PICTURE_MODES[1] if window else PICTURE_MODES[0]
+        if mode != self._auto_mode:         # the window opened or closed (or CyanManager started)
+            self._auto_mode, self._auto_done = mode, False
+        if self._describe(tv.state)["state"] != "on":
+            self._on_since = None
+            return
+        if self._on_since is None:
+            self._on_since = time.monotonic()
+        if self._auto_done or not self.setting("Auto dim") or time.monotonic() - self._on_since < DIM_WAIT:
+            return
+        self._auto_done = True              # once, even if the walk fails: no menu walks every 5 s
+        if self.picture_mode != mode:
+            log.info("TV: auto dim: %s (window %s-%s)", mode, start, end)
+            self.set_picture(mode)
 
     def toggle_picture(self) -> None:
         self.set_picture(PICTURE_MODES[1] if self.picture_mode == PICTURE_MODES[0] else PICTURE_MODES[0])
