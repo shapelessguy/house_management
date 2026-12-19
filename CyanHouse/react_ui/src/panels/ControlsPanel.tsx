@@ -634,7 +634,7 @@ const FIELD_COLOR: Record<string, string> = { co2: "#5fd38d", humidity: "#4da3ff
 const STEP_S = 10; // as SENSORS_HISTORY_EVERY in api/config.py
 const GAP_S = 3 * STEP_S;
 // Each field's y axis, fixed (a field not listed scales to its values).
-const FIELD_RANGE: Record<string, [number, number]> = { co2: [500, 2500], humidity: [0, 100], temperature: [10, 45] };
+const FIELD_RANGE: Record<string, [number, number]> = { co2: [500, 4500], humidity: [0, 100], temperature: [10, 45] };
 // The y axes' titles: words, as the emoji turn sideways there.
 const FIELD_TITLE: Record<string, Key> = { co2: "controls_sensor_co2", humidity: "controls_sensor_humidity", temperature: "controls_sensor_temperature" };
 const GRID = "#333";
