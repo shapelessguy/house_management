@@ -356,7 +356,8 @@ export type AptExpenseBody = {
 };
 export interface AptStats {
   since: { week: string; month: string; all: string };
-  people: { user: string; week: AptTally; month: AptTally; all: AptTally }[];
+  /** days: each day's stars (YYYY-MM-DD), since stats_from. */
+  people: { user: string; week: AptTally; month: AptTally; all: AptTally; days: Record<string, number> }[];
 }
 
 /** One provider in /api/balances: its figures once asked, and the last

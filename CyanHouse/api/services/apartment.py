@@ -622,30 +622,41 @@ def stats(conn: sqlite3.Connection, user: str, apartment_id: int) -> dict:
     Buying for the apartment earns SHOP_STARS too: once per person and day,
     however much they bought that day (a shopping item they ticked bought,
     or an expense they paid). Worked out here, not stored, so unticking an
-    item or deleting an expense takes them back."""
+    item or deleting an expense takes them back.
+    `days`: per person, the stars of each day (YYYY-MM-DD) since stats_from,
+    for the Stats chart."""
     from datetime import timedelta
     a = get_apartment(conn, user, apartment_id)
     today = _today()
     floor = a["stats_from"] or ""
     since = {"week": max((today - timedelta(days=today.weekday())).isoformat(), floor),
              "month": max(today.replace(day=1).isoformat(), floor), "all": floor}
-    people = {u: {k: {"claims": 0, "effort": 0} for k in since} for u in _members(conn, a["id"])}
+    def blank() -> dict:
+        return {**{k: {"claims": 0, "effort": 0} for k in since}, "days": {}}
+
+    def add_day(p: dict, day: str, effort: float) -> None:
+        p["days"][day] = p["days"].get(day, 0) + effort
+
+    people = {u: blank() for u in _members(conn, a["id"])}
     for r in conn.execute(f"SELECT cl.user, cl.claimed_at, {_CLAIM_STARS} AS effort FROM apartment_claims cl "
                           "WHERE cl.apartment_id = ? AND cl.claimed_at >= ?",
                           (apartment_id, floor)):
-        p = people.setdefault(r["user"], {k: {"claims": 0, "effort": 0} for k in since})
+        p = people.setdefault(r["user"], blank())
+        add_day(p, r["claimed_at"][:10], r["effort"])
         for k, start in since.items():
             if r["claimed_at"] >= start:
                 p[k]["claims"] += 1
                 p[k]["effort"] += r["effort"]
     for u, day in _shop_days(conn, apartment_id, floor):
-        p = people.setdefault(u, {k: {"claims": 0, "effort": 0} for k in since})
+        p = people.setdefault(u, blank())
+        add_day(p, day, SHOP_STARS)
         for k, start in since.items():
             if day >= start:
                 p[k]["effort"] += SHOP_STARS
     for p in people.values():
-        for v in p.values():
-            v["effort"] = round(v["effort"], 1)
+        for k in since:
+            p[k]["effort"] = round(p[k]["effort"], 1)
+        p["days"] = {d: round(e, 2) for d, e in sorted(p["days"].items())}
     return {"since": since, "people": [{"user": u, **v} for u, v in sorted(people.items())]}
 
 

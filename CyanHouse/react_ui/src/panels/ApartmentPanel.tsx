@@ -7,7 +7,7 @@ import { usePhone } from "../narrow";
 import { CatTree, CategoryCards, CategorySelect, FinSheet, FormButtons, useCategoryTree } from "./CategoryTree";
 import { Floating } from "./Floating";
 import { Icon, IconName } from "./icons";
-import { Avatar, UserName } from "../Avatar";
+import { Avatar, hue, UserName } from "../Avatar";
 import { CatIcon, IconPicker } from "./IconPicker";
 
 const CHOSEN_KEY = "home.apartment";
@@ -784,12 +784,161 @@ function Stats({ apartment }: { apartment: Apartment }) {
       </div>
       {rows.map((r) => (
         <div key={r.user} className="apt-stat-row">
-          <UserName name={r.user} size={28} className="apt-stat-name" />
+          <UserName name={r.user} size={26} className="apt-stat-name" />
           <span className="apt-stat-bar"><span style={{ width: `${(r[period].effort / top) * 100}%` }} /></span>
           <span className="apt-stat-num" title={t("apt_stat_effort")}>{r[period].effort}<span className="apt-star-on">★</span></span>
           <span className="apt-stat-num muted" title={t("apt_stat_claims")}>{r[period].claims}<Icon name="check" size={12} className="apt-icon" /></span>
         </div>
       ))}
+      <StatsChart stats={stats} period={period} />
+    </div>
+  );
+}
+
+/** Day keys (YYYY-MM-DD, local) from `from` to `to`, both in. */
+function dayRange(from: string, to: string): string[] {
+  const out: string[] = [];
+  const d = new Date(from + "T00:00:00");
+  for (let i = 0; i < 4000; i++) {
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (k > to) break;
+    out.push(k);
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+/** A round step for about four lines across the chart. */
+function niceStep(top: number): number {
+  for (const m of [1, 10, 100, 1000]) for (const s of [1, 2, 5]) if (top / (s * m) <= 4) return s * m;
+  return 10000;
+}
+
+/** Spreads labels wanted at `want` (centres, any order) at least `step`
+ *  apart within [lo, hi], each as near its wish as it can: those that would
+ *  overlap are grouped and the group centred on their wishes. */
+function spread(want: number[], step: number, lo: number, hi: number): number[] {
+  const order = want.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
+  type Group = { items: { y: number; i: number }[]; top: number };
+  const place = (g: Group) => {
+    const n = g.items.length, mean = g.items.reduce((s, x) => s + x.y, 0) / n;
+    g.top = Math.min(Math.max(mean - ((n - 1) * step) / 2, lo), Math.max(lo, hi - (n - 1) * step));
+  };
+  const groups: Group[] = [];
+  for (const it of order) {
+    const g: Group = { items: [it], top: 0 };
+    place(g);
+    groups.push(g);
+    while (groups.length > 1) {
+      const a = groups[groups.length - 2], b = groups[groups.length - 1];
+      if (a.top + a.items.length * step <= b.top + 0.01) break;
+      groups.pop();
+      a.items.push(...b.items);
+      place(a);
+    }
+  }
+  const out = new Array<number>(want.length);
+  for (const g of groups) g.items.forEach((it, k) => { out[it.i] = g.top + k * step; });
+  return out;
+}
+
+/** The Stats chart: each person's stars added up day by day over the
+ *  chosen period, a line each, their picture where it ends (today); pictures
+ *  that would overlap move apart, a thin line back to where theirs ends. */
+function StatsChart({ stats, period }: { stats: AptStats; period: Period }) {
+  const { lang } = useT();
+  const phone = usePhone();
+  const [boxRef, box] = useBox();
+  // As tall as the room left above the bottom menu (the screen's bottom without one).
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState(0);
+  const ref = useCallback((e: HTMLDivElement | null) => { boxRef(e); setEl(e); }, [boxRef]);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = () => {
+      const nav = document.querySelector(".apt-nav-bottom");
+      const bottom = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+      setRoom(Math.floor(bottom - el.getBoundingClientRect().top - 12));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [el, box, stats]);
+  // Whatever still makes the page scroll (padding under a fixed menu, the
+  // phone's bars) comes off the chart, down to its smallest.
+  useLayoutEffect(() => {
+    if (!el || room <= 0) return;
+    let sp: HTMLElement | null = el.parentElement;
+    while (sp && !/(auto|scroll)/.test(getComputedStyle(sp).overflowY)) sp = sp.parentElement;
+    const scroller = sp ?? (document.scrollingElement as HTMLElement | null);
+    if (!scroller) return;
+    const over = scroller.scrollHeight - scroller.clientHeight;
+    if (over > 0) setRoom((r) => Math.min(r, Math.floor(el.offsetHeight - over - 1)));
+  }, [el, room]);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const first = stats.people.flatMap((p) => Object.keys(p.days)).sort()[0];
+  const from = stats.since[period] || (first && first < today ? first : today);
+  const days = dayRange(from, today);
+  const series = stats.people.map((p) => {
+    let sum = 0;
+    return { user: p.user, pts: [0, ...days.map((d) => (sum += p.days[d] ?? 0))] };
+  });
+  const top = Math.max(1, ...series.map((s) => s.pts[s.pts.length - 1]));
+  const stepY = niceStep(top), yMax = Math.ceil(top / stepY) * stepY;
+
+  const W = box?.w ?? 0, H = Math.max(160, room || (phone ? 220 : 260));
+  const A = 24;                                   // a picture's size
+  const L = 30, R = A + 16, T = A / 2 + 2, B = 22;
+  const pw = Math.max(1, W - L - R), ph = H - T - B;
+  const x = (i: number) => L + (i / Math.max(1, days.length)) * pw;
+  const y = (v: number) => T + ph - (v / yMax) * ph;
+  const ends = series.map((s) => y(s.pts[s.pts.length - 1]));
+  const gap = Math.min(A + 2, (ph + A) / Math.max(1, series.length));
+  const at = spread(ends, gap, T, T + ph);
+  const ticks = Array.from({ length: Math.round(yMax / stepY) + 1 }, (_, k) => k * stepY);
+  const dayLabel = (k: string) => new Date(k + "T00:00:00").toLocaleDateString(lang, { day: "numeric", month: "short" });
+  const xLabels = days.length > 1
+    ? [{ i: 0, k: days[0] }, ...(days.length >= 5 ? [{ i: Math.floor(days.length / 2), k: days[Math.floor(days.length / 2)] }] : []),
+       { i: days.length, k: today }]
+    : [{ i: days.length, k: today }];
+  // The lowest drawn first: the leaders' lines on top.
+  const drawn = series.map((s, i) => ({ ...s, i })).sort((a, b) => a.pts[a.pts.length - 1] - b.pts[b.pts.length - 1]);
+  const ax = L + pw + 8 + A / 2;                  // the pictures' centre across
+
+  return (
+    <div className="apt-chart" ref={ref} style={{ height: H }}>
+      {W > 0 && (
+        <>
+          <svg width={W} height={H} aria-hidden="true">
+            {ticks.map((v) => (
+              <g key={v}>
+                <line x1={L} x2={L + pw} y1={y(v)} y2={y(v)} className="apt-chart-grid" />
+                <text x={L - 6} y={y(v)} dy="0.32em" textAnchor="end" className="apt-chart-tick">{v}</text>
+              </g>
+            ))}
+            {xLabels.map(({ i, k }, n) => (
+              <text key={n} x={x(i)} y={H - 6} textAnchor={n === 0 && xLabels.length > 1 ? "start" : i === days.length ? "end" : "middle"}
+                    className="apt-chart-tick">{dayLabel(k)}</text>
+            ))}
+            {drawn.map((s) => (
+              <g key={s.user} style={{ color: `hsl(${hue(s.user)} 70% 62%)` }}>
+                <polyline fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round"
+                          points={s.pts.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />
+                <line x1={L + pw} y1={ends[s.i]} x2={ax - A / 2} y2={at[s.i]} stroke="currentColor" strokeWidth={1} opacity={0.6} />
+                <circle cx={L + pw} cy={ends[s.i]} r={3} fill="currentColor" />
+              </g>
+            ))}
+          </svg>
+          {series.map((s, i) => (
+            <span key={s.user} className="apt-chart-face" title={`${s.user}: ${num(s.pts[s.pts.length - 1], lang)}★`}
+                  style={{ left: ax - A / 2, top: at[i] - A / 2, width: A, height: A,
+                           boxShadow: `0 0 0 2px hsl(${hue(s.user)} 70% 62%)` }}>
+              <Avatar name={s.user} size={A} />
+            </span>
+          ))}
+        </>
+      )}
     </div>
   );
 }

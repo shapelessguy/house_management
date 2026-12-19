@@ -479,12 +479,18 @@ html:not(.phone) .apt-board:has(.apt-shortcuts) .apt-snack { bottom: 176px; }
 .apt-periods { display: flex; gap: 4px; }
 .apt-periods > button { flex: 1 1 0; }
 .apt-periods > button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-.apt-stat-row { display: grid; grid-template-columns: minmax(70px, 140px) minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 40px; }
+.apt-stat-row { display: grid; grid-template-columns: minmax(70px, 140px) minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 30px; margin: -2px 0; }
 .apt-stat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apt-stat-bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
 .apt-stat-bar > span { display: block; height: 100%; background: #f5b301; border-radius: 5px; }
 .apt-stat-num { display: inline-flex; align-items: center; gap: 3px; min-width: 36px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
 .apt-star-on { color: #f5b301; }
+.apt-chart { position: relative; margin-top: 14px; width: 100%; }
+.apt-chart svg { display: block; overflow: visible; }
+.apt-chart-grid { stroke: var(--line); stroke-width: 1; }
+.apt-chart-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.apt-chart-face { position: absolute; border-radius: 50%; display: block; transition: top 0.25s ease; }
+.apt-chart-face .avatar { display: block; }
 html.phone .apt-filters select, html.phone .apt-periods > button { min-height: 40px; }
 .apt-effort { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .apt-effort.none { color: var(--muted); }

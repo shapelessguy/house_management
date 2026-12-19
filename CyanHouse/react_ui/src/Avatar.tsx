@@ -13,7 +13,7 @@ export function initials(name: string): string {
 }
 
 /** The same colour for a name every time. */
-function hue(name: string): number {
+export function hue(name: string): number {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
   return h;
