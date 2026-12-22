@@ -14,7 +14,7 @@ const CHOSEN_KEY = "home.apartment";
 
 /** Where an element's content sits across the screen (its left edge and
  *  width, padding left out), followed as it resizes: on a wide screen the
- *  fixed menu and shortcuts line up with the list above them. Pass the
+ *  fixed menu lines up with the list above it. Pass the
  *  returned setter as the element's ref. */
 type Box = { x: number; w: number; ox: number };   // ox: its own left edge, padding and all
 function useBox(): [(el: HTMLElement | null) => void, Box | null] {
@@ -36,8 +36,8 @@ function useBox(): [(el: HTMLElement | null) => void, Box | null] {
   }, [el]);
   return [setEl, box];
 }
-const boxStyle = (box: Box | null, extra: Record<string, string | number> = {}) =>
-  (box ? { "--apt-x": `${box.x}px`, "--apt-w": `${box.w}px`, "--apt-ox": `${box.ox}px`, ...extra } : undefined) as CSSProperties | undefined;
+const boxStyle = (box: Box | null) =>
+  (box ? { "--apt-x": `${box.x}px`, "--apt-w": `${box.w}px`, "--apt-ox": `${box.ox}px` } : undefined) as CSSProperties | undefined;
 const NEW = "new";
 
 function loadChosen(): number | null {
@@ -499,14 +499,17 @@ function Board({ apartment }: { apartment: Apartment }) {
     .map((id) => leaves.find((o) => o.cat.id === id)!);
 
   return (
-    <div className="apt-board" ref={boardRef}>
+    <div className="apt-board apt-fill" ref={boardRef}>
       {error && <p className="error small">{error}</p>}
       <button className="apt-big-claim" disabled={busy || leaves.length === 0} onClick={() => setPicking(true)}>
         <Icon name="tick" size={22} className="apt-icon" /><span>{t("apt_claim_task")}</span>
       </button>
-      {leaves.length === 0 ? <p className="muted">{t("apt_tasks_none_member")}</p>
-        : dated.length === 0 ? <p className="muted">{t("apt_nothing_scheduled")}</p>
-        : dated.map(row)}
+      {/* Only this scrolls: the button above and the shortcuts below stay put. */}
+      <div className="apt-scroll">
+        {leaves.length === 0 ? <p className="muted">{t("apt_tasks_none_member")}</p>
+          : dated.length === 0 ? <p className="muted">{t("apt_nothing_scheduled")}</p>
+          : dated.map(row)}
+      </div>
       {openId != null && board.tasks.some((x) => x.id === openId) && (
         <TaskDetails task={board.tasks.find((x) => x.id === openId)!} onClose={() => setOpenId(null)} />
       )}
@@ -514,10 +517,9 @@ function Board({ apartment }: { apartment: Apartment }) {
         <ClaimPicker tasks={tree.ordered} leaves={new Set(leaves.map((o) => o.cat.id))} onClose={() => setPicking(false)}
                      onPick={(ids) => { setPicking(false); claim(ids); }} dueLabel={dueLabel} />
       )}
-      {shortcuts.length > 0 && <>
-        <div className="apt-shortcuts-gap" aria-hidden />
-        <div className={"apt-shortcuts" + (boardBox ? " apt-fit" : "")} role="group" aria-label={t("apt_shortcuts")}
-             style={boxStyle(boardBox, { "--apt-n": shortcuts.length })}>
+      {shortcuts.length > 0 && (
+        <div className="apt-shortcuts" role="group" aria-label={t("apt_shortcuts")}
+             style={{ "--apt-n": shortcuts.length } as CSSProperties}>
           <h3 className="apt-shortcuts-title" aria-hidden>{t("apt_shortcuts")}</h3>
           {shortcuts.map((o) => (
             <button key={o.cat.id} className="apt-shortcut" disabled={busy} title={t("apt_claim_this", { name: o.label })}
@@ -527,7 +529,7 @@ function Board({ apartment }: { apartment: Apartment }) {
             </button>
           ))}
         </div>
-      </>}
+      )}
       {justClaimed && (
         <div className="apt-snack" role="status">
           <span>{justClaimed.length === 1 ? t("apt_claimed", { name: justClaimed[0].task_name }) : t("apt_claimed_n", { n: justClaimed.length })}</span>
@@ -728,7 +730,7 @@ function History({ apartment, manager }: { apartment: Apartment; manager: boolea
   }
 
   return (
-    <div className="apt-board">
+    <div className="apt-board apt-fill">
       <div className="apt-filters">
         <select value={who} aria-label={t("apt_filter_who")} onChange={(e) => setWho(e.target.value)}>
           <option value="">{t("apt_filter_everyone")}</option>
@@ -740,14 +742,16 @@ function History({ apartment, manager }: { apartment: Apartment; manager: boolea
         </select>
       </div>
       {error && <p className="error small">{error}</p>}
-      {shown.length === 0 ? <p className="muted">{t("apt_history_none")}</p> : out}
+      <div className="apt-scroll">
+        {shown.length === 0 ? <p className="muted">{t("apt_history_none")}</p> : out}
+        {more && <button className="ghost apt-more" onClick={() => setAll(true)}>{t("apt_load_more")}</button>}
+      </div>
       {askUndo && (
         <ConfirmDialog danger yesLabel={t("apt_unclaim")}
                        message={t("apt_unclaim_ask", { name: askUndo.task_name, who: askUndo.user })}
                        onNo={() => setAskUndo(null)}
                        onYes={() => { const c = askUndo; setAskUndo(null); undo(c); }} />
       )}
-      {more && <button className="ghost apt-more" onClick={() => setAll(true)}>{t("apt_load_more")}</button>}
     </div>
   );
 }
@@ -776,7 +780,7 @@ function Stats({ apartment }: { apartment: Apartment }) {
   const rows = [...stats.people].sort((a, b) => b[period].effort - a[period].effort || b[period].claims - a[period].claims);
   const top = Math.max(1, ...rows.map((r) => r[period].effort));
   return (
-    <div className="apt-board">
+    <div className="apt-board apt-fill">
       <div className="apt-periods" role="tablist">
         {PERIODS.map((p) => (
           <button key={p.key} role="tab" aria-selected={period === p.key} className={period === p.key ? "active" : ""}
@@ -790,15 +794,17 @@ function Stats({ apartment }: { apartment: Apartment }) {
           </button>
         ))}
       </div>
-      {rows.map((r) => (
-        <div key={r.user} className="apt-stat-row">
-          <UserName name={r.user} size={26} className="apt-stat-name" />
-          <span className="apt-stat-bar"><span style={{ width: `${(r[period].effort / top) * 100}%` }} /></span>
-          <span className="apt-stat-num" title={t("apt_stat_effort")}>{r[period].effort}<span className="apt-star-on">★</span></span>
-          <span className="apt-stat-num muted" title={t("apt_stat_claims")}>{r[period].claims}<Icon name="check" size={12} className="apt-icon" /></span>
-        </div>
-      ))}
-      <StatsChart stats={stats} period={period} />
+      <div className="apt-scroll">
+        {rows.map((r) => (
+          <div key={r.user} className="apt-stat-row">
+            <UserName name={r.user} size={26} className="apt-stat-name" />
+            <span className="apt-stat-bar"><span style={{ width: `${(r[period].effort / top) * 100}%` }} /></span>
+            <span className="apt-stat-num" title={t("apt_stat_effort")}>{r[period].effort}<span className="apt-star-on">★</span></span>
+            <span className="apt-stat-num muted" title={t("apt_stat_claims")}>{r[period].claims}<Icon name="check" size={12} className="apt-icon" /></span>
+          </div>
+        ))}
+        <StatsChart stats={stats} period={period} />
+      </div>
     </div>
   );
 }
@@ -1036,7 +1042,7 @@ function Shopping({ apartment }: { apartment: Apartment }) {
     </li>
   );
   return (
-    <div className="apt-board apt-shop">
+    <div className="apt-board apt-shop apt-fill">
       <form className="apt-shop-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input value={name} maxLength={120} placeholder={t("apt_shop_ph")} aria-label={t("apt_shop_ph")}
                onChange={(e) => setName(e.target.value)} />
@@ -1045,23 +1051,25 @@ function Shopping({ apartment }: { apartment: Apartment }) {
         </button>
       </form>
       {error && <p className="error">{error}</p>}
-      {toBuy.length === 0 && <p className="muted">{t("apt_shop_none")}</p>}
-      <ul className="apt-shop-list">{toBuy.map(row)}</ul>
-      {toBuy.length > 0 && (
-        <button className="apt-shop-mark" disabled={!chosen.length || busy} onClick={markBought}>
-          <Icon name="cart" size={18} className="apt-icon" /> <span>{t("apt_shop_mark", { n: chosen.length })}</span>
-        </button>
-      )}
+      <div className="apt-scroll">
+        {toBuy.length === 0 && <p className="muted">{t("apt_shop_none")}</p>}
+        <ul className="apt-shop-list">{toBuy.map(row)}</ul>
+        {toBuy.length > 0 && (
+          <button className="apt-shop-mark" disabled={!chosen.length || busy} onClick={markBought}>
+            <Icon name="cart" size={18} className="apt-icon" /> <span>{t("apt_shop_mark", { n: chosen.length })}</span>
+          </button>
+        )}
+        {bought.length > 0 && (
+          <>
+            <h4 className="apt-shop-head">{t("apt_shop_bought")}</h4>
+            <ul className="apt-shop-list">{bought.map(row)}</ul>
+            {more && <button className="ghost apt-more" onClick={() => setAll(true)}>{t("apt_load_more")}</button>}
+          </>
+        )}
+      </div>
       {toExpense && (
         <ExpenseSheet apartment={apartment} me={me} expense={null} manager={false} initialItems={toExpense.names}
                       onClose={() => setToExpense(null)} onSave={expenseSaved} />
-      )}
-      {bought.length > 0 && (
-        <>
-          <h4 className="apt-shop-head">{t("apt_shop_bought")}</h4>
-          <ul className="apt-shop-list">{bought.map(row)}</ul>
-          {more && <button className="ghost apt-more" onClick={() => setAll(true)}>{t("apt_load_more")}</button>}
-        </>
       )}
     </div>
   );
@@ -1150,7 +1158,7 @@ function Expenses({ apartment }: { apartment: Apartment }) {
     );
   }
   return (
-    <div className="apt-board">
+    <div className="apt-board apt-fill">
       <button className="apt-big-claim" onClick={() => setOpen("new")}>
         <Icon name="plus" size={22} className="apt-icon" /><span>{t("apt_exp_add")}</span>
       </button>
@@ -1179,28 +1187,28 @@ function Expenses({ apartment }: { apartment: Apartment }) {
         )}
       </div>
       {error && <p className="error small">{error}</p>}
-      {shown.length === 0 ? <p className="muted">{t("apt_exp_none")}</p> : (
-        <>
-          <div className="apt-exp-sum">
-            <span>{t("apt_exp_shown_total", { total: euro(sum, lang) })}</span>
-            {owed.length > 0 && <b>{t("apt_exp_open_total", { total: euro(owedSum, lang) })}</b>}
-          </div>
-          {list.manager && owed.length > 0 && (
-            <button className="apt-exp-pay" disabled={busy} onClick={() => setAskPay(true)}>
-              <Icon name="tick" size={18} className="apt-icon" />
-              <span>{t("apt_exp_pay_all", { n: owed.length, total: euro(owedSum, lang) })}</span>
-            </button>
-          )}
-          {out}
-        </>
+      {shown.length > 0 && (
+        <div className="apt-exp-sum">
+          <span>{t("apt_exp_shown_total", { total: euro(sum, lang) })}</span>
+          {owed.length > 0 && <b>{t("apt_exp_open_total", { total: euro(owedSum, lang) })}</b>}
+        </div>
       )}
+      {list.manager && owed.length > 0 && (
+        <button className="apt-exp-pay" disabled={busy} onClick={() => setAskPay(true)}>
+          <Icon name="tick" size={18} className="apt-icon" />
+          <span>{t("apt_exp_pay_all", { n: owed.length, total: euro(owedSum, lang) })}</span>
+        </button>
+      )}
+      <div className="apt-scroll">
+        {shown.length === 0 ? <p className="muted">{t("apt_exp_none")}</p> : out}
+        {list.more && !wantAll && <button className="ghost apt-more" onClick={() => setAll(true)}>{t("apt_load_more")}</button>}
+      </div>
       {askPay && (
         <ConfirmDialog yesLabel={t("apt_exp_mark_paid")}
                        message={t("apt_exp_pay_ask", { n: owed.length, total: euro(owedSum, lang) })}
                        onNo={() => setAskPay(false)}
                        onYes={() => { setAskPay(false); payBack(owed.map((e) => e.id), true); }} />
       )}
-      {list.more && !wantAll && <button className="ghost apt-more" onClick={() => setAll(true)}>{t("apt_load_more")}</button>}
       {open && (
         <ExpenseSheet apartment={apartment} me={list.me} expense={open === "new" ? null : open}
                       manager={list.manager}
