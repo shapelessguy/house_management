@@ -274,8 +274,10 @@ class ServiceManager:
                 log.exception("service %s: its actions_off failed", s.name)
         return None
 
-    def actions(self) -> dict[str, Action]:
-        """The core's actions, and those every service offers (its actions() method)."""
+    def actions(self, hotkey_only: bool = False) -> dict[str, Action]:
+        """The core's actions, and those every service offers (its actions() method). Those only a
+        hotkey may run are left out, unless asked for: whoever lists or runs actions for the
+        network or a language model gets them from here."""
         out = {n: replace(a, group="CyanManager") for n, a in default_actions().items()}
         try:
             out.update({a.name: replace(a, group="Devices") for a in self.cm.devices.actions()})
@@ -290,7 +292,7 @@ class ServiceManager:
                     out[a.name] = replace(a, group=a.group or s.name)
             except Exception:
                 log.exception("service %s: its actions failed", s.name)
-        return out
+        return out if hotkey_only else {n: a for n, a in out.items() if not a.hotkey_only}
 
     def run_action(self, name: str, args: dict | None = None) -> Any:
         a = self.actions().get(name)

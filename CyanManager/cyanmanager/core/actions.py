@@ -66,6 +66,7 @@ class Action:
     run: Callable[["CyanManager", dict], Any] = field(repr=False)
     params: tuple[Param, ...] = ()
     group: str = ""               # where it comes from, for lists: "CyanManager", "Devices", a service's name
+    hotkey_only: bool = False     # only a key pressed here runs it: not the API, the phone or a language model
 
     def check(self, args: dict) -> dict:
         """The arguments, converted to their types; ValueError if one is missing or wrong."""
@@ -84,7 +85,7 @@ class Action:
 
     def to_dict(self) -> dict:
         return {"name": self.name, "description": self.description, "params": [p.to_dict() for p in self.params],
-                "group": self.group}
+                "group": self.group, "hotkey_only": self.hotkey_only}
 
     def tool(self) -> dict:
         """As an OpenAI-style function tool, for a language model to call."""

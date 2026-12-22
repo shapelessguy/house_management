@@ -4,7 +4,8 @@ The host and user name are the ones the Cisco window used last (its preferences.
 certificate is picked by Cisco itself. The password is asked for once: after a login that worked it
 is kept in this process's memory, and only there, until the process ends or Cisco refuses it (it was
 changed). It goes to vpncli's input only when vpncli asks for it, once: a refused password is never
-sent again, so one click is at most one failed login. It is not logged, not on any command line, and
+sent again, so one click is at most one failed login. app.py also
+hands it to CyanManager when it is entered (handover.py). It is not logged, not on any command line, and
 as vpncli echoes its input, nothing vpncli prints is passed on without the password taken out.
 
 Cisco lets one program at a time connect, so connect() closes the Cisco window (csc_ui.exe) first.

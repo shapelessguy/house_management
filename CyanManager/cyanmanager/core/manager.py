@@ -11,6 +11,7 @@ from typing import Any
 
 from .models import (AppDefinition, FunctionDefinition, AppPlacement, Display, InstalledApp, LaunchSpec, Rect, ScanResult, WindowInfo,
                      WindowState)
+from .password import Password
 from .devices import Devices
 from .hotkeys import Hotkeys
 from .services import ServiceManager
@@ -38,6 +39,7 @@ class CyanManager:
         self._catalog_at = 0.0
         self._catalog_lock = threading.Lock()
         self._icons: dict[tuple[str, str, int], tuple[bytes, str] | None] = {}
+        self.password = Password()             # handed over by another program, for TYPE_PASSWORD
         self.devices = Devices(self)
         self.hotkeys = Hotkeys(self, platform.hotkeys)
         self.services = ServiceManager(self)   # filled by cyanmanager.services.install (build.py)

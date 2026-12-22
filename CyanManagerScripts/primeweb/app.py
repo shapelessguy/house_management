@@ -25,7 +25,7 @@ without a click; a booking reads it again at once. The page asks this server, ne
     POST /api/book/in       book KOMMEN (only if not booked in), then read again
     POST /api/book/out      book GEHEN (only if booked in), then read again
     POST /api/vpn/connect   {"password": ...}, or {} for the one kept in memory: connect the Cisco VPN
-                            (vpn.py), then read Prime Web
+                            (vpn.py), then read Prime Web. One entered goes to CyanManager too (handover.py)
     POST /api/vpn/disconnect
                             both only with the header X-DLR-Toolkit, which other sites cannot send
 
@@ -50,6 +50,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from handover import Handover
 from vpn import CiscoVpn, FakeVpn
 
 PORT = 8764
@@ -365,7 +366,7 @@ def from_page(x_dlr_toolkit: str = Header("")) -> None:
         raise HTTPException(403, "only from the DLR-toolkit page")
 
 
-def create_app(booking: Booking, vpn: CiscoVpn, wake: threading.Event) -> FastAPI:
+def create_app(booking: Booking, vpn: CiscoVpn, wake: threading.Event, handover: Handover) -> FastAPI:
     app = FastAPI(title="DLR-toolkit")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.mount("/static", StaticFiles(directory=STATIC), name="static")   # icons, the app manifest
@@ -403,7 +404,10 @@ def create_app(booking: Booking, vpn: CiscoVpn, wake: threading.Event) -> FastAP
 
     @app.post("/api/vpn/connect", dependencies=[Depends(from_page)])
     def vpn_connect(login: VpnLogin):
-        return vpn_changed(vpn.connect(login.password.get_secret_value() if login.password else None), "connected")
+        password = login.password.get_secret_value() if login.password else None
+        if password:
+            handover.give(password)
+        return vpn_changed(vpn.connect(password), "connected")
 
     @app.post("/api/vpn/disconnect", dependencies=[Depends(from_page)])
     def vpn_disconnect():
@@ -427,9 +431,11 @@ def main() -> None:
               if args.fake else RealPrimeWeb())
     booking = Booking(source)
     vpn = FakeVpn() if args.fake else CiscoVpn()
-    wake = threading.Event()
+    wake, handover = threading.Event(), Handover()
+    if not args.fake:                         # --fake: its dummy password stays here
+        threading.Thread(target=handover.run, daemon=True).start()
     threading.Thread(target=poll, args=(booking, wake), daemon=True).start()
-    server = uvicorn.Server(uvicorn.Config(create_app(booking, vpn, wake), host="127.0.0.1", port=args.port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(create_app(booking, vpn, wake, handover), host="127.0.0.1", port=args.port, log_level="warning"))
     if args.no_alarms:
         server.run()
         return

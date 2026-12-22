@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import threading
+import time
 from ctypes import wintypes as W
 
 from ..common.keynames import KEYS, split_chord
@@ -49,6 +50,9 @@ class INPUT(ctypes.Structure):
 
 SendInput = win32._proto(win32.user32, "SendInput", W.UINT, W.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
 VkKeyScanW = win32._proto(win32.user32, "VkKeyScanW", ctypes.c_short, W.WCHAR)
+GetAsyncKeyState = win32._proto(win32.user32, "GetAsyncKeyState", ctypes.c_short, ctypes.c_int)
+MODIFIERS = (0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C)      # left and right Shift, Ctrl, Alt, Win
+MODIFIER_WAIT = 2.0
 
 
 def _send(items: list[INPUT]) -> None:
@@ -78,6 +82,17 @@ def _vk(name: str) -> int:
         if r != -1:
             return r & 0xFF
     raise ValueError(f"no key {name!r}")
+
+
+def _modifiers_up() -> None:
+    """Wait for the hotkey that asked for text to be let go: with its Ctrl or Alt still down, a
+    program takes the characters for shortcuts. Held for longer, they are released for it."""
+    held = lambda: [vk for vk in MODIFIERS if GetAsyncKeyState(vk) & 0x8000]     # noqa: E731
+    until = time.monotonic() + MODIFIER_WAIT
+    while (down := held()) and time.monotonic() < until:
+        time.sleep(0.02)
+    if down:
+        _send([_key(vk, True) for vk in down])
 
 
 class WindowsInput:
@@ -113,6 +128,7 @@ class WindowsInput:
                 items += [_unicode(unit, False), _unicode(unit, True)]
         if items:
             with self._lock:
+                _modifiers_up()
                 _send(items)
 
     def screenshot(self) -> None:

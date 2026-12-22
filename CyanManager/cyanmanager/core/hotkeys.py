@@ -89,7 +89,7 @@ class Hotkeys:
         """The core's actions, and those the services offer (actions())."""
         if self._actions is not None:
             return self._actions
-        return self.cm.services.actions()
+        return self.cm.services.actions(hotkey_only=True)
 
     # ------------------------------------------------------------ lifecycle
 
@@ -221,7 +221,7 @@ class Hotkeys:
     def _do_press(self, slug: str) -> None:
         for b in self._by_chord.get(slug, []):
             try:
-                self.run(b.action, b.args)
+                self.run(b.action, b.args, by_hotkey=True)
                 self.last = {"keys": b.keys, "action": b.action, "error": None}
             except Exception as e:
                 log.warning("hotkey %s -> %s failed: %s", b.keys, b.action, e)
@@ -235,17 +235,23 @@ class Hotkeys:
     def put_bindings(self, bindings: list[Binding]) -> None:
         self._put(bindings=[b.to_dict() for b in bindings])
 
-    def run(self, action: str, args: dict | None = None) -> Any:
+    def run(self, action: str, args: dict | None = None, by_hotkey: bool = False) -> Any:
         a = self.actions.get(action)
         if a is None:
             raise ValueError(f"no action {action!r} in this version")
+        if a.hotkey_only and not by_hotkey:
+            raise ValueError(f"{action} only runs from its hotkey")
         self.cm.services.touch()
         return a.run(self.cm, a.check(args or {}))
 
     def press(self, keys: str) -> int:
         """Run what a chord is bound to, as if pressed; returns how many bindings ran."""
         slug = Chord.parse(keys).slug
-        n = len(self._by_chord.get(slug, []))
+        bound = self._by_chord.get(slug, [])
+        n = len(bound)
+        actions = self.actions
+        if any(b.action in actions and actions[b.action].hotkey_only for b in bound):
+            raise ValueError(f"{keys} only works from the keyboard")
         self._pressed(slug)
         return n
 

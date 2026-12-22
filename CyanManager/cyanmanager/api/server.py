@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from cyanmanager.core.manager import ACTIVE, CyanManager
 from cyanmanager.core.models import AppDefinition, FunctionDefinition, AppPlacement, Rect, WindowState
@@ -52,6 +52,10 @@ class WindowDesktop(BaseModel):
 class Names(BaseModel):
     names: list[str] | None = None   # None: every application
     layout: str | None = None        # a monitor profile's layout, "default"; None: the one in use
+
+
+class NewPassword(BaseModel):
+    password: SecretStr
 
 
 def which(layout: str | None):
@@ -121,6 +125,25 @@ def create_app(cm: CyanManager, run_services: bool = False) -> FastAPI:
         return FileResponse(STATIC / "favicon-32.png")
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")   # icons, the app manifest
+
+    # The password TYPE_PASSWORD types: set or cleared by another program on this PC, never read back.
+
+    @app.get("/api/password")
+    def has_password():
+        return {"set": cm.password.is_set}
+
+    @app.put("/api/password")
+    def set_password(body: NewPassword):
+        try:
+            cm.password.set(body.password.get_secret_value())
+        except ValueError as e:
+            raise bad(e)
+        return has_password()
+
+    @app.delete("/api/password")
+    def clear_password():
+        cm.password.clear()
+        return has_password()
 
     @app.get("/api/state")
     def state():

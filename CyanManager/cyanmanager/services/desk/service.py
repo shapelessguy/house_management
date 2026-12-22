@@ -161,6 +161,8 @@ class DeskService(BaseService):
                        (Param("key", description='e.g. "enter", "ctrl+c", "play/pause"'),)),
                 Action("TYPE_TEXT", "Type text where the cursor is.", lambda cm, a: self.input.type_text(a["text"]),
                        (Param("text"),)),
+                Action("TYPE_PASSWORD", "Type the password DLR-toolkit set, where the cursor is (kept in memory only).",
+                       lambda cm, a: cm.password.type_with(self.input.type_text), hotkey_only=True),
             ]
         if self.sound is not None:
             out += [
