@@ -12,7 +12,7 @@ export const TINT = {
 export type IconName = "speakerPower" | "mouseRight" | "today" | "month" | "week" | "day" | "calendars" | "reorder" | "columns" | "search"
   | "mouse" | "pcSound" | "keyboard" | "left" | "right" | "winLeft" | "winRight" | "maximize" | "scroll"
   | "settings" | "prev" | "next" | "play" | "pause" | "moveTo" | "download" | "upload" | "music" | "trash" | "close" | "thumbDown"
-  | "block" | "eye" | "eyeOff" | "plus" | "edit" | "pie" | "all" | "clock" | "carrot" | "cart" | "lock" | "more" | "check" | "folderPlus" | "folder" | "tick" | "archive" | "unarchive"
+  | "block" | "eye" | "eyeOff" | "plus" | "edit" | "pie" | "all" | "clock" | "carrot" | "cart" | "lock" | "more" | "check" | "folderPlus" | "folder" | "tick" | "snow" | "archive" | "unarchive"
   | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle" | "restore" | "share"
   | "panelControls" | "panelCharts" | "panelPersonal" | "panelFood" | "panelHome" | "panelMedia"
   | "sunCloud" | "cloudRain" | "thermometer" | "table" | "euro" | "coins" | "sofa"
@@ -114,6 +114,7 @@ const PATHS: Record<IconName, JSX.Element> = {
   restore: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
   // Android's share mark: three dots, joined.
   share: <><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" /></>,
+  snow: <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5" />,
   tick: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   archive: <><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" /></>,
   unarchive: <><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M12 18v-6M9.5 14.5 12 12l2.5 2.5" /></>,

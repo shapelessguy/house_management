@@ -291,6 +291,8 @@ export interface Apartment {
   id: number; name: string; created_by: string; members: string[]; can_manage: boolean;
   /** The day the Stats count from (YYYY-MM-DD); null: from the first claim. */
   stats_from: string | null;
+  /** The day a manager froze its tasks' due days (YYYY-MM-DD); null: they go on. */
+  frozen_since: string | null;
 }
 /** The apartments this user reaches, and whether they may make and change them. */
 export interface Apartments { manager: boolean; apartments: Apartment[] }
@@ -322,6 +324,8 @@ export interface AptClaim {
   downs: number; my_down: boolean;
 }
 export interface AptBoard {
+  /** The server's day the due days are told from (a frozen one counts from it). */
+  today: string; frozen_since: string | null;
   tasks: AptTask[]; claims: AptClaim[]; me: string;
   /** This user's most claimed tasks, most first. */
   my_top: number[];
@@ -1070,7 +1074,7 @@ export const api = {
   createApartment: (body: { name: string; members: string[] }) =>
     f("/api/apartment/apartments", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) })
       .then(j<Apartments & { created: number }>),
-  updateApartment: (id: number, body: { name?: string; members?: string[]; stats_from?: string | null }) =>
+  updateApartment: (id: number, body: { name?: string; members?: string[]; stats_from?: string | null; frozen?: boolean }) =>
     f(`/api/apartment/apartments/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) }).then(j<Apartments>),
   deleteApartment: (id: number) =>
     f(`/api/apartment/apartments/${id}`, { method: "DELETE" }).then(j<Apartments>),

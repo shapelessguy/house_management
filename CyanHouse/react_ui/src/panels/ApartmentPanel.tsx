@@ -156,7 +156,7 @@ function ApartmentSettings({ apartment, onClose, onChanged, onTasks }: {
   onChanged: (d: Apartments & { created?: number }) => void;
   onTasks: () => void;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const phone = usePhone();
   const [users, setUsers] = useState<string[]>([]);
   const [renaming, setRenaming] = useState(apartment === null);
@@ -283,6 +283,18 @@ function ApartmentSettings({ apartment, onClose, onChanged, onTasks }: {
             )}
           </span>
         </label>
+        {/* The due days of all its tasks stand still, and no reminders come, until it is off again. */}
+        <label className="settings-row apt-row apt-freeze">
+          <span className="apt-link-label">
+            <Icon name="snow" size={18} className="apt-icon" />
+            <span>
+              {t("apt_freeze")}
+              {apartment.frozen_since && <small className="muted">{t("apt_frozen_since", { date: shortDay(apartment.frozen_since, lang) })}</small>}
+            </span>
+          </span>
+          <input type="checkbox" checked={!!apartment.frozen_since} disabled={busy}
+                 onChange={(e) => run(() => api.updateApartment(apartment.id, { frozen: e.target.checked }))} />
+        </label>
         <button type="button" className="danger apt-delete-btn" disabled={busy} onClick={() => setAskDelete(true)}>
           <Icon name="trash" size={18} className="apt-icon" />{t("apt_delete")}
         </button>
@@ -397,9 +409,11 @@ export function ApartmentView({ state }: { state: ApartmentsState }) {
 }
 
 const DAY = 86400000;
-/** Days from today to a YYYY-MM-DD day (negative: past). */
-const daysTo = (iso: string) =>
-  Math.round((new Date(iso + "T00:00:00").getTime() - new Date(new Date().toDateString()).getTime()) / DAY);
+/** Days from today (or the day `from`) to a YYYY-MM-DD day (negative: past). */
+const daysTo = (iso: string, from?: string) =>
+  Math.round((new Date(iso + "T00:00:00").getTime() - new Date(from ? from + "T00:00:00" : new Date().toDateString()).getTime()) / DAY);
+const shortDay = (iso: string, lang: string) =>
+  new Date(iso + "T00:00:00").toLocaleDateString(lang, { day: "numeric", month: "short" });
 const errText = (e: unknown) => String(e).replace(/^Error:\s*/, "");
 
 /** The Tasks section: the tasks with a due day, the most imminent first --
@@ -453,18 +467,23 @@ function Board({ apartment }: { apartment: Apartment }) {
     catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
 
+  // Frozen: the days left stand still, so they are counted from the day the
+  // board came (the page may stay open for days), and always told as days: a
+  // date would move on every day.
+  const frozen = board.frozen_since;
+  const left = (iso: string) => daysTo(iso, frozen ? board.today : undefined);
   const dueLabel = (iso: string) => {
-    const n = daysTo(iso);
+    const n = left(iso);
     if (n === 0) return <span className="apt-due today">{t("apt_due_today")}</span>;
     if (n < 0) return <span className="apt-due late">{tn("apt_due_late", -n)}</span>;
     if (n === 1) return <span className="apt-due">{t("apt_due_tomorrow")}</span>;
-    if (n < 7) return <span className="apt-due">{tn("apt_due_in", n)}</span>;
-    return <span className="apt-due">{new Date(iso + "T00:00:00").toLocaleDateString(lang, { day: "numeric", month: "short" })}</span>;
+    if (n < 7 || frozen) return <span className="apt-due">{tn("apt_due_in", n)}</span>;
+    return <span className="apt-due">{shortDay(iso, lang)}</span>;
   };
 
   const row = (o: (typeof leaves)[number]) => {
     const path = o.label.includes(" › ") ? o.label.slice(0, o.label.lastIndexOf(" › ")) : "";
-    const n = o.cat.next_due ? daysTo(o.cat.next_due) : 1;
+    const n = o.cat.next_due && !frozen ? left(o.cat.next_due) : 1;   // frozen: none pulses
     return (
       <div key={o.cat.id} className={"fin-cat-card apt-board-row openable" + (n < 0 ? " apt-flash late" : n === 0 ? " apt-flash today" : "")}
            onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a, input")) setOpenId(o.cat.id); }}>
@@ -499,11 +518,14 @@ function Board({ apartment }: { apartment: Apartment }) {
     .map((id) => leaves.find((o) => o.cat.id === id)!);
 
   return (
-    <div className="apt-board apt-fill" ref={boardRef}>
+    <div className={"apt-board apt-fill" + (frozen ? " apt-iced" : "")} ref={boardRef}>
       {error && <p className="error small">{error}</p>}
       <button className="apt-big-claim" disabled={busy || leaves.length === 0} onClick={() => setPicking(true)}>
         <Icon name="tick" size={22} className="apt-icon" /><span>{t("apt_claim_task")}</span>
       </button>
+      {frozen && (
+        <p className="apt-frozen"><Icon name="snow" size={16} className="apt-icon" />{t("apt_frozen_since", { date: shortDay(frozen, lang) })}</p>
+      )}
       {/* Only this scrolls: the button above and the shortcuts below stay put. */}
       <div className="apt-scroll">
         {leaves.length === 0 ? <p className="muted">{t("apt_tasks_none_member")}</p>

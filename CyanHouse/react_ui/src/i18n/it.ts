@@ -22,6 +22,8 @@ export const it: Dict = {
   apt_no_members: "Ancora nessuno.",
   apt_stats_from: "Statistiche dal",
   apt_stats_from_clear: "Conta di nuovo tutto",
+  apt_freeze: "Congela le attività",
+  apt_frozen_since: "Congelate dal {date}",
   apt_since: "Dal {date}",
   apt_shortcuts: "Scorciatoie",
   apt_claim_this: "Segna {name}",

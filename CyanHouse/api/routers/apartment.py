@@ -24,6 +24,8 @@ class ApartmentPatch(BaseModel):
     # A day (YYYY-MM-DD) the Stats count from; null: from the start. Left
     # out of the body: unchanged.
     stats_from: str | None = None
+    # Its tasks' due days stand still / go on again; left out: unchanged.
+    frozen: bool | None = None
 
 
 class TaskIn(BaseModel):
@@ -134,8 +136,10 @@ def create_apartment(body: ApartmentIn, user: str = Depends(require_user)):
 def update_apartment(apartment_id: int, body: ApartmentPatch, user: str = Depends(require_user)):
     with apartment.connect() as conn:
         extra = {"stats_from": body.stats_from} if "stats_from" in body.model_fields_set else {}
-        out = apartment.update_apartment(conn, user, apartment_id, body.name, body.members, **extra)
+        out = apartment.update_apartment(conn, user, apartment_id, body.name, body.members, frozen=body.frozen, **extra)
     apartment.members_changed()  # committed: the Apartment tab follows the people
+    if body.frozen is False:
+        _tell_due()  # what is due today again
     return out
 
 

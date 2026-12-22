@@ -266,6 +266,22 @@ html.phone .apt-settings-page .apt-settings-body { flex: 1 1 auto; min-height: 0
 .apt-stats-from-field { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .apt-stats-from-field input { width: auto; height: 34px; min-height: 0; box-sizing: border-box; padding: 0 10px !important; }
 .apt-stats-from-field .icon-btn { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); flex: none; }
+.apt-freeze { cursor: pointer; }
+.apt-freeze .apt-link-label { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.apt-freeze .apt-link-label > span { display: flex; flex-direction: column; min-width: 0; }
+.apt-freeze input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0 6px 0 0; accent-color: var(--accent); }
+/* Frozen: a slab of ice over the list saying since when, icicles hanging from
+   it, and frost on the cards. */
+.apt-frozen { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; min-height: 28px;
+              font-size: 0.85rem; font-weight: 600; color: #dff3ff; border-radius: 8px 8px 0 0;
+              background: linear-gradient(to bottom, rgba(120, 190, 240, 0.22), rgba(169, 220, 255, 0.42)); }
+.apt-frozen::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 16px; pointer-events: none;
+                     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16'%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%23a9dcff' stop-opacity='.75'/%3E%3Cstop offset='1' stop-color='%23e8f7ff' stop-opacity='.9'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 0H120Q116 1 114 6Q112 1 107 1Q102 2 99 13Q96 2 90 1Q85 1 83 8Q81 1 75 1Q69 2 66 16Q63 2 57 1Q52 1 50 6Q48 1 43 1Q37 2 34 11Q31 2 26 1Q20 1 18 7Q16 1 11 1Q8 2 6 10Q4 2 0 1Z'/%3E%3C/svg%3E") repeat-x; }
+.apt-iced .apt-board-row { border-color: rgba(150, 210, 250, 0.4);
+  background: radial-gradient(130px 60px at 100% 0, rgba(190, 230, 255, 0.2), transparent),
+              radial-gradient(170px 60px at 0 100%, rgba(150, 210, 250, 0.16), transparent), #1b2836;
+  box-shadow: inset 0 1px 0 rgba(225, 245, 255, 0.35); }
+.apt-iced > .apt-scroll { padding-top: 11px; }
 .apt-delete-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 18px; }
 .apt-empty-row { margin: 4px 0; }
 html.phone .apt-settings-body { gap: 4px; }

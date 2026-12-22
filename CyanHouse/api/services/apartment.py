@@ -146,6 +146,9 @@ def init_db() -> None:
         if "stats_from" not in {r["name"] for r in conn.execute("PRAGMA table_info(apartments)")}:
             # Where the Stats start counting (YYYY-MM-DD; NULL: from the first claim).
             conn.execute("ALTER TABLE apartments ADD COLUMN stats_from TEXT")
+        if "frozen_since" not in {r["name"] for r in conn.execute("PRAGMA table_info(apartments)")}:
+            # The day its tasks were frozen (YYYY-MM-DD; NULL: not frozen), see "frozen" below.
+            conn.execute("ALTER TABLE apartments ADD COLUMN frozen_since TEXT")
         have = {r["name"] for r in conn.execute("PRAGMA table_info(apartment_tasks)")}
         for name, decl in {**_TASK_COLUMNS, **_STATE_COLUMNS, **_INTERNAL_COLUMNS}.items():
             if name not in have:
@@ -213,7 +216,7 @@ def _members(conn: sqlite3.Connection, apartment_id: int) -> list[str]:
 
 def _apartment(conn: sqlite3.Connection, r: sqlite3.Row, user: str) -> dict:
     return {"id": r["id"], "name": r["name"], "created_by": r["created_by"], "stats_from": r["stats_from"],
-            "members": _members(conn, r["id"]), "can_manage": is_manager(user)}
+            "frozen_since": r["frozen_since"], "members": _members(conn, r["id"]), "can_manage": is_manager(user)}
 
 
 def apartment_ids(conn: sqlite3.Connection, user: str) -> list[int]:
@@ -275,11 +278,17 @@ _UNSET = object()
 
 
 def update_apartment(conn: sqlite3.Connection, user: str, apartment_id: int,
-                     name: str | None, members: list[str] | None, stats_from=_UNSET) -> dict:
+                     name: str | None, members: list[str] | None, stats_from=_UNSET,
+                     frozen: bool | None = None) -> dict:
     """stats_from: a YYYY-MM-DD day the Stats count from (claims before it are
-    left out, the History keeps them), or None for all of them."""
+    left out, the History keeps them), or None for all of them. frozen: its
+    tasks' due days stand still (True) or go on (False); None: as it is."""
     from datetime import date
-    get_apartment(conn, user, apartment_id, manage=True)
+    a = get_apartment(conn, user, apartment_id, manage=True)
+    if frozen is True and a["frozen_since"] is None:
+        conn.execute("UPDATE apartments SET frozen_since = ? WHERE id = ?", (_today().isoformat(), apartment_id))
+    elif frozen is False and a["frozen_since"] is not None:
+        _unfreeze(conn, a)
     if stats_from is not _UNSET:
         if stats_from is not None:
             try:
@@ -367,7 +376,7 @@ def _check_task_fields(f: dict) -> dict:
 def list_tasks(conn: sqlite3.Connection, user: str, apartment_id: int) -> list[dict]:
     """Each with its effort: the average of everyone's estimates (None: no
     estimate yet), how many there are, and this user's own (or None)."""
-    get_apartment(conn, user, apartment_id)
+    frozen = _frozen_days(get_apartment(conn, user, apartment_id))
     avg = {r[0]: (r[1], r[2]) for r in conn.execute(
         "SELECT v.task_id, AVG(v.effort), COUNT(*) FROM apartment_effort_votes v "
         "JOIN apartment_tasks t ON t.id = v.task_id WHERE t.apartment_id = ? GROUP BY v.task_id", (apartment_id,))}
@@ -377,7 +386,7 @@ def list_tasks(conn: sqlite3.Connection, user: str, apartment_id: int) -> list[d
     out = []
     for r in conn.execute("SELECT * FROM apartment_tasks WHERE apartment_id = ? ORDER BY sort, id", (apartment_id,)):
         a, n = avg.get(r["id"], (None, 0))
-        out.append({**_task(r), "effort": None if a is None else round(a, 1), "votes": n, "my_vote": mine.get(r["id"])})
+        out.append({**_task(r), "next_due": _shift(r["next_due"], frozen), "effort": None if a is None else round(a, 1), "votes": n, "my_vote": mine.get(r["id"])})
     return out
 
 
@@ -430,21 +439,21 @@ def _next_sort(conn: sqlite3.Connection, apartment_id: int, parent_id: int | Non
 def create_task(conn: sqlite3.Connection, user: str, apartment_id: int, name: str, icon: str,
                 parent_id: int | None, attrs: dict | None = None) -> list[dict]:
     """attrs: any of _TASK_COLUMNS (the rest as their defaults)."""
-    get_apartment(conn, user, apartment_id, manage=True)
+    apt = get_apartment(conn, user, apartment_id, manage=True)
     _check_parent(conn, apartment_id, None, parent_id)
     a = _check_task_fields({"repeat": "", "repeat_every": 1, "repeat_day": None, "start_date": None, "description": "",
                             **{k: v for k, v in (attrs or {}).items() if k in _TASK_COLUMNS}})
     conn.execute("INSERT INTO apartment_tasks(apartment_id, parent_id, name, icon, sort, next_due, "
                  + ", ".join(_TASK_COLUMNS) + ") VALUES (?, ?, ?, ?, ?, ?" + ", ?" * len(_TASK_COLUMNS) + ")",
                  (apartment_id, parent_id, name.strip(), icon, _next_sort(conn, apartment_id, parent_id),
-                  _first_due(a), *(a[k] for k in _TASK_COLUMNS)))
+                  _shift(_first_due(a), -_frozen_days(apt)), *(a[k] for k in _TASK_COLUMNS)))
     bump(conn, GROUPS_VERSION)
     return list_tasks(conn, user, apartment_id)
 
 
 def update_task(conn: sqlite3.Connection, user: str, apartment_id: int, task_id: int, fields: dict) -> list[dict]:
     """fields: any of name, icon, parent_id (moved under another: last there)."""
-    get_apartment(conn, user, apartment_id, manage=True)
+    apt = get_apartment(conn, user, apartment_id, manage=True)
     row = _own_task(conn, apartment_id, task_id)
     nullable = ("parent_id", "repeat_day", "start_date")
     fields = {k: v for k, v in fields.items()
@@ -454,7 +463,7 @@ def update_task(conn: sqlite3.Connection, user: str, apartment_id: int, task_id:
                                           **{k: v for k, v in fields.items() if k in _TASK_COLUMNS}}))
         # A repetition changed: it starts over from its first due day.
         if any(fields[k] != row[k] for k in _REPEAT_KEYS):
-            fields["next_due"] = _first_due(fields)
+            fields["next_due"] = _shift(_first_due(fields), -_frozen_days(apt))
     if "parent_id" in fields and fields["parent_id"] != row["parent_id"]:
         _check_parent(conn, apartment_id, task_id, fields["parent_id"])
         fields["sort"] = _next_sort(conn, apartment_id, fields["parent_id"])
@@ -502,6 +511,33 @@ _REPEAT_KEYS = ("repeat", "repeat_every", "repeat_day", "start_date")
 def _today():
     from datetime import date
     return date.today()  # the server's local day (Europe/Berlin)
+
+
+# Frozen (a manager's switch): the apartment's clock stands still on
+# frozen_since. The stored due days stay as they are and are shown moved on by
+# the days gone by since, so "in 2 days" stays that; what is set or claimed
+# meanwhile is stored on that same clock. Unfrozen, the move is written into
+# the stored days, once, and they go on from there. No reminders meanwhile.
+
+def _frozen_days(a: sqlite3.Row) -> int:
+    """The days gone by since the apartment was frozen (0: it isn't)."""
+    from datetime import date
+    return max(0, (_today() - date.fromisoformat(a["frozen_since"])).days) if a["frozen_since"] else 0
+
+
+def _shift(day: str | None, n: int) -> str | None:
+    from datetime import date, timedelta
+    return (date.fromisoformat(day) + timedelta(days=n)).isoformat() if day and n else day
+
+
+def _unfreeze(conn: sqlite3.Connection, a: sqlite3.Row) -> None:
+    n = f"+{_frozen_days(a)} days"
+    # notified_due with it: what was told already is not told again. due_before
+    # too: a claim taken back later gives its task a day on the running clock.
+    conn.execute("UPDATE apartment_tasks SET next_due = date(next_due, ?), notified_due = date(notified_due, ?) "
+                 "WHERE apartment_id = ?", (n, n, a["id"]))
+    conn.execute("UPDATE apartment_claims SET due_before = date(due_before, ?) WHERE apartment_id = ?", (n, a["id"]))
+    conn.execute("UPDATE apartments SET frozen_since = NULL WHERE id = ?", (a["id"],))
 
 
 def _on_day(year: int, month: int, day: int):
@@ -666,7 +702,11 @@ def _board(conn: sqlite3.Connection, user: str, apartment_id: int) -> dict:
     top = [r[0] for r in conn.execute(
         "SELECT task_id FROM apartment_claims WHERE apartment_id = ? AND user = ? AND task_id IS NOT NULL "
         "GROUP BY task_id ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 12", (apartment_id, user))]
-    return {"tasks": list_tasks(conn, user, apartment_id), "claims": list_claims(conn, user, apartment_id),
+    a = get_apartment(conn, user, apartment_id)
+    # today: the day the due days are told from (a frozen one's page counts
+    # from it, however long it stays open).
+    return {"today": _today().isoformat(), "frozen_since": a["frozen_since"],
+            "tasks": list_tasks(conn, user, apartment_id), "claims": list_claims(conn, user, apartment_id),
             "me": user, "my_top": top}
 
 
@@ -682,18 +722,19 @@ def claim_task(conn: sqlite3.Connection, user: str, apartment_id: int, task_id: 
 
 def claim_tasks(conn: sqlite3.Connection, user: str, apartment_id: int, task_ids: list[int]) -> dict:
     """Several done at once (all or none): one claim each, in the order given."""
-    from datetime import datetime
-    get_apartment(conn, user, apartment_id)
+    from datetime import datetime, timedelta
+    frozen = _frozen_days(get_apartment(conn, user, apartment_id))
     if not task_ids or len(set(task_ids)) != len(task_ids):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "give each task once")
     now = datetime.now()
     for task_id in task_ids:
-        _claim_one(conn, user, apartment_id, task_id, now)
+        _claim_one(conn, user, apartment_id, task_id, now, now.date() - timedelta(days=frozen))
     bump(conn, GROUPS_VERSION)
     return _board(conn, user, apartment_id)
 
 
-def _claim_one(conn: sqlite3.Connection, user: str, apartment_id: int, task_id: int, now) -> None:
+def _claim_one(conn: sqlite3.Connection, user: str, apartment_id: int, task_id: int, now, day) -> None:
+    """`now`: when it was done; `day`: that day on the apartment's clock."""
     task = _own_task(conn, apartment_id, task_id)
     if conn.execute("SELECT 1 FROM apartment_tasks WHERE parent_id = ? LIMIT 1", (task_id,)).fetchone():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{task['name']} has subtasks: claim those")
@@ -702,7 +743,7 @@ def _claim_one(conn: sqlite3.Connection, user: str, apartment_id: int, task_id: 
                  (apartment_id, task_id, task["name"], task["icon"], user, now.isoformat(timespec="seconds"),
                   _effort(conn, task_id), task["next_due"]))
     if task["repeat"]:
-        conn.execute("UPDATE apartment_tasks SET next_due = ? WHERE id = ?", (_due_after_claim(task, now.date()), task_id))
+        conn.execute("UPDATE apartment_tasks SET next_due = ? WHERE id = ?", (_due_after_claim(task, day), task_id))
 
 
 def undo_claim(conn: sqlite3.Connection, user: str, apartment_id: int, claim_id: int) -> dict:
@@ -955,6 +996,7 @@ def notify_due() -> int:
             "SELECT t.* FROM apartment_tasks t WHERE t.next_due IS NOT NULL AND t.next_due <= ? "
             "AND (t.notified_due IS NULL OR t.notified_due != t.next_due) "
             "AND NOT EXISTS (SELECT 1 FROM apartment_tasks c WHERE c.parent_id = t.id) "
+            "AND NOT EXISTS (SELECT 1 FROM apartments a WHERE a.id = t.apartment_id AND a.frozen_since IS NOT NULL) "
             "ORDER BY t.apartment_id, t.next_due, t.sort, t.id", (today,)).fetchall()
         by_apartment: dict[int, list[sqlite3.Row]] = {}
         for r in rows:

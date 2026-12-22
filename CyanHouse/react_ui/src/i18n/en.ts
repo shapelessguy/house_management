@@ -24,6 +24,8 @@ export const en = {
   apt_no_members: "Nobody in it yet.",
   apt_stats_from: "Stats from",
   apt_stats_from_clear: "Count all claims again",
+  apt_freeze: "Freeze tasks",
+  apt_frozen_since: "Frozen since {date}",
   apt_since: "Since {date}",
   apt_shortcuts: "Shortcuts",
   apt_claim_this: "Claim {name}",
