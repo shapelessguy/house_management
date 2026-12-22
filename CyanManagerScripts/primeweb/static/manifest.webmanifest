@@ -1,6 +1,6 @@
 {
-  "name": "Prime Web · CyanManager",
-  "short_name": "Prime Web",
+  "name": "DLR-toolkit",
+  "short_name": "DLR-toolkit",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

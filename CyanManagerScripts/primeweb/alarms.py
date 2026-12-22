@@ -1,9 +1,11 @@
-"""Alarm windows for the Prime Web server (PySide6), on the screen the mouse is on, centred, on top.
+"""Alarm windows for the DLR-toolkit server (PySide6), on the screen the mouse is on, centred, on top.
 
 At most one window shows at any time, and each belongs to the day it opened on: at midnight it closes.
 No window while the last read of Prime Web failed (no connection): it comes once a read works again.
 
     book in     8:00-12:00, nothing booked today yet. "Sign in" books KOMMEN. Closes at 12:00.
+                Not on days off (weekend, holiday, absent: Booking.day_off), nor after "Skip today",
+                which holds for the day, restarts included (skipped_day.txt).
     book out    booked in and 8 h worked (credited, as the page counts). "Sign out" books GEHEN.
     auto out    at 9:40 h worked the server books GEHEN by itself; failed, it tries again every
                 5 minutes, 5 tries in all. A window says what happened.
@@ -16,6 +18,7 @@ from __future__ import annotations
 import threading
 import time
 from datetime import date, datetime
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QGuiApplication
@@ -28,7 +31,8 @@ AUTO_OUT_AFTER = 9 * 60 + 40
 AUTO_TRIES, AUTO_RETRY_SECONDS = 5, 5 * 60
 SNOOZE_MIN = 15
 TICK_MS = 5000
-CARD_WIDTH = 420
+CARD_WIDTH = 480
+SKIP_FILE = Path(__file__).with_name("skipped_day.txt")     # the day "Skip today" was clicked on
 
 CYAN, TEXT, MUTED, PANEL, PANEL2, LINE, ERR = (
     "#22d3ee", "#e6edf3", "#8b98a5", "#12161c", "#1b2129", "#2a323c", "#f87171")
@@ -71,13 +75,13 @@ class AlarmWindow(QWidget):
     """A card with a cyan border on a transparent, frameless, always-on-top window (room for its shadow):
     a title, a time, two buttons."""
 
-    def __init__(self, kind: str, main: str | None, on_main, on_later):
+    def __init__(self, kind: str, main: str | None, on_main, on_later, on_skip=None):
         super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.kind, self.day = kind, date.today()
         self.on_later = on_later
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet(STYLE)
-        self.setWindowTitle("Prime Web")
+        self.setWindowTitle("DLR-toolkit")
 
         card = QFrame(objectName="card")
         card.setFixedWidth(CARD_WIDTH)
@@ -96,6 +100,12 @@ class AlarmWindow(QWidget):
         buttons = QHBoxLayout()
         buttons.setSpacing(10)
         buttons.addStretch(1)
+        self.skip = None
+        if on_skip:
+            self.skip = QPushButton("Skip today")
+            self.skip.setCursor(Qt.PointingHandCursor)
+            self.skip.clicked.connect(on_skip)
+            buttons.addWidget(self.skip)
         self.later = QPushButton("Remind me later" if main else "OK")
         self.later.setCursor(Qt.PointingHandCursor)
         self.later.clicked.connect(lambda: self.on_later(self))
@@ -139,6 +149,8 @@ class AlarmWindow(QWidget):
             self.main.setEnabled(label is None)
             self.main.setText(label or idle_label)
         self.later.setEnabled(label is None)
+        if self.skip:
+            self.skip.setEnabled(label is None)
 
     def _fit(self) -> None:
         """Size to the content (wrapped text included), still centred where it was."""
@@ -171,6 +183,7 @@ class Alarms:
         self.window: AlarmWindow | None = None
         self.snoozed: dict[str, tuple[date, float]] = {}    # kind -> (day, until timestamp)
         self.dismissed: dict[str, date] = {}                  # info windows seen, per day
+        self.skipped: str | None = self._read_skipped()       # ISO day without the book-in window
         self.busy: str | None = None                          # "in" / "out" while a click books
         self.click_error: str | None = None
         self.auto = {"day": None, "tries": 0, "next": 0.0, "running": False, "result": None, "error": None}
@@ -187,6 +200,14 @@ class Alarms:
         day, until = self.snoozed.get(kind, (None, 0.0))
         return day == today and time.time() < until
 
+    def _read_skipped(self) -> str | None:
+        if self.booking.source.fake:
+            return None                                       # trying the page leaves the real day alone
+        try:
+            return SKIP_FILE.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeDecodeError):
+            return None
+
     def _due(self, now: datetime) -> str | None:
         """The window that should be up now, or None."""
         b, today = self.booking, now.date()
@@ -202,6 +223,7 @@ class Alarms:
         if booked_in and b.worked_min(now) >= SIGN_OUT_AFTER:
             return None if self._snoozed("out", today) else "out"
         if (MORNING_FROM <= minute < MORNING_UNTIL and not booked_in and not b.raw.get("Buchungen")
+                and not b.day_off() and self.skipped != today.isoformat()
                 and not self._snoozed("in", today)):
             return "in"
         return None
@@ -229,7 +251,7 @@ class Alarms:
     def _make(self, kind: str) -> AlarmWindow:
         self.click_error = None
         if kind == "in":
-            return AlarmWindow("in", "Sign in", lambda: self._click("in"), self._later)
+            return AlarmWindow("in", "Sign in", lambda: self._click("in"), self._later, self._skip)
         if kind == "out":
             return AlarmWindow("out", "Sign out", lambda: self._click("out"), self._later)
         return AlarmWindow("auto", None, None, self._later)
@@ -263,6 +285,19 @@ class Alarms:
             self.dismissed["auto"] = w.day
         else:
             self.snoozed[w.kind] = (w.day, time.time() + SNOOZE_MIN * 60)
+        self._close()
+        self.tick()
+
+    def _skip(self) -> None:
+        """No book-in window for the rest of the day the window opened on."""
+        if not self.window:
+            return
+        self.skipped = self.window.day.isoformat()
+        if not self.booking.source.fake:
+            try:
+                SKIP_FILE.write_text(self.skipped, encoding="utf-8")
+            except OSError:
+                pass                                          # still skipped until a restart
         self._close()
         self.tick()
 

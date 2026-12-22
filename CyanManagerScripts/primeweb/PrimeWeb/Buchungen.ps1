@@ -5,6 +5,9 @@
 #   Eingebucht  $true if the last Kommen of the day has no Gehen yet
 #   Buchungen   list of @{ Kommen = "09:51/VK"; Gehen = "16:15" }
 #   Tagessaldo  "-1:45"
+#   Sollzeit    "7:48"; "0:00" on weekends
+#   Abwesenheit "GT Erholungsurlaub" (GT whole day, VM morning, NM afternoon), or $null
+#   Feiertag    $true on a public holiday
 param($Datum = (Get-Date).ToString("dd.MM."))
 
 $session = & "$PSScriptRoot\Login.ps1"
@@ -16,7 +19,7 @@ function Get-Cell($row, $title) {
     ($m.Groups[1].Value -replace '<[^>]+>', '' -replace '&nbsp;', ' ').Trim()
 }
 
-$buchungen = @(); $saldo = $null
+$buchungen = @(); $saldo = $null; $soll = $null; $abwesend = $null; $feiertag = $false
 foreach ($row in [regex]::Matches($html, '(?is)<tr[^>]*>.*?</tr>').Value) {
     if ($row -notmatch ">$([regex]::Escape($Datum))<") { continue }   # only rows of this day
     $kommen = Get-Cell $row 'Kommenzeit'
@@ -25,6 +28,9 @@ foreach ($row in [regex]::Matches($html, '(?is)<tr[^>]*>.*?</tr>').Value) {
         $buchungen += [pscustomobject]@{ Kommen = $kommen; Gehen = $gehen }
     }
     $s = Get-Cell $row 'Tagessaldo'; if ($s) { $saldo = $s }
+    $s = Get-Cell $row 'Tagessollzeit'; if ($s) { $soll = $s }
+    $s = Get-Cell $row 'GT=Ganzer Tag'; if ($s) { $abwesend = $s }      # in place of Kommen / Gehen
+    if ((Get-Cell $row '\*\* gel') -eq '*') { $feiertag = $true }       # the marks column: * = Feiertag
 }
 
 $letzte = $buchungen | Select-Object -Last 1
@@ -33,4 +39,7 @@ $letzte = $buchungen | Select-Object -Last 1
     Eingebucht = [bool]($letzte -and $letzte.Kommen -match '\d:\d\d' -and $letzte.Gehen -notmatch '\d:\d\d')
     Buchungen  = $buchungen
     Tagessaldo = $saldo
+    Sollzeit   = $soll
+    Abwesenheit = $abwesend
+    Feiertag   = $feiertag
 }

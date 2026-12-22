@@ -1,17 +1,22 @@
-"""Prime Web booking page: Kommen / Gehen and how long today is booked, on http://127.0.0.1:8764/.
+"""DLR-toolkit: Prime Web bookings (Kommen / Gehen, how long today is booked) and the Cisco VPN,
+on http://127.0.0.1:8764/.
 
     python app.py           the real Prime Web (the buttons book for real)
-    python app.py --fake    a simulated Prime Web, for trying the page: nothing is booked
+    python app.py --fake    a simulated Prime Web and VPN, for trying the page: nothing is booked
     python app.py --fake --fake-hours 9.5   simulated, booked in 9.5 h ago (the warnings)
     python app.py --fake --fake-empty       simulated, nothing booked yet (the morning alarm, 8-12)
     python app.py --fake --fake-hours 10.2 --fake-fail-out   the automatic Gehen failing
+    python app.py --fake --fake-empty --fake-absence "GT Erholungsurlaub"   simulated, a day off (no alarm)
     python app.py --no-alarms               the page only: no alarm windows, no automatic Gehen
 
-Alarm windows (alarms.py, PySide6): book in 8:00-12:00 while nothing is booked today, book out
+Alarm windows (alarms.py, PySide6): book in 8:00-12:00 while nothing is booked on a working day, book out
 from 8 h worked, and at 9:40 h worked the server books Gehen by itself (5 tries, 5 minutes apart).
 
 Prime Web credits at most 10 h a day, and 30 min less for a stretch longer than 5 h (lunch);
-the page counts the same way. Prime Web is read every 5 minutes, so the page knows the day's bookings after a restart
+the page counts the same way. Prime Web is only reachable on DLR's network (VPN or office): that is
+looked at every 15 s with a bare connection, no login. While it is, Prime Web is read every 5 minutes,
+and at once when it comes back or a network connects (LAN, Wi-Fi, or the VPN, from here or Cisco's
+window); while not, it is not asked. So the page knows the day's bookings after a restart
 without a click; a booking reads it again at once. The page asks this server, never Prime Web.
 
     GET  /                  the page (static/); /static/... its icons and app manifest
@@ -19,6 +24,10 @@ without a click; a booking reads it again at once. The page asks this server, ne
     POST /api/refresh       read Prime Web now
     POST /api/book/in       book KOMMEN (only if not booked in), then read again
     POST /api/book/out      book GEHEN (only if booked in), then read again
+    POST /api/vpn/connect   {"password": ...}, or {} for the one kept in memory: connect the Cisco VPN
+                            (vpn.py), then read Prime Web
+    POST /api/vpn/disconnect
+                            both only with the header X-DLR-Toolkit, which other sites cannot send
 
 Run with CyanManager's .venv (fastapi, uvicorn).
 """
@@ -27,18 +36,28 @@ from __future__ import annotations
 import argparse
 import re
 import signal
+import socket
 import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import psutil
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, SecretStr
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from vpn import CiscoVpn, FakeVpn
 
 PORT = 8764
 POLL_SECONDS = 5 * 60
+LOOK_SECONDS = 15                    # how often to look whether Prime Web is reachable
+TICK_SECONDS = 3                     # how often to look whether a network has connected
+SETTLE_SECONDS = 20                  # a network just up: how long to keep trying to read
+PRIMEWEB = ("gleitzeit.bs.dlr.de", 443)
 DEFAULT_TARGET_MIN = 7 * 60 + 48     # a day's target, until Prime Web's saldo says otherwise
 LUNCH_AFTER, LUNCH = 5 * 60, 30      # a stretch booked in for more than 5 h loses 30 min
 DAY_MAX = 10 * 60                    # more than 10 h a day are not booked
@@ -72,6 +91,14 @@ def _credit(stretch: int) -> int:
 class RealPrimeWeb:
     fake = False
 
+    def reachable(self) -> bool:
+        """On DLR's network? Elsewhere its name or address leads nowhere."""
+        try:
+            socket.create_connection(PRIMEWEB, timeout=3).close()
+            return True
+        except OSError:
+            return False
+
     def buchungen(self) -> dict:
         import primeweb
         return primeweb.buchungen()
@@ -90,9 +117,11 @@ class FakePrimeWeb:
     fake = True
     DELAY = 1.5        # a real call logs in first: about this long
 
-    def __init__(self, hours: float | None = None, empty: bool = False, fail_out: bool = False):
+    def __init__(self, hours: float | None = None, empty: bool = False, fail_out: bool = False,
+                 absence: str | None = None):
         now = datetime.now()
         self.fail_out = fail_out
+        self.absence = absence
         if empty:                      # nothing booked today yet
             self.rows = []
             return
@@ -106,6 +135,9 @@ class FakePrimeWeb:
         if _minutes(self.rows[0]["Kommen"]) >= 12 * 60 + 3:   # started after noon: no break
             self.rows = [{"Kommen": self.rows[0]["Kommen"], "Gehen": ""}]
 
+    def reachable(self) -> bool:
+        return True
+
     def _answer(self) -> dict:
         time.sleep(self.DELAY)
         last = self.rows[-1] if self.rows else None
@@ -114,7 +146,8 @@ class FakePrimeWeb:
         s = closed - DEFAULT_TARGET_MIN
         return {"Datum": datetime.now().strftime("%d.%m."), "Eingebucht": booked_in,
                 "Buchungen": [dict(r) for r in self.rows],
-                "Tagessaldo": f"{'-' if s < 0 else ''}{abs(s) // 60}:{abs(s) % 60:02d}"}
+                "Tagessaldo": f"{'-' if s < 0 else ''}{abs(s) // 60}:{abs(s) % 60:02d}",
+                "Sollzeit": "7:48", "Abwesenheit": self.absence, "Feiertag": False}
 
     def buchungen(self) -> dict:
         return self._answer()
@@ -141,6 +174,8 @@ class Booking:
         self.raw: dict | None = None
         self.read_at: float | None = None
         self.error: str | None = None
+        self.offline = False                  # Prime Web not reachable: not on DLR's network
+        self.tried_at = 0.0                   # the last read, whether it worked or not
         self.busy: str | None = None          # "refresh" / "in" / "out" while a call runs
         self.book_error: str | None = None    # the last booking's failure: stays until the next booking
         self.target_min = DEFAULT_TARGET_MIN
@@ -172,12 +207,58 @@ class Booking:
                                 if (k := _minutes(r.get("Kommen"))) is not None
                                 and (g := _minutes(r.get("Gehen"))) is not None and g >= k))
 
+    def look(self) -> bool:
+        """Whether Prime Web is reachable now; not: it is said, and Prime Web not asked."""
+        self.offline = not self.source.reachable()
+        if self.offline:
+            self.error = "not on DLR's network: connect the VPN"
+        return not self.offline
+
     def refresh(self) -> None:
-        self._call("refresh", self.source.buchungen)
+        if self.look():
+            self.tried_at = time.time()
+            self._call("refresh", self.source.buchungen)
+
+    def read_after_connect(self) -> None:
+        """A network has just connected: read now, trying again while it settles."""
+        until = time.time() + SETTLE_SECONDS
+        while True:
+            self.refresh()
+            if not self.error or time.time() > until:
+                return
+            time.sleep(2)
+
+    def keep_read(self) -> None:
+        """Read if it is time to, or if Prime Web has just become reachable."""
+        was_offline = self.offline
+        if self.look() and (was_offline or time.time() - self.tried_at >= POLL_SECONDS):
+            self.refresh()
 
     def read_date(self):
         """The day the bookings held were read on (None before the first read)."""
         return datetime.fromtimestamp(self.read_at).date() if self.read_at else None
+
+    def day_off(self) -> bool:
+        """No booking in expected this morning, as last read: weekend, public holiday, or absent
+        (vacation, sick, business trip...) the whole day or the morning. Off in the afternoon only
+        (NM) is a working morning."""
+        raw = self.raw or {}
+        if raw.get("Feiertag") or _minutes(raw.get("Sollzeit")) == 0:
+            return True
+        absence = (raw.get("Abwesenheit") or "").strip()
+        return bool(absence) and not absence.startswith("NM")
+
+    def off_label(self) -> str | None:
+        """Why the whole day is off, for the page ("Erholungsurlaub"); None on a day with work or a booking."""
+        raw = self.raw or {}
+        if raw.get("Buchungen"):
+            return None
+        absence = (raw.get("Abwesenheit") or "").strip()
+        if absence.startswith("GT"):
+            return absence[2:].strip() or "absent"
+        if raw.get("Feiertag"):
+            return "holiday"
+        return "day off" if _minutes(raw.get("Sollzeit")) == 0 else None
 
     def worked_min(self, now: datetime) -> int:
         """Credited minutes today as the page counts them: the open stretch runs until now."""
@@ -224,6 +305,7 @@ class Booking:
             "loaded": self.raw is not None,
             "date": raw.get("Datum"),
             "booked_in": booked_in,
+            "off": self.off_label(),               # the whole day off: why, else None
             "rows": rows,
             "closed_min": self._closed_minutes(raw),
             "open_since_min": open_since,          # minutes after midnight of the open Kommen
@@ -232,6 +314,7 @@ class Booking:
             "read_at": self.read_at,
             "next_read_at": (self.read_at or time.time()) + POLL_SECONDS,
             "error": self.error,
+            "offline": self.offline,
             "book_error": self.book_error,
             "busy": self.busy,
             "now": time.time(),
@@ -244,14 +327,47 @@ def _log(line: str) -> None:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {line}\n")
 
 
-def poll(booking: Booking) -> None:
+def networks() -> set[tuple[str, str]]:
+    """(adapter, IPv4 address) of what is connected now: LAN, Wi-Fi, the VPN. Left out: the PC
+    itself, an adapter still waiting for its address (169.254...), and WSL's and Hyper-V's own."""
+    stats = psutil.net_if_stats()
+    return {(name, a.address) for name, addresses in psutil.net_if_addrs().items()
+            if name in stats and stats[name].isup and not name.startswith("vEthernet")
+            for a in addresses
+            if a.family == socket.AF_INET and not a.address.startswith(("127.", "169.254."))}
+
+
+def poll(booking: Booking, wake: threading.Event) -> None:
+    """Keeps the bookings read. `wake`: set to look now (the VPN button did something)."""
+    before, looked = networks(), 0.0
     while True:
-        booking.refresh()
-        time.sleep(POLL_SECONDS)
+        now = networks()
+        if now - before:                      # something connected, or has another address
+            booking.read_after_connect()
+            looked = time.time()
+        elif now != before or time.time() - looked >= LOOK_SECONDS:
+            booking.keep_read()
+            looked = time.time()
+        before = now                          # as it was before reading: a change meanwhile counts
+        wake.wait(TICK_SECONDS)
+        if wake.is_set():
+            wake.clear()
+            looked = 0.0
 
 
-def create_app(booking: Booking) -> FastAPI:
-    app = FastAPI(title="Prime Web")
+class VpnLogin(BaseModel):
+    password: SecretStr | None = None      # None: the one kept from the last login that worked
+
+
+def from_page(x_dlr_toolkit: str = Header("")) -> None:
+    """A page of another site can post here, but not with this header."""
+    if x_dlr_toolkit != "1":
+        raise HTTPException(403, "only from the DLR-toolkit page")
+
+
+def create_app(booking: Booking, vpn: CiscoVpn, wake: threading.Event) -> FastAPI:
+    app = FastAPI(title="DLR-toolkit")
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.mount("/static", StaticFiles(directory=STATIC), name="static")   # icons, the app manifest
 
     @app.get("/")
@@ -259,21 +375,39 @@ def create_app(booking: Booking) -> FastAPI:
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+    def everything() -> dict:
+        return {**booking.state(), "vpn": vpn.state()}
+
     @app.get("/api/state")
     def state():
-        return booking.state()
+        return everything()
 
     @app.post("/api/refresh")
     def refresh():
         booking.refresh()
-        return booking.state()
+        return everything()
 
     @app.post("/api/book/{direction}")
     def book(direction: str):
         if direction not in ("in", "out"):
             raise HTTPException(404, "in or out")
         booking.book(direction)
-        return booking.state()
+        return everything()
+
+    def vpn_changed(ok: bool, what: str) -> dict:
+        if ok:
+            if not booking.source.fake:
+                _log(f"VPN {what}")
+            wake.set()                        # Prime Web is reachable now, or not any more
+        return everything()
+
+    @app.post("/api/vpn/connect", dependencies=[Depends(from_page)])
+    def vpn_connect(login: VpnLogin):
+        return vpn_changed(vpn.connect(login.password.get_secret_value() if login.password else None), "connected")
+
+    @app.post("/api/vpn/disconnect", dependencies=[Depends(from_page)])
+    def vpn_disconnect():
+        return vpn_changed(vpn.disconnect(), "disconnected")
 
     return app
 
@@ -284,14 +418,18 @@ def main() -> None:
     ap.add_argument("--fake-hours", type=float, help="with --fake: booked in that many hours ago")
     ap.add_argument("--fake-empty", action="store_true", help="with --fake: nothing booked today yet")
     ap.add_argument("--fake-fail-out", action="store_true", help="with --fake: every Gehen fails")
+    ap.add_argument("--fake-absence", help="with --fake: absent today, e.g. \"GT Erholungsurlaub\"")
     ap.add_argument("--no-alarms", action="store_true", help="no alarm windows, no automatic Gehen")
     ap.add_argument("--port", type=int, default=PORT)
     args = ap.parse_args()
-    source = (FakePrimeWeb(args.fake_hours, empty=args.fake_empty, fail_out=args.fake_fail_out)
+    source = (FakePrimeWeb(args.fake_hours, empty=args.fake_empty, fail_out=args.fake_fail_out,
+                           absence=args.fake_absence)
               if args.fake else RealPrimeWeb())
     booking = Booking(source)
-    threading.Thread(target=poll, args=(booking,), daemon=True).start()
-    server = uvicorn.Server(uvicorn.Config(create_app(booking), host="127.0.0.1", port=args.port, log_level="warning"))
+    vpn = FakeVpn() if args.fake else CiscoVpn()
+    wake = threading.Event()
+    threading.Thread(target=poll, args=(booking, wake), daemon=True).start()
+    server = uvicorn.Server(uvicorn.Config(create_app(booking, vpn, wake), host="127.0.0.1", port=args.port, log_level="warning"))
     if args.no_alarms:
         server.run()
         return

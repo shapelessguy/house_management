@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Prime Web · CyanManager</title>
+<title>DLR-toolkit</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
@@ -23,7 +23,7 @@
     display: flex; padding: 8px; gap: 8px; }
 
   .buttons { display: flex; gap: 8px; flex: 0 0 auto; }
-  button.book { width: 84px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
+  button.book { width: 72px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
     color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
     transition: border-color .15s, background .15s, opacity .15s; }
@@ -31,15 +31,28 @@
   button.book .sub { font-size: 11px; font-weight: 400; color: var(--muted); }
   #in  { --c: var(--green); }
   #out { --c: var(--amber); }
+  #vpn { --c: var(--muted); width: 56px; }
+  #vpn.on { --c: var(--cyan); }
   button.book:not(:disabled) { border-color: var(--c); color: var(--c); }
   button.book:not(:disabled):hover { background: color-mix(in srgb, var(--c) 12%, var(--panel)); }
   button.book:disabled { cursor: default; opacity: .45; }
   button.book.working { opacity: 1; border-color: var(--c); color: var(--c); }
-  button.book.working svg { animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  button.book.working svg { animation: breathe 1.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .25; } }
 
   .counter { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
     padding: 6px 12px 8px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .vpn { justify-content: center; gap: 6px; }
+  .vpn .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .vpn .who { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vpn .who.err { color: var(--err); font-weight: 600; }
+  .vpn input { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit; }
+  .vpn input:focus { outline: none; border-color: var(--cyan); }
+  .vpn button { height: 30px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel2);
+    color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .vpn button.main { background: var(--cyan); border-color: var(--cyan); color: #071016; }
+  .vpn button:disabled { opacity: .5; cursor: default; }
   .head { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .head .time { flex: none; }
   .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-left: auto; min-width: 0; flex: 0 1 auto; }
@@ -48,6 +61,7 @@
     display: inline-flex; align-items: center; gap: 5px; }
   .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .pill.in { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+  .pill.off { color: var(--cyan); background: color-mix(in srgb, var(--cyan) 14%, transparent); }
   .pill.fake { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
   .pill.fake::before { display: none; }
   #read { font-size: 11px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--mono); }
@@ -82,9 +96,22 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
       Gehen
     </button>
+    <button class="book" id="vpn" disabled aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path id="vpnTick" d="M9 12l2 2 4-4"/></svg>
+      VPN
+    </button>
   </div>
 
-  <div class="counter">
+  <form class="counter vpn" id="vpnPanel" autocomplete="off" hidden>
+    <div class="who" id="vpnWho"></div>
+    <div class="row">
+      <input id="vpnPassword" type="password" placeholder="Password" aria-label="VPN password" autocomplete="off">
+      <button class="main" id="vpnGo">Connect</button>
+      <button type="button" id="vpnClose" title="Back (Esc)" aria-label="Back">✕</button>
+    </div>
+  </form>
+
+  <div class="counter" id="counter">
     <div class="head">
       <div class="time" id="time" title="Booked today">--:--<span class="sec">:--</span></div>
       <div class="pills">
@@ -95,8 +122,8 @@
     </div>
     <div>
       <div class="facts">
-        <span>Saldo <b id="saldo">–</b></span>
-        <span>of <b id="target">–</b></span>
+        <span id="saldoWrap">Saldo <b id="saldo">–</b></span>
+        <span id="targetWrap">of <b id="target">–</b></span>
         <span id="sinceWrap">since <b id="since">–</b></span>
         <span id="limit" hidden></span>
         <span id="bookErr" hidden></span>
@@ -166,13 +193,78 @@ function tick() {
   $("limit").textContent = level === "max" ? "max 10 h" : end != null ? "10 h at " + hm(end) : "over 9 h";
 }
 
+let vpnOpen = false;                 // the panel: for the password, or to say what failed
+function renderVpn() {
+  const v = state.vpn, b = $("vpn");
+  b.disabled = !v || !v.available || !!v.busy;
+  if (!v) return;
+  const on = !!v.connected, ask = !on && !v.has_password;
+  b.classList.toggle("on", on);
+  b.classList.toggle("working", !!v.busy);
+  b.setAttribute("aria-expanded", vpnOpen);
+  $("vpnTick").style.display = on ? "" : "none";
+  b.title = !v.available ? "Cisco Secure Client not found" : v.busy === "connect" ? "Connecting…"
+    : v.busy ? "Disconnecting…" : on ? `Connected to ${v.host}: click to disconnect` : `Click to connect to ${v.host}`;
+  $("vpnPanel").hidden = !vpnOpen;
+  $("counter").hidden = vpnOpen;
+  const who = $("vpnWho");
+  who.className = "who" + (v.error && !v.busy ? " err" : "");
+  who.textContent = who.title = v.busy === "connect" ? `Connecting to ${v.host}…`
+    : v.busy ? "Disconnecting…" : v.error || `${v.host} · ${v.user}`;
+  $("vpnPassword").hidden = !ask;
+  $("vpnPassword").disabled = $("vpnGo").disabled = !!v.busy;
+  $("vpnGo").textContent = ask ? "Connect" : "Try again";
+}
+
+function showVpn(open) {
+  vpnOpen = open;
+  $("vpnPassword").value = "";
+  renderVpn();
+  if (open && !$("vpnPassword").hidden) $("vpnPassword").focus();
+}
+
+async function vpnGo(what, password) {
+  const v = state.vpn;
+  if (v.busy) return;
+  v.busy = what; v.error = null;
+  renderVpn();
+  let failed = null;
+  try {
+    const r = await fetch("/api/vpn/" + what, { method: "POST",
+      headers: { "X-DLR-Toolkit": "1", "Content-Type": "application/json" },
+      body: what === "connect" ? JSON.stringify(password ? { password } : {}) : undefined });
+    if (!r.ok) throw new Error();
+    take(await r.json());
+  } catch { failed = "server not reachable"; v.busy = null; await load(); }
+  if (failed) state.vpn.error = failed;
+  showVpn(!!state.vpn.error);        // done: the time again; failed: why, and the password if refused
+}
+
+function vpnClick() {                // on: off; off: on, asking for the password only if none is kept
+  const v = state.vpn;
+  if (v.connected) vpnGo("disconnect");
+  else if (v.has_password) vpnGo("connect");
+  else showVpn(!vpnOpen);
+}
+
+function vpnSubmit(e) {
+  e.preventDefault();
+  const v = state.vpn, password = $("vpnPassword").value;
+  if (v.connected) return vpnGo("disconnect");
+  if (!v.has_password && !password) return;
+  $("vpnPassword").value = "";
+  vpnGo("connect", password);
+}
+
 function render() {
   const s = state;
+  renderVpn();
   document.body.classList.toggle("in", !!s.booked_in);
   $("fake").hidden = !s.fake;
   const st = $("status");
-  st.className = "pill" + (s.booked_in ? " in" : "");
-  st.textContent = !s.loaded ? "unknown" : s.booked_in ? "in" : "out";
+  st.className = "pill" + (s.booked_in ? " in" : s.off ? " off" : "");
+  st.textContent = !s.loaded ? "unknown" : s.booked_in ? "in" : s.off || "out";
+  $("saldoWrap").hidden = $("targetWrap").hidden = !!s.off;   // nothing to work today
   $("target").textContent = hm(s.target_min);
   $("sinceWrap").hidden = !(s.booked_in && s.open_since_min != null);
   if (s.open_since_min != null) $("since").textContent = hm(s.open_since_min);
@@ -182,8 +274,9 @@ function render() {
   be.textContent = s.book_error ? "booking failed" : "";
   be.title = s.book_error || "";
   const read = $("read");
-  read.className = s.error ? "err" : "";
+  read.className = s.error && !s.offline ? "err" : "";
   read.textContent = s.busy ? (s.busy === "refresh" ? "reading…" : "booking…")
+    : s.offline && !(s.vpn && s.vpn.connected) ? "no VPN"
     : s.error ? "disconnected"
     : s.read_at ? "read " + clock(s.read_at) : "reading…";
   read.title = s.error ? `Prime Web not reachable${s.read_at ? " (last read " + clock(s.read_at) + ")" : ""}; a click tries again:\n\n${s.error}`
@@ -191,9 +284,10 @@ function render() {
 
   for (const dir of ["in", "out"]) {
     const b = $(dir);
-    const applies = s.loaded && (dir === "in" ? !s.booked_in : s.booked_in);
+    const applies = s.loaded && (dir === "in" ? !s.booked_in && !s.off : s.booked_in);
     b.classList.toggle("working", s.busy === dir);
     b.disabled = !applies || !!s.busy;
+    if (dir === "in") b.title = s.off ? `No booking today: ${s.off}` : "Book KOMMEN now";
   }
   if (!s.loaded) { $("time").innerHTML = '--:--<span class="sec">:--</span>'; return; }
   tick();
@@ -220,6 +314,10 @@ async function post(path, busy) {
 
 $("in").onclick  = () => post("/api/book/in", "in");
 $("out").onclick = () => post("/api/book/out", "out");
+$("vpn").onclick = vpnClick;
+$("vpnClose").onclick = () => showVpn(false);
+$("vpnPanel").onsubmit = vpnSubmit;
+$("vpnPanel").onkeydown = e => { if (e.key === "Escape") showVpn(false); };
 $("read").onclick = () => post("/api/refresh", "refresh");
 
 load();
