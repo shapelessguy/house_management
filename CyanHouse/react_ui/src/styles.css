@@ -120,6 +120,8 @@ html:not(.phone) .switcher:not(.compact) > button {
  * the label on the active red one. */
 .sw-icon { display: inline-flex; vertical-align: middle; }
 .sw-icon svg { display: block; }
+/* Beside its label: about as big as when it stands alone, not the text's size. */
+.switcher:not(.compact) .sw-icon svg { width: 1.6rem; height: 1.6rem; }
 .switcher > button.active .sw-icon { color: inherit !important; }
 .sw-label { margin-left: 0.5em; }
 .switcher.compact .sw-label { display: none; }
