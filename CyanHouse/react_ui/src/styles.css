@@ -4318,6 +4318,8 @@ html.phone .mv-intro { padding: 18px 16px 24px; }
 html.phone .app { overflow-x: clip; }
 html.phone .topbar { padding: 6px 8px; }
 html.phone .switcher { gap: 4px; }
+/* Always finger-tall: with their labels too, not only as icons. */
+html.phone .switcher > button { height: 44px; }
 html.phone .switcher.compact > button { height: 44px; font-size: 1.4rem; }
 html.phone .switcher.compact .whoami { margin-left: 6px; }
 html.phone .whoami { padding-right: 0; }
