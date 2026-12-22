@@ -1,5 +1,5 @@
 import type { VaultFile } from "./vault";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { onAuthFailed } from "./auth";
 import { translate } from "./i18n";
 import { ApiError, apiError, serverText } from "./serverText";
@@ -216,6 +216,8 @@ export interface ControlsInfo {
     state: "on" | "standby" | "off" | "unknown";
     source?: string | null;
     sources?: { id: string; name: string }[] | null;
+    // the picture mode CyanManager last set: Filmmaker is the dim one
+    picture?: "Standard" | "Filmmaker" | null;
   } | null;
   // The mousepad's light, as CyanManager's Lights service last set or read it (null: not known)
   mousepad?: "on" | "off" | null;
@@ -316,6 +318,8 @@ export interface AptTask {
 /** A task done: who, when (local time), and its effort then. */
 export interface AptClaim {
   id: number; task_id: number | null; task_name: string; task_icon: string; user: string; claimed_at: string; effort: number;
+  /** Thumbs down given to it (each cuts its stars: ½, ¼, then none); my_down: one of them is this user's. */
+  downs: number; my_down: boolean;
 }
 export interface AptBoard {
   tasks: AptTask[]; claims: AptClaim[]; me: string;
@@ -352,7 +356,8 @@ export type AptExpenseBody = {
 };
 export interface AptStats {
   since: { week: string; month: string; all: string };
-  people: { user: string; week: AptTally; month: AptTally; all: AptTally }[];
+  /** days: each day's stars (YYYY-MM-DD), since stats_from. */
+  people: { user: string; week: AptTally; month: AptTally; all: AptTally; days: Record<string, number> }[];
 }
 
 /** One provider in /api/balances: its figures once asked, and the last
@@ -403,6 +408,8 @@ export interface Me {
   permissions: Record<string, boolean>;
   /** Whether they have set a password of their own (PasswordDialog). */
   has_password?: boolean;
+  /** Their picture's URL; null: their initials (Avatar.tsx). */
+  avatar?: string | null;
 }
 
 /** The admin page (api/routers/admin.py): every user and the matrix of
@@ -410,6 +417,7 @@ export interface Me {
 export interface AdminUser {
   name: string; token: string; admin: boolean; has_password: boolean; created_at: string | null;
   permissions: Record<string, boolean | number>;
+  avatar?: string | null;
 }
 export interface AdminPage {
   me: string;
@@ -986,6 +994,12 @@ export const api = {
   financeDelete: (kind: FinKind, id: number) =>
     f(`/api/finance/${kind}/${id}`, { method: "DELETE" }).then(j<FinSnapshot>),
   me: () => f("/api/me").then(j<Me>),
+  /** Every user's picture that is set, by name (the rest: their initials). */
+  avatars: () => f("/api/avatars").then(j<Record<string, string>>),
+  /** A user's picture (base64), or null: back to the initials. Theirs, or anyone's for an admin. */
+  setAvatar: (name: string, image: string | null) =>
+    f(`/api/avatar/${encodeURIComponent(name)}`,
+      { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ image }) }).then(j<{ avatar: string | null }>),
   adminUsers: () => f("/api/admin/users").then(j<AdminPage>),
   adminAddUser: (name: string) =>
     f("/api/admin/users", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name }) }).then(j<AdminPage>),
@@ -1081,6 +1095,9 @@ export const api = {
     f(`/api/apartment/apartments/${apt}/claims`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ids }) }).then(j<AptBoard>),
   claimAptTask: (apt: number, id: number) =>
     f(`/api/apartment/apartments/${apt}/tasks/${id}/claim`, { method: "POST" }).then(j<AptBoard>),
+  downAptClaim: (apt: number, claim: number, down: boolean) =>
+    f(`/api/apartment/apartments/${apt}/claims/${claim}/down`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ down }) })
+      .then(j<AptClaim>),
   undoAptClaim: (apt: number, claim: number) =>
     f(`/api/apartment/apartments/${apt}/claims/${claim}`, { method: "DELETE" }).then(j<AptBoard>),
   aptShopping: (apt: number, all = false) =>
@@ -1519,12 +1536,25 @@ export function sees(visible: string[] | null, id: string): boolean {
   return visible === null || visible.includes(id);
 }
 
+/** Everyone's pictures by name (Avatar.tsx), asked again whenever the users
+ *  change (useVisibility) or one is set here. */
+let avatars: Record<string, string> = {};
+const avatarSubs = new Set<() => void>();
+export function refreshAvatars(): void {
+  api.avatars().then((m) => { avatars = m; avatarSubs.forEach((f) => f()); }, () => {});
+}
+export function useAvatars(): Record<string, string> {
+  return useSyncExternalStore((f) => { avatarSubs.add(f); return () => avatarSubs.delete(f); }, () => avatars);
+}
+
 export function useVisibility(): {
   visible: string[] | null;
   loaded: boolean;
   permissions: Record<string, boolean>;
+  avatar: string | null;
 } {
   const [visible, setVisible] = useState<string[] | null>(null);
+  const [avatar, setAvatar] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
   // Asked again whenever the users change (an admin gave or took a tab).
@@ -1539,6 +1569,9 @@ export function useVisibility(): {
           if (!alive) return;
           setVisible(me.visible_panels);
           setPermissions(me.permissions || {});
+          setAvatar(me.avatar ?? null);
+          // Everyone's pictures, with the users' version as /api/me.
+          refreshAvatars();
           setLoaded(true);
           // The Android shell's background work follows the tabs too: no
           // calendar tab, no alarm watching (AlarmService.kt).
@@ -1557,5 +1590,5 @@ export function useVisibility(): {
     };
   }, [users]);
 
-  return { visible, loaded, permissions };
+  return { visible, loaded, permissions, avatar };
 }

@@ -17,6 +17,16 @@ connection is kept open while the TV answers, and the port is looked at every fe
 Turning it on from "off": wake-on-LAN, then, if the TV still does not answer, the IR
 remote through CyanHouse (its "power" toggles, which is safe: the TV is known to be off).
 
+Picture mode (TV_PICTURE, TV_PICTURE_STANDARD, TV_PICTURE_FILMMAKER): the TV takes no picture setting over the network, so its quick
+settings are walked with the remote's keys: Menu, Right x3 (Picture Mode), then Down (Standard
+-> Filmmaker) or Up (back), OK on the energy prompt the first step brings up, OK, then Return x2 to close the menu.
+The list wraps, so the walk is relative: the mode is remembered in <config folder>/tv/picture_mode
+and is only right while the picture mode is changed nowhere else.
+
+Auto dim: with "Auto dim" ticked, the first time the TV is seen on (for DIM_WAIT seconds) between
+"Dim from" and "Dim until" it is set to Filmmaker, and the first time outside them to Standard.
+Once each time the window opens or closes: switched by hand afterwards, it stays so until the next.
+
 TV_POWER works without the network too: while this service is off, or the TV
 does not let it in ("unknown"), it goes to the IR remote through CyanHouse, as they did
 before this service (CyanHouse sends a TV it cannot see as "on"/"standby" to the IR).
@@ -27,6 +37,7 @@ import logging
 import socket
 import threading
 import time
+from datetime import datetime
 
 from cyanmanager.core.actions import Action, Param
 from ..base import BaseService
@@ -36,6 +47,10 @@ log = logging.getLogger(__name__)
 PORT = 36669
 SLEEP = "fake_sleep_0"
 WAKE_WAIT = 20.0        # seconds for the TV to answer after wake-on-LAN, before IR
+STATE_WAIT = 10.0       # seconds a new connection may go without the TV's state before it is opened anew
+DIM_WAIT = 5.0          # seconds the TV must have been on before auto dim walks its menu (it misses keys right after waking)
+KEY_GAP = 0.3           # seconds between the presses of a menu walk (the TV drops keys sent faster)
+PICTURE_MODES = ("Standard", "Filmmaker")   # bright, dim: the two picture modes TV_PICTURE switches between
 
 
 class TvService(BaseService):
@@ -47,6 +62,12 @@ class TvService(BaseService):
         Param("Host", "string", "the TV's address (give it a fixed one in the router)", default="192.168.178.58"),
         Param("MAC", "string", "the TV's MAC address: wake-on-LAN, and the client id it was paired with",
               default="d4:f9:21:c2:53:5a"),
+        Param("Picture steps", "integer", "presses of Down from Standard to Filmmaker in the Picture Mode list",
+              default=1),
+        Param("Auto dim", "boolean", "Filmmaker (dim) within the window, Standard outside it: set once when the TV is on",
+              default=True),
+        Param("Dim from", "time", "the auto dim window's start", default="00:00"),
+        Param("Dim until", "time", "the auto dim window's end", default="06:00"),
     )
 
     def __init__(self, cm):
@@ -56,6 +77,11 @@ class TvService(BaseService):
         self._reachable = False
         self._sources: list[dict] | None = None   # the TV's inputs, asked once a connection while it is on ([]: no answer)
         self.why = ""                       # why it is "unknown"
+        self._since = 0.0                   # when the open connection was opened (monotonic)
+        self._silent = 0                    # connections in a row that never got a state
+        self._auto_mode = None              # the picture mode auto dim wants now (Filmmaker in the window)
+        self._auto_done = False             # ... and it was set (or found) since the window last opened or closed
+        self._on_since = None               # when the TV was first seen on (monotonic), None while it is not
 
     @property
     def dir(self):
@@ -100,6 +126,7 @@ class TvService(BaseService):
             else:
                 self.why = ""
             self._tv = tv
+            self._since = time.monotonic()
             return tv
 
     def _close(self) -> None:
@@ -124,6 +151,7 @@ class TvService(BaseService):
     def tick(self) -> None:
         self._reachable = self._port_open()
         if not self._reachable:
+            self._on_since = None
             self._close()
             return
         try:
@@ -132,8 +160,20 @@ class TvService(BaseService):
             # asked until it answers, or the TV would stay "unknown" until it next changes.
             if tv is not None and not tv.state:
                 tv.get_state(timeout=3)
+            # Reached while it boots (a cold start), the TV takes the connection but never
+            # answers on it: still "unknown" once it is on. A new connection gets its state.
+            if tv is not None and not tv.state and time.monotonic() - self._since > STATE_WAIT:
+                self._silent += 1
+                (log.info if self._silent == 1 else log.debug)(
+                    "TV: no state %.0f s after connecting: connecting again", STATE_WAIT)
+                self._close()
+                return
+            if tv is not None and tv.state:
+                self._silent = 0
             if tv is not None and self._sources is None and self._describe(tv.state)["state"] == "on":
                 self._sources = self._parse_sources(tv.get_sources(timeout=3))
+            if tv is not None:
+                self._auto_dim(tv)
         except Exception as e:
             self.why = str(e)
             log.debug("TV: %s", e, exc_info=True)
@@ -157,8 +197,8 @@ class TvService(BaseService):
         return {"state": "on", "source": raw.get("sourcename") or raw.get("displayname") or raw.get("sourceid")}
 
     def state(self) -> dict:
-        """{"state": on | standby | off | unknown, "source", "volume", "sources": [{"id", "name"}] | None}
-        (part of CyanHouse's /info)."""
+        """{"state": on | standby | off | unknown, "source", "volume", "sources": [{"id", "name"}] | None,
+        "picture": the remembered picture mode} (part of CyanHouse's /info)."""
         if not self.running:
             return {"state": "unknown", "source": None, "volume": None, "why": "the TV service is off"}
         if not self._reachable:
@@ -168,7 +208,8 @@ class TvService(BaseService):
             return {"state": "unknown", "source": None, "volume": None, "why": self.why}
         out = self._describe(tv.state)
         return {**out, "volume": getattr(tv, "_cached_volume", None) if out["state"] == "on" else None,
-                "sources": self._sources or None, "why": "" if out["state"] != "unknown" else self.why}
+                "sources": self._sources or None, "picture": self.picture_mode,
+                "why": "" if out["state"] != "unknown" else self.why}
 
     @property
     def on(self) -> bool:
@@ -204,6 +245,61 @@ class TvService(BaseService):
             tv = self._need()
             if not tv._publish(get_topic(TOPIC_SET_SOURCE, tv.client_id), {"sourceid": source}):
                 raise RuntimeError("the TV did not take it")
+
+    # ------------------------------------------------------------ picture mode
+
+    @property
+    def picture_mode(self) -> str:
+        """The remembered picture mode (Standard if never set)."""
+        try:
+            mode = (self.dir / "picture_mode").read_text().strip()
+        except OSError:
+            mode = ""
+        return mode if mode in PICTURE_MODES else PICTURE_MODES[0]
+
+    def set_picture(self, mode: str) -> None:
+        """Standard or Filmmaker: walks the TV's quick settings, nothing if it is already in it."""
+        mode = next((m for m in PICTURE_MODES if m.lower() == str(mode).strip().lower()), None)
+        if mode is None:
+            raise ValueError(f"picture mode: one of {', '.join(PICTURE_MODES)}")
+        if mode == self.picture_mode:
+            return
+        step = "KEY_DOWN" if mode == PICTURE_MODES[1] else "KEY_UP"
+        steps = max(1, int(self.setting("Picture steps")))
+        walk = ["KEY_MENU", "KEY_RIGHT", "KEY_RIGHT", "KEY_RIGHT", step, "KEY_OK"] + [step] * (steps - 1) + ["KEY_OK", "KEY_RETURNS", "KEY_RETURNS"]
+        log.info("TV: picture mode %s -> %s", self.picture_mode, mode)
+        with self._lock:
+            tv = self._need()
+            if self._describe(tv.state)["state"] != "on":
+                raise RuntimeError("the TV is not on")
+            for i, key in enumerate(walk):
+                if i:
+                    time.sleep(KEY_GAP * (2 if walk[i - 1] in ("KEY_MENU", "KEY_OK") else 1))
+                tv.send_key(key)
+        (self.dir / "picture_mode").write_text(mode)
+
+    def _auto_dim(self, tv) -> None:
+        """Filmmaker within the window, Standard outside it: once, the first time the TV is seen on."""
+        now = datetime.now().strftime("%H:%M")
+        start, end = self.setting("Dim from"), self.setting("Dim until")
+        window = start <= now < end if start <= end else (now >= start or now < end)
+        mode = PICTURE_MODES[1] if window else PICTURE_MODES[0]
+        if mode != self._auto_mode:         # the window opened or closed (or CyanManager started)
+            self._auto_mode, self._auto_done = mode, False
+        if self._describe(tv.state)["state"] != "on":
+            self._on_since = None
+            return
+        if self._on_since is None:
+            self._on_since = time.monotonic()
+        if self._auto_done or not self.setting("Auto dim") or time.monotonic() - self._on_since < DIM_WAIT:
+            return
+        self._auto_done = True              # once, even if the walk fails: no menu walks every 5 s
+        if self.picture_mode != mode:
+            log.info("TV: auto dim: %s (window %s-%s)", mode, start, end)
+            self.set_picture(mode)
+
+    def toggle_picture(self) -> None:
+        self.set_picture(PICTURE_MODES[1] if self.picture_mode == PICTURE_MODES[0] else PICTURE_MODES[0])
 
     def power_off(self) -> None:
         if not self._port_open():
@@ -271,6 +367,12 @@ class TvService(BaseService):
                    (Param("source", description="its id, from /info's tv.sources (HDMI1, TV, AVS...)"),)),
             Action("TV_KEY", "Press a key of the Hisense TV's remote.", lambda cm, a: self.key(a["key"]),
                    (Param("key", description="KEY_POWER, KEY_OK, KEY_UP, KEY_VOLUMEUP, KEY_HOME..."),)),
+            Action("TV_PICTURE", "Switch the Hisense TV's picture mode between Standard (bright) and "
+                   "Filmmaker (dim).", lambda cm, a: self.toggle_picture()),
+            Action("TV_PICTURE_STANDARD", "Set the Hisense TV's picture mode to Standard (bright).",
+                   lambda cm, a: self.set_picture("Standard")),
+            Action("TV_PICTURE_FILMMAKER", "Set the Hisense TV's picture mode to Filmmaker (dim).",
+                   lambda cm, a: self.set_picture("Filmmaker")),
             Action("TV_PAIR", "Show the pairing PIN on the Hisense TV (then TV_PIN).", lambda cm, a: self.pair()),
             Action("TV_PIN", "Pair with the Hisense TV: the PIN it shows.", lambda cm, a: self.pin(a["pin"]),
                    (Param("pin", description="the 4 digits on the TV"),)),

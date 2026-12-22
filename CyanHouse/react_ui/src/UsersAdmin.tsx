@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, AdminPage, AdminUser } from "./api";
 import { useBackToClose } from "./backClose";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Avatar, AvatarEditor } from "./Avatar";
 import { Key, useT } from "./i18n";
 import { usePhone } from "./narrow";
 import { Icon, IconName, TINT } from "./panels/icons";
@@ -134,6 +135,7 @@ export function UsersAdmin({ onClose }: { onClose: () => void }) {
               const tabs = Object.keys(u.permissions).filter((k) => TAB_PERMS.has(k)).length;
               return (
                 <button key={u.name} type="button" className="ghost adm-list-row" onClick={() => setOpen(u.name)}>
+                  <Avatar name={u.name} url={u.avatar} size={32} />
                   <span className="adm-list-name">
                     <b>{u.name}{u.name === page.me && <small className="muted"> · {t("admin_you")}</small>}</b>
                     <small className="muted">
@@ -169,7 +171,7 @@ export function UsersAdmin({ onClose }: { onClose: () => void }) {
                   <tr key={u.name}>
                     <th className="adm-user-col">
                       <button type="button" className="ghost adm-user-btn" title={t("admin_details")} onClick={() => setOpen(u.name)}>
-                        {u.name}
+                        <Avatar name={u.name} url={u.avatar} size={22} />{u.name}
                       </button>
                     </th>
                     <td className={edits.changed(u, null) ? "adm-changed" : ""}>
@@ -266,6 +268,8 @@ function UserView({ page, user, busy, label, edits, run, onBack }: {
   };
   return (
     <div className="adm-user">
+      {/* Their picture: an admin may change anyone's. */}
+      <AvatarEditor name={user.name} url={user.avatar} onChange={() => run(() => api.adminUsers())} />
       <div className="adm-token">
         <span className="adm-token-label">{t("admin_token")}</span>
         <code className="adm-token-text">{user.token}</code>

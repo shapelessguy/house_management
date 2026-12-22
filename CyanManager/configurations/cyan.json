@@ -1775,7 +1775,23 @@
       "disk:read": "Read",
       "disk:write": "Write"
     },
-    "autoHeight": true
+    "autoHeight": true,
+    "batteries": {
+      "order": [
+        "Poly headset (BT700)",
+        "Logitech G502 X PLUS",
+        "Claudio's WH-1000XM4",
+        "Soundcore Life Q30",
+        "AULA F99 Pro"
+      ],
+      "icons": {
+        "Claudio's WH-1000XM4": "Headphones phone corner.png",
+        "Poly headset (BT700)": "Headphones DLR corner.png",
+        "Soundcore Life Q30": "Headphones.png",
+        "AULA F99 Pro": "AULA F99 Pro.png"
+      },
+      "hidden": []
+    }
   },
   "functions": {
     "Switch OS": {
@@ -1894,7 +1910,7 @@
       "trigger": {
         "linux": {
           "script": "/home/claudiociano/Documents/codebase/house_management/CyanManagerScripts/bt_batteries/trigger.py",
-          "interval": 10.0
+          "interval": 60.0
         }
       }
     }

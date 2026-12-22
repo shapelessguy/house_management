@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { AccessMode, AccessRule, api, Calendar, FolderAccess } from "../api";
 import { Key, useT } from "../i18n";
 import { Icon, IconName } from "./icons";
+import { UserName } from "../Avatar";
 
 /** How an album's visibility shows next to its name, everywhere it is drawn
  *  (the gallery's cards and path, the folder tree). */
@@ -259,7 +260,7 @@ function People<L extends string>({ others, people, setPeople, levels }: {
       <div className="sd-grid sd-list">
         {others.map((u) => (
           <Fragment key={u}>
-            <span className="sd-name" title={u}>{u}</span>
+            <UserName name={u} className="sd-name" />
             {pick(people[u] ?? "", (v) => {
               const next = { ...people };
               if (v) next[u] = v; else delete next[u];

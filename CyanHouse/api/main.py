@@ -29,11 +29,12 @@ from starlette.concurrency import run_in_threadpool
 
 from api import longpoll
 from api import routers as _routers_pkg
-from api.auth import (USERS, granted, has_password, require_panel, require_user, set_password,
-                      token_for_password, visible_panels, watch_users)
+from api.auth import (USERS, granted, has_password, is_admin, reload_users, require_panel, require_user,
+                      set_password, token_for_password, visible_panels, watch_users)
 from api.config import DEV_ORIGINS, FRONTEND_DIST
 from api.db import connect, diary_version_key, get_version, init_db
 from api.services import doc_bin, earth_dav, movie_prep, quota
+from api.services import users as users_db
 
 
 def _discover_router_modules() -> list:
@@ -203,7 +204,8 @@ def me(user: str = Depends(require_user)):
     return {"username": user,
             "visible_panels": sorted(vis),
             "permissions": granted(user),
-            "has_password": has_password(user)}
+            "has_password": has_password(user),
+            "avatar": users_db.avatar_url(user, USERS.get(user, {}).get("avatar_at"))}
 
 
 # The browser's sign-in. The credential cookie is set here, by the server,
@@ -351,6 +353,47 @@ def put_password(body: NewPassword, user: str = Depends(require_user)):
 def delete_password(user: str = Depends(require_user)):
     set_password(user, None)
     return {"has_password": False}
+
+
+class NewAvatar(BaseModel):
+    # base64 of the picture (Avatar.tsx cuts it to a small square), or null: the initials again.
+    image: str | None
+
+
+# The picture in the bar: any signed-in user sees anyone's (the admin page
+# and the apartment show others'); only they themselves or an admin change it.
+@app.get("/api/avatars", tags=["meta"])
+def get_avatars(user: str = Depends(require_user)):
+    """Every user's picture that is set, {name: URL}: the names beside them
+    in the Apartment and the sharing dialog. Whoever is missing has initials."""
+    return {name: url for name, u in USERS.items()
+            if (url := users_db.avatar_url(name, u.get("avatar_at")))}
+
+
+@app.get("/api/avatar/{name}", tags=["meta"])
+def get_avatar(name: str, user: str = Depends(require_user)):
+    data = users_db.avatar(name)
+    if not data:
+        raise HTTPException(404, "no picture")
+    # Its URL changes with it (?v=), so the browser may keep it.
+    return Response(data, media_type=users_db.image_type(data) or "application/octet-stream",
+                    headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.put("/api/avatar/{name}", tags=["meta"])
+def put_avatar(name: str, body: NewAvatar, user: str = Depends(require_user)):
+    if name != user and not is_admin(user):
+        raise HTTPException(403, "only they or an admin can change it")
+    data = None
+    if body.image:
+        try:
+            data = base64.b64decode(body.image.split(",", 1)[-1], validate=True)
+        except ValueError:
+            raise HTTPException(400, "not a picture")
+    users_db.set_avatar(name, data)
+    # Moves the users' version: every open page asks /api/me again.
+    reload_users(force=True)
+    return {"avatar": users_db.avatar_url(name, USERS.get(name, {}).get("avatar_at"))}
 
 
 @app.post("/api/logout", tags=["meta"])

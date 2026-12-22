@@ -258,4 +258,4 @@ def get_image(name: str, small: bool = False):
     path = food.image_path(name, small)
     if path is None:
         raise HTTPException(404, "no such image")
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=604800, immutable"})
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})

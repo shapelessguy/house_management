@@ -3,7 +3,9 @@
 
   users             name, token (as it is: the admin page shows it), the
                     hashed password a user may set themselves (api/passwords.py),
-                    admin (may use the admin page), created_at
+                    admin (may use the admin page), created_at, avatar (the
+                    picture in the bar, set by the user or an admin; NULL:
+                    their initials) and avatar_at (when, for its URL)
   user_permissions  one row per user and permission that is on: the matrix
                     of users × PERMISSIONS. value is 1 for a flag, the GB for
                     a space; no row = off (or 0 GB).
@@ -40,7 +42,9 @@ CREATE TABLE IF NOT EXISTS users (
     token      TEXT NOT NULL UNIQUE,
     password   TEXT,                       -- api/passwords.py's hash; NULL: none set
     admin      INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    avatar     BLOB,                       -- a small PNG/JPEG/WebP; NULL: the initials
+    avatar_at  TEXT
 );
 CREATE TABLE IF NOT EXISTS user_permissions (
     user  TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
@@ -101,6 +105,10 @@ def init_db() -> None:
     USERS_DB.parent.mkdir(parents=True, exist_ok=True)
     with connect() as conn:
         conn.executescript(_SCHEMA)
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+        for col, kind in (("avatar", "BLOB"), ("avatar_at", "TEXT")):
+            if col not in cols:  # a users.db from before the pictures
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col} {kind}")
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
             _migrate(conn)
     USERS_DB.chmod(0o600)
@@ -148,8 +156,10 @@ def load() -> dict[str, dict]:
     permissions: {name: True | GB}}}."""
     with connect() as conn:
         out = {r["name"]: {"token": r["token"], "password": r["password"], "admin": bool(r["admin"]),
-                           "created_at": r["created_at"], "permissions": {}}
-               for r in conn.execute("SELECT * FROM users ORDER BY name")}
+                           "created_at": r["created_at"], "avatar_at": r["avatar_at"], "permissions": {}}
+               # Not the pictures themselves: avatar() reads one when asked.
+               for r in conn.execute("SELECT name, token, password, admin, created_at, avatar_at "
+                                     "FROM users ORDER BY name")}
         for r in conn.execute("SELECT * FROM user_permissions"):
             if r["user"] in out:
                 out[r["user"]]["permissions"][r["name"]] = r["value"] if KINDS.get(r["name"]) == GB else bool(r["value"])
@@ -244,3 +254,42 @@ def set_password_hash(name: str, hashed: str | None) -> None:
     with connect() as conn:
         _user(conn, name)
         conn.execute("UPDATE users SET password = ? WHERE name = ?", (hashed, name))
+
+
+# A picture: at most this big, and one of these (by its first bytes). The
+# page sends it already cut to a small square (Avatar.tsx).
+AVATAR_MAX = 512 * 1024
+_IMAGE_TYPES = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"))
+
+
+def image_type(data: bytes) -> str | None:
+    for magic, mime in _IMAGE_TYPES:
+        if data.startswith(magic):
+            return mime
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def set_avatar(name: str, data: bytes | None) -> None:
+    """A user's picture, or (None) back to their initials."""
+    if data is not None:
+        if len(data) > AVATAR_MAX:
+            raise _bad("the picture is too big")
+        if image_type(data) is None:
+            raise _bad("a picture is a PNG, JPEG or WebP")
+    with connect() as conn:
+        _user(conn, name)
+        conn.execute("UPDATE users SET avatar = ?, avatar_at = ? WHERE name = ?",
+                     (data, _now() if data is not None else None, name))
+
+
+def avatar_url(name: str, at: str | None) -> str | None:
+    """Where a page gets the picture: changes with it, so it can be kept."""
+    return f"/api/avatar/{name}?v={re.sub(r'\D', '', at)}" if at else None
+
+
+def avatar(name: str) -> bytes | None:
+    with connect() as conn:
+        row = conn.execute("SELECT avatar FROM users WHERE name = ?", (name,)).fetchone()
+    return row["avatar"] if row else None

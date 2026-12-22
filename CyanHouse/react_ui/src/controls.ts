@@ -21,7 +21,7 @@ export interface ControlItem {
   opens?: "voices";
   // One button for on and off: `command` turns it on, `off` turns it off, whichever the
   // state (`toggle`) says is next; it shows lit while on.
-  toggle?: "strips" | "mousepad";
+  toggle?: "strips" | "mousepad" | "tvdim";
   off?: string;
 }
 
@@ -60,6 +60,8 @@ export const MODE_CONFIGS: Record<Exclude<ControlMode, "ALL" | "REMOTES" | "MOUS
   PC: [
     { label: "Screens ON", icon: "", screens: "on", topic: "", command: "TURN_ON_MONITORS", room: false, tint: GREEN },
     { label: "TV ON/OFF", icon: "📺", topic: "tv", command: "power", room: true, tint: RED },
+    // The TV's picture mode: Filmmaker (dim, lit) or Standard; CyanManager walks the TV's menu.
+    { label: "TV DIM", icon: "🌙", topic: "", command: "TV_PICTURE_FILMMAKER", off: "TV_PICTURE_STANDARD", toggle: "tvdim", room: false, tint: BLUE },
     { label: "Screens OFF", icon: "", screens: "off", topic: "", command: "SHUTDOWN_MONITORS", room: false, tint: RED },
     { label: "PHONES", icon: "🎧", topic: "", command: "HEADPHONES", room: false, tint: BLUE },
     { label: "Speaker", icon: "🔊", topic: "", command: "SPEAKERS", room: false, tint: CYAN },

@@ -143,6 +143,46 @@ html:not(.phone) .switcher:not(.compact) > button {
   white-space: nowrap;
 }
 .whoami-name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+/* The user's round picture (Avatar.tsx), a button to Settings. It sits
+   straight in .switcher, so it must outrank the panel tabs' own sizes. */
+.switcher > button.whoami-btn, .switcher.compact > button.whoami-btn,
+html:not(.phone) .switcher:not(.compact) > button.whoami-btn {
+  flex: 0 0 auto; width: auto; height: auto; min-height: 0; padding: 2px;
+  border: 0; border-radius: 50%; background: transparent;
+}
+.switcher > button.whoami-btn:hover .avatar { box-shadow: 0 0 0 2px var(--muted); }
+.switcher > button.whoami-btn:focus { outline: none; }
+.switcher > button.whoami-btn:focus-visible .avatar { box-shadow: 0 0 0 2px var(--text); }
+.avatar {
+  display: inline-grid; place-items: center; flex: 0 0 auto; box-sizing: border-box;
+  margin: 0; padding: 0; border-radius: 50%; object-fit: cover; overflow: hidden;
+  color: #fff; font-weight: 600; letter-spacing: 0; text-indent: 0; text-align: center;
+  text-transform: none; line-height: 1; user-select: none;
+}
+/* The letters as a block exactly as tall as the capitals (not the font's
+   line box, whose middle is off theirs): the circle centres the letters
+   themselves. Only on a block of its own, not on the circle. */
+.avatar-letters { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
+/* A picture and a name, a row of a list: the name cut short, not the picture. */
+.user-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.user-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.user-name-small { gap: 6px; }
+.apt-exp-who { display: inline-flex; flex: 0 0 auto; }
+/* The picture at the top of Settings (and of a user's admin page): tap it to change it. */
+.avatar-editor { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0 8px; }
+.avatar-editor-pic { position: relative; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.avatar-editor-pic:hover .avatar { box-shadow: 0 0 0 2px var(--muted); }
+.avatar-editor-badge {
+  position: absolute; right: 0; bottom: 0; width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--panel-2); border: 2px solid var(--bg); color: var(--text);
+}
+.avatar-editor-name { font-size: 1.05rem; }
+.avatar-editor-remove { padding: 2px 8px; font-size: 0.8rem; color: var(--muted); border-color: transparent; }
+.avatar-editor-remove:hover { color: var(--text); }
+.adm-user-btn, .adm-list-row { display: flex; align-items: center; gap: 8px; }
+.adm-list-row .adm-list-name { flex: 1 1 auto; }
+.settings-signout { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .whoami-actions { display: flex; gap: 2px; }
 .whoami .icon-btn {
   display: flex; align-items: center; justify-content: center;
@@ -268,6 +308,12 @@ html.phone .apt-task-badge .apt-repeat { display: none; }
 .apt-claim-what > b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apt-claim-row .icon-btn { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); }
 .apt-claim-gap { width: 36px; flex: none; }
+/* A fixed width, the count or not, so the thumbs and the X line up; no border. */
+.apt-claim-row .icon-btn.apt-down { width: 46px; flex: none; gap: 4px; grid-auto-flow: column; justify-content: start; padding: 0 0 0 8px;
+                                    border: none; background: transparent; box-shadow: none; }
+.apt-claim-row .icon-btn.apt-down:hover:not(:disabled) { background: var(--line); }
+.apt-claim-row .icon-btn.apt-down.mine { color: #ff7b72; }
+.apt-down > span { font-size: 0.8rem; }
 html.phone .apt-claim { width: 44px; height: 40px; padding: 0; justify-content: center; }
 html.phone .apt-claim > span { display: none; }
 /* The Apartment's own menu: tabs on top (wide), a bar at the bottom (phone). */
@@ -436,12 +482,18 @@ html:not(.phone) .apt-board:has(.apt-shortcuts) .apt-snack { bottom: 176px; }
 .apt-periods { display: flex; gap: 4px; }
 .apt-periods > button { flex: 1 1 0; }
 .apt-periods > button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-.apt-stat-row { display: grid; grid-template-columns: minmax(70px, 140px) minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 40px; }
+.apt-stat-row { display: grid; grid-template-columns: minmax(70px, 140px) minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 30px; margin: -2px 0; }
 .apt-stat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apt-stat-bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
 .apt-stat-bar > span { display: block; height: 100%; background: #f5b301; border-radius: 5px; }
 .apt-stat-num { display: inline-flex; align-items: center; gap: 3px; min-width: 36px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
 .apt-star-on { color: #f5b301; }
+.apt-chart { position: relative; margin-top: 14px; width: 100%; }
+.apt-chart svg { display: block; overflow: visible; }
+.apt-chart-grid { stroke: var(--line); stroke-width: 1; }
+.apt-chart-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.apt-chart-face { position: absolute; border-radius: 50%; display: block; transition: top 0.25s ease; }
+.apt-chart-face .avatar { display: block; }
 html.phone .apt-filters select, html.phone .apt-periods > button { min-height: 40px; }
 .apt-effort { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .apt-effort.none { color: var(--muted); }
@@ -979,7 +1031,11 @@ html.phone .modal.sensor-chart { width: 100vw; max-width: 100vw; height: 100dvh;
    split into arcs around a middle key -- and, on PC, a rocker either side
    of it, like the TV remote's volume and channel. Drawn at one size and
    zoomed to fit by ControlsPanel (useFit, .ctl-fit). */
-.tv-remote.ctl-fit { width: 340px; flex: none; }
+.tv-remote.ctl-fit, .remote-stack.ctl-fit { width: 340px; flex: none; }
+/* The board's frame: every remote in one cell, the shown one at its top, the others unseen. */
+.remote-stack { display: grid; }
+.remote-stack > .tv-remote { grid-area: 1 / 1; align-self: start; }
+.remote-stack > .remote-ghost { visibility: hidden; pointer-events: none; }
 .ctl-deck { display: flex; flex-direction: column; align-items: center; gap: 22px; align-self: center; padding: 8px 0 12px; }
 .ctl-keys { display: flex; justify-content: center; align-items: flex-start; gap: 18px; }
 .ctl-row { display: flex; align-items: center; gap: 16px; }
@@ -1047,6 +1103,33 @@ html.phone .modal.sensor-chart { width: 100vw; max-width: 100vw; height: 100dvh;
 .ctl-btn.pill { flex-direction: row; gap: 8px; height: 46px; padding: 0 26px; border-radius: 23px; }
 .ctl-btn.pill .ctl-ico { font-size: 18px; }
 .ctl-btn.voice .ctl-lbl { font-weight: 400; letter-spacing: 0; font-size: 13px; }
+
+/* The board (not a phone: a desktop, a tablet): PC, GROW and the remotes as three cards
+   on one screen, each deck zoomed to its card (useFit); the mouse opens full-screen. */
+.controls > .ctl-body.board { overflow: hidden; container-type: size; }
+/* Grow over PC, the remotes beside them; side by side all three when the board is wide. */
+.ctl-board { flex: 1 1 auto; min-height: 0; display: grid; gap: 10px;
+  grid-template: "grow rem" 1fr "pc rem" 1fr / 3fr 2fr; }
+@container (min-aspect-ratio: 3/2) {
+  .ctl-board { grid-template: "grow pc rem" 1fr / 1fr 1fr 1fr; }
+}
+.ctl-card { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.ctl-card.pc { grid-area: pc; } .ctl-card.grow { grid-area: grow; }
+.ctl-rem-col { grid-area: rem; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.ctl-rem-col > .ctl-card { flex: 1 1 auto; }
+.ctl-mouse-open { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px;
+  height: 48px; font-size: 15px; font-weight: 600; border-radius: 14px; }
+.ctl-card-head { align-self: stretch; display: flex; align-items: center; gap: 6px; margin: 0; flex: none;
+  font-size: 12px; font-weight: 600; color: var(--muted); }
+.ctl-card-head { position: absolute; top: 8px; left: 10px; right: 10px; }
+.ctl-card { position: relative; padding-top: 28px; }
+.ctl-mouse-full { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: var(--bg); }
+.ctl-mouse-top { flex: none; display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted); }
+.ctl-mouse-close { margin-left: auto; width: 40px; height: 40px; padding: 0; font-size: 18px; }
 /* The remotes: a device in hand -- a darker body with a sheen, keys that sink. */
 .tv-remote { background: linear-gradient(180deg, #1b1f28, #12151c 70%); border-color: #262b36; border-radius: 30px;
              box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 34px -12px rgba(0, 0, 0, 0.7); }
@@ -4219,14 +4302,10 @@ html.phone .content { padding: 10px 8px; }
  * padding (10+10), the section tab (40, gap 8), the month row (40) and the
  * table's own margin (10): no second scrollbar for the page. */
 html.phone .personal .table-wrap { max-height: calc(100vh - 175px); max-height: calc(100dvh - 175px); }
-/* A phone: the bar shows just the user's name, small, a button to the settings. */
-/* It sits straight in .switcher, so it must outrank the panel tabs' own
-   `.switcher.compact > button` sizes (and the sideways column's). */
+/* A phone: the bar's user picture outranks the panel tabs' sizes, the sideways column's too. */
 html.phone .switcher > button.whoami-btn, html.phone .switcher.compact > button.whoami-btn {
-  flex: 0 0 auto; width: auto; height: auto; min-height: 0; padding: 2px;
-  border-color: transparent; font-size: 0.7rem; line-height: 1.2;
+  flex: 0 0 auto; width: auto; height: auto; min-height: 0; padding: 2px; border: 0;
 }
-html.phone .whoami-btn .whoami-name { max-width: 5em; }
 /* ...which take the whole screen: a back bar, then language, the phone's
    own switches, a Change password row that opens the form under it, and
    Sign out, all finger-sized. */

@@ -68,6 +68,11 @@ CREATE TABLE IF NOT EXISTS apartment_claims (
     due_before   TEXT
 );
 CREATE INDEX IF NOT EXISTS apartment_claims_by_apartment ON apartment_claims(apartment_id, id);
+CREATE TABLE IF NOT EXISTS apartment_claim_downs (
+    claim_id INTEGER NOT NULL REFERENCES apartment_claims(id) ON DELETE CASCADE,
+    user     TEXT NOT NULL,
+    PRIMARY KEY (claim_id, user)
+);
 CREATE TABLE IF NOT EXISTS apartment_notifications (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,
@@ -548,10 +553,21 @@ def _due_after_claim(task: sqlite3.Row, claimed) -> str | None:
 CLAIMS_SHOWN = 30
 _CLAIM_EFFORT = ("COALESCE((SELECT ROUND(AVG(v.effort), 1) FROM apartment_effort_votes v WHERE v.task_id = cl.task_id), "
                  "cl.effort)")
+# Anyone in the apartment may give a claim a thumbs down (a task not done
+# well), once each: one halves its stars, two quarter them, three or more
+# leave none.
+_CLAIM_DOWNS = "(SELECT COUNT(*) FROM apartment_claim_downs d WHERE d.claim_id = cl.id)"
+_CLAIM_STARS = (f"(({_CLAIM_EFFORT}) * CASE {_CLAIM_DOWNS} WHEN 0 THEN 1.0 WHEN 1 THEN 0.5 "
+                "WHEN 2 THEN 0.25 ELSE 0 END)")
+_CLAIM_SELECT = (f"SELECT cl.id, cl.task_id, cl.task_name, cl.task_icon, cl.user, cl.claimed_at, "
+                 f"{_CLAIM_STARS} AS effort, {_CLAIM_DOWNS} AS downs, "
+                 "EXISTS(SELECT 1 FROM apartment_claim_downs d WHERE d.claim_id = cl.id AND d.user = ?) AS my_down "
+                 "FROM apartment_claims cl ")
 
 
 def _claim(r: sqlite3.Row) -> dict:
-    return {k: r[k] for k in ("id", "task_id", "task_name", "task_icon", "user", "claimed_at", "effort")}
+    return {**{k: r[k] for k in ("id", "task_id", "task_name", "task_icon", "user", "claimed_at", "effort", "downs")},
+            "my_down": bool(r["my_down"])}
 
 
 def list_claims(conn: sqlite3.Connection, user: str, apartment_id: int, limit: int | None = CLAIMS_SHOWN,
@@ -560,9 +576,23 @@ def list_claims(conn: sqlite3.Connection, user: str, apartment_id: int, limit: i
     page); `limit` None: all of them."""
     get_apartment(conn, user, apartment_id)
     return [_claim(r) for r in conn.execute(
-        f"SELECT cl.id, cl.task_id, cl.task_name, cl.task_icon, cl.user, cl.claimed_at, {_CLAIM_EFFORT} AS effort "
-        "FROM apartment_claims cl WHERE cl.apartment_id = ? AND cl.id < ? ORDER BY cl.id DESC LIMIT ?",
-        (apartment_id, before if before is not None else 2**62, -1 if limit is None else limit))]
+        _CLAIM_SELECT + "WHERE cl.apartment_id = ? AND cl.id < ? ORDER BY cl.id DESC LIMIT ?",
+        (user, apartment_id, before if before is not None else 2**62, -1 if limit is None else limit))]
+
+
+def down_claim(conn: sqlite3.Connection, user: str, apartment_id: int, claim_id: int, down: bool) -> dict:
+    """This user's thumbs down on a claim, given (down) or taken back: the
+    claim as it is now."""
+    get_apartment(conn, user, apartment_id)
+    if conn.execute("SELECT 1 FROM apartment_claims WHERE id = ? AND apartment_id = ?",
+                    (claim_id, apartment_id)).fetchone() is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such claim")
+    if down:
+        conn.execute("INSERT OR IGNORE INTO apartment_claim_downs(claim_id, user) VALUES (?, ?)", (claim_id, user))
+    else:
+        conn.execute("DELETE FROM apartment_claim_downs WHERE claim_id = ? AND user = ?", (claim_id, user))
+    bump(conn, GROUPS_VERSION)
+    return _claim(conn.execute(_CLAIM_SELECT + "WHERE cl.id = ?", (user, claim_id)).fetchone())
 
 
 # Stars for buying for the apartment: per person, once a day at most.
@@ -592,30 +622,41 @@ def stats(conn: sqlite3.Connection, user: str, apartment_id: int) -> dict:
     Buying for the apartment earns SHOP_STARS too: once per person and day,
     however much they bought that day (a shopping item they ticked bought,
     or an expense they paid). Worked out here, not stored, so unticking an
-    item or deleting an expense takes them back."""
+    item or deleting an expense takes them back.
+    `days`: per person, the stars of each day (YYYY-MM-DD) since stats_from,
+    for the Stats chart."""
     from datetime import timedelta
     a = get_apartment(conn, user, apartment_id)
     today = _today()
     floor = a["stats_from"] or ""
     since = {"week": max((today - timedelta(days=today.weekday())).isoformat(), floor),
              "month": max(today.replace(day=1).isoformat(), floor), "all": floor}
-    people = {u: {k: {"claims": 0, "effort": 0} for k in since} for u in _members(conn, a["id"])}
-    for r in conn.execute(f"SELECT cl.user, cl.claimed_at, {_CLAIM_EFFORT} AS effort FROM apartment_claims cl "
+    def blank() -> dict:
+        return {**{k: {"claims": 0, "effort": 0} for k in since}, "days": {}}
+
+    def add_day(p: dict, day: str, effort: float) -> None:
+        p["days"][day] = p["days"].get(day, 0) + effort
+
+    people = {u: blank() for u in _members(conn, a["id"])}
+    for r in conn.execute(f"SELECT cl.user, cl.claimed_at, {_CLAIM_STARS} AS effort FROM apartment_claims cl "
                           "WHERE cl.apartment_id = ? AND cl.claimed_at >= ?",
                           (apartment_id, floor)):
-        p = people.setdefault(r["user"], {k: {"claims": 0, "effort": 0} for k in since})
+        p = people.setdefault(r["user"], blank())
+        add_day(p, r["claimed_at"][:10], r["effort"])
         for k, start in since.items():
             if r["claimed_at"] >= start:
                 p[k]["claims"] += 1
                 p[k]["effort"] += r["effort"]
     for u, day in _shop_days(conn, apartment_id, floor):
-        p = people.setdefault(u, {k: {"claims": 0, "effort": 0} for k in since})
+        p = people.setdefault(u, blank())
+        add_day(p, day, SHOP_STARS)
         for k, start in since.items():
             if day >= start:
                 p[k]["effort"] += SHOP_STARS
     for p in people.values():
-        for v in p.values():
-            v["effort"] = round(v["effort"], 1)
+        for k in since:
+            p[k]["effort"] = round(p[k]["effort"], 1)
+        p["days"] = {d: round(e, 2) for d, e in sorted(p["days"].items())}
     return {"since": since, "people": [{"user": u, **v} for u, v in sorted(people.items())]}
 
 

@@ -9,6 +9,8 @@ sudo, so the FIDO USB key is touched each time, as for sudo in a terminal (pam_u
 `umount /mnt/EARTH` run without a prompt. Notifications say when to touch the key and
 how it went.
 
+Unplugging the FIDO key unmounts it, as stopping does (checked every second).
+
 When it is stopped it unmounts at once (no prompt, so it is quick). If the share is busy
 (a program has a file or its working folder in it) it stays mounted: the notification
 names who holds it, and a new copy of this script, in a unit of its own (systemd-run),
@@ -19,6 +21,7 @@ application a few seconds after stopping it: this process itself cannot stay.)
     earth_mount.py --umount  unmount it (the running script then ends)
     earth_mount.py --keep    stay with the mount, quietly (after a busy unmount)
 """
+import glob
 import os
 import shutil
 import signal
@@ -27,7 +30,7 @@ import sys
 import time
 
 MOUNTPOINT = "/mnt/EARTH"
-POLL = 3          # seconds between looks at the mount
+POLL = 1          # seconds between looks at the mount and the key
 UMOUNT_WAIT = 2   # seconds: CyanManager kills the script 3 s after stopping it
 TITLE = "EARTH"
 ASKPASS = "/usr/bin/ksshaskpass"   # only if the key is not touched: the password
@@ -47,6 +50,19 @@ def refresh_views() -> None:
     for folder in (MOUNTPOINT, os.path.dirname(MOUNTPOINT)):
         subprocess.run(["gdbus", "emit", "--session", "--object-path", "/", "--signal",
                         "org.kde.KDirNotify.FilesAdded", f"'file://{folder}'"], capture_output=True)
+
+
+def key_plugged() -> bool:
+    """A FIDO key is plugged in: a hidraw device whose report descriptor opens with
+    the FIDO usage page (0xF1D0), whatever the key's maker."""
+    for path in glob.glob("/sys/class/hidraw/hidraw*/device/report_descriptor"):
+        try:
+            with open(path, "rb") as f:
+                if f.read(3) == b"\x06\xd0\xf1":
+                    return True
+        except OSError:
+            pass
+    return False
 
 
 def is_mounted() -> bool:
@@ -108,8 +124,15 @@ def keep_watching() -> None:
 
 
 def watch() -> int:
+    had_key = key_plugged()
     while is_mounted():
         time.sleep(POLL)
+        if key_plugged():
+            had_key = True
+        elif had_key:
+            # the key was unplugged: unmount, as a stop does
+            notify("USB key unplugged: unmounting.", urgent=True)
+            raise Stop
     refresh_views()
     notify(f"{MOUNTPOINT} was unmounted.")
     return 0

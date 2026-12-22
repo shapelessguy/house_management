@@ -11,7 +11,7 @@ export const TINT = {
 
 export type IconName = "speakerPower" | "mouseRight" | "today" | "month" | "week" | "day" | "calendars" | "reorder" | "columns" | "search"
   | "mouse" | "pcSound" | "keyboard" | "left" | "right" | "winLeft" | "winRight" | "maximize" | "scroll"
-  | "settings" | "prev" | "next" | "play" | "pause" | "moveTo" | "download" | "upload" | "music" | "trash" | "close"
+  | "settings" | "prev" | "next" | "play" | "pause" | "moveTo" | "download" | "upload" | "music" | "trash" | "close" | "thumbDown"
   | "block" | "eye" | "eyeOff" | "plus" | "edit" | "pie" | "all" | "clock" | "carrot" | "cart" | "lock" | "more" | "check" | "folderPlus" | "folder" | "tick" | "archive" | "unarchive"
   | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle" | "restore" | "share"
   | "panelControls" | "panelCharts" | "panelPersonal" | "panelFood" | "panelHome" | "panelMedia"
@@ -95,6 +95,7 @@ const PATHS: Record<IconName, JSX.Element> = {
   extract: <><rect x="2" y="5" width="11" height="14" rx="1.5" /><path d="M5 5v14M10 5v14" /><path d="M16 9v6M19 7v10M22 10v4" /></>,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  thumbDown: <><path d="M17 14V3" /><path d="M9 18l1-4H4.5a2 2 0 0 1-1.9-2.6l2.3-7A2 2 0 0 1 6.8 3H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-2.5a2 2 0 0 0-1.8 1.1L12 21a3 3 0 0 1-3-3Z" /></>,
   block: <><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></>,
   eye: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
   eyeOff: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /><path d="M4 4l16 16" /></>,

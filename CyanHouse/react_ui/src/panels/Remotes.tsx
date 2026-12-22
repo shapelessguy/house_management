@@ -125,7 +125,9 @@ function loadRemote(): RemoteId {
 
 type Props = { info: ControlsInfo; onStatus: (s: string) => void };
 
-export function Remotes({ info, onStatus }: Props) {
+/** `steady` (the desktop board, where the remote is centred in its card): the remote sits in a
+ *  frame as tall as the tallest one, so switching to one of another height leaves its arrows put. */
+export function Remotes({ info, onStatus, steady = false }: Props & { steady?: boolean }) {
   const { t } = useT();
   const [remote, setRemoteState] = useState<RemoteId>(loadRemote);
   const setRemote = (r: RemoteId) => {
@@ -141,10 +143,29 @@ export function Remotes({ info, onStatus }: Props) {
   const step = (d: number) => setRemote(REMOTES[(at + d + REMOTES.length) % REMOTES.length].id);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const r = REMOTES[at];
+  const body = (id: RemoteId) => id === "tv" ? <TvRemote info={info} onStatus={onStatus} />
+    : <IrRemote key={id} spec={IR_REMOTES[id]} onStatus={onStatus} />;
+  const head = (
+    <div className="remote-head">
+      <button className="remote-arrow" aria-label={t("remote_previous")} onClick={() => step(-1)}><Glyph g="left" /></button>
+      <div className="remote-name">
+        <span><Icon name={r.icon} size={16} className="" /> {t(r.label)}</span>
+        <span className="remote-dots" aria-hidden>
+          {REMOTES.map((o) => <i key={o.id} className={o.id === remote ? "on" : ""} />)}
+        </span>
+      </div>
+      <button className="remote-arrow" aria-label={t("remote_next")} onClick={() => step(1)}><Glyph g="right" /></button>
+    </div>
+  );
   return (
     <div className="remotes">
+      <div className={steady ? "remote-stack ctl-fit" : "remote-stack"}>
+      {/* The others, unseen, in the same place: the frame takes the tallest's height. */}
+      {steady && REMOTES.filter((o) => o.id !== remote).map((o) => (
+        <div key={o.id} className="tv-remote remote-ghost" aria-hidden>{head}{body(o.id)}</div>
+      ))}
       <div
-        className="tv-remote ctl-fit"
+        className={steady ? "tv-remote" : "tv-remote ctl-fit"}
         onTouchStart={(e) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
         onTouchEnd={(e) => {
           const s = swipe.current;
@@ -154,18 +175,9 @@ export function Remotes({ info, onStatus }: Props) {
           if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
         }}
       >
-        <div className="remote-head">
-          <button className="remote-arrow" aria-label={t("remote_previous")} onClick={() => step(-1)}><Glyph g="left" /></button>
-          <div className="remote-name">
-            <span><Icon name={r.icon} size={16} className="" /> {t(r.label)}</span>
-            <span className="remote-dots" aria-hidden>
-              {REMOTES.map((o) => <i key={o.id} className={o.id === remote ? "on" : ""} />)}
-            </span>
-          </div>
-          <button className="remote-arrow" aria-label={t("remote_next")} onClick={() => step(1)}><Glyph g="right" /></button>
-        </div>
-        {remote === "tv" ? <TvRemote info={info} onStatus={onStatus} />
-          : <IrRemote key={remote} spec={IR_REMOTES[remote]} onStatus={onStatus} />}
+        {head}
+        {body(remote)}
+      </div>
       </div>
     </div>
   );

@@ -68,6 +68,20 @@ function useIconSet(set: IconSet | null): Map<string, IconEntry> | null {
   return icons && icons.set === set ? icons.map : null;
 }
 
+// Each icon drawn so far, kept in this browser by its stored key ("fluent:
+// money-bag"): opened again, the app draws them at once, without fetching
+// and parsing a whole set (megabytes) just for the few it shows. A set is
+// still loaded for the picker and for an icon not kept here yet.
+const SAVED_KEY = "iconSvgs";
+const saved: Record<string, string> = (() => {
+  try { return JSON.parse(localStorage.getItem(SAVED_KEY) ?? "{}"); } catch { return {}; }
+})();
+function remember(key: string, svg: string) {
+  if (saved[key] === svg) return;
+  saved[key] = svg;
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch { /* full: drawn from the set next time */ }
+}
+
 const TABLER_NAME = /^[a-z0-9-]+$/;
 
 /** Which set a stored icon comes from and its name there; null for anything
@@ -140,11 +154,15 @@ export function CatIcon({ icon }: { icon: string }) {
 
 function OneIcon({ icon }: { icon: string }) {
   const parsed = parse(icon);
-  const icons = useIconSet(parsed?.set ?? null);
+  const key = parsed ? keyOf(parsed.set, parsed.name) : "";
+  const kept = key ? saved[key] : undefined;
+  const icons = useIconSet(parsed && kept === undefined ? parsed.set : null);
+  const svg = kept ?? (parsed && icons?.get(parsed.name)?.svg);
+  useEffect(() => { if (key && svg) remember(key, svg); }, [key, svg]);
   if (!icon) return null;
   if (icon.startsWith(IMAGE)) return <img className="cat-icon" src={icon} alt="" />;
   if (!parsed) return <span className="cat-icon">{icon}</span>;
-  return <Svg set={parsed.set} svg={icons?.get(parsed.name)?.svg ?? ""} fit />;
+  return <Svg set={parsed.set} svg={svg ?? ""} fit />;
 }
 
 // The groups a budget mostly needs, shown first (in this order), before all the others.
