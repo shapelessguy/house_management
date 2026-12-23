@@ -134,5 +134,5 @@ def test_a_stop_command_that_does_not_take_it_down_says_what_is_left(cm):
 
 
 def test_the_stop_command_is_not_written_when_empty():
-    assert "stop" not in LaunchSpec(command=["x"]).to_dict()
+    assert "stop" not in LaunchSpec(command=["x"]).to_dict() and "port" not in LaunchSpec(command=["x"]).to_dict()
     assert LaunchSpec.from_dict({"command": ["x"], "stop": ["y", "--close"]}).stop == ["y", "--close"]

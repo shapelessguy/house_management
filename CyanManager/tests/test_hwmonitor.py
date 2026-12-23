@@ -353,3 +353,34 @@ def test_fps_off_leaves_the_framerate_sources_unread():
     assert Combined(Fps(), Fine()).read(fps=False) == ([{"id": "cpu:load", "group": "CPU", "name": "CPU", "unit": "%", "value": 1.0}], [])
     readings, notes = Combined(Fps(), Fine()).read()
     assert len(readings) == 1 and notes and notes[0].startswith("FPS:")
+
+
+def test_an_application_with_a_port_is_ready_once_it_listens(cm):
+    """An SSH tunnel: its process runs while it waits for the key, its port listens once connected."""
+    from cyanmanager.core.models import AppDefinition, LaunchSpec, ProcessInfo
+    svc, procs = cm.services.get(NAME), cm.platform.processes
+    svc.APPS_FRESH = -1
+    on = {"linux": True, "windows": True}
+    cm.store.put_app(AppDefinition("Tunnel", launch={"linux": LaunchSpec(command=["x"], process="tunnel", port=2222)}, monitors=on))
+    cm.store.put_app(AppDefinition("Plain", launch={"linux": LaunchSpec(command=["y"], process="plain")}, monitors=on))
+    assert cm.store.get_app("Tunnel").launch["linux"].port == 2222      # kept through a save
+
+    def state():
+        return {a["name"]: (a["running"], a["ready"]) for a in svc.apps() if a["name"] in ("Tunnel", "Plain")}
+    procs.ports.add(2222)                       # something else's: it is not running
+    assert state() == {"Tunnel": (False, False), "Plain": (False, False)}
+    procs.ports.clear()
+    procs.process_list += [ProcessInfo(700, "tunnel", "", ()), ProcessInfo(701, "plain", "", ())]
+    assert state() == {"Tunnel": (True, False), "Plain": (True, True)}
+    procs.ports.add(2222)
+    assert state()["Tunnel"] == (True, True)
+
+
+def test_the_ports_listened_on_are_seen():
+    from cyanmanager.platform.common.processes import PsutilProcesses
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        assert port not in PsutilProcesses().listening()
+        s.listen()
+        assert port in PsutilProcesses().listening()

@@ -57,6 +57,10 @@ class ProcessBackend(Protocol):
         """End them (politely, then by force after timeout); returns any still running."""
         ...
 
+    def listening(self) -> set[int]:
+        """The TCP ports something on this PC listens on."""
+        ...
+
 
 class ProgramRules(Protocol):
     """How this OS names files and programs, for telling a program's runs apart (program.py):

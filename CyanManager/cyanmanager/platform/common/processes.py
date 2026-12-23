@@ -35,6 +35,9 @@ class PsutilProcesses:
         _gone, alive = psutil.wait_procs(alive, timeout=1)
         return [p.pid for p in alive]
 
+    def listening(self):
+        return {c.laddr.port for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN}
+
     def list_processes(self) -> list[ProcessInfo]:
         out = []
         for p in psutil.process_iter(["pid", "ppid", "name", "exe", "cmdline"]):

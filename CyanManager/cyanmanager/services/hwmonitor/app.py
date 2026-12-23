@@ -58,7 +58,7 @@ def create_app(svc: "HardwareMonitorService") -> FastAPI:
 
     @app.get("/api/apps")
     async def apps():
-        return [{"name": a["name"], "running": a["running"]} for a in await run_in_threadpool(svc.apps)]
+        return [{k: a[k] for k in ("name", "running", "ready")} for a in await run_in_threadpool(svc.apps)]
 
     @app.get("/api/apps/{name}/icon")
     async def app_icon(name: str):

@@ -102,6 +102,10 @@ class FakeDesktop:
 @dataclass
 class FakeProcesses:
     process_list: list[ProcessInfo] = field(default_factory=sample_processes)
+    ports: set[int] = field(default_factory=set)
+
+    def listening(self):
+        return set(self.ports)
 
     def list_processes(self):
         return list(self.process_list)

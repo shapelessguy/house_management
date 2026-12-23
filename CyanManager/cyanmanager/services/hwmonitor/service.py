@@ -191,17 +191,22 @@ class HardwareMonitorService(BaseService):
     APPS_FRESH = 1.5     # seconds a look at the applications is good for (one scan for every page open)
 
     def apps(self) -> list[dict]:
-        """The profile's applications marked "Show in Monitoring", A-Z: running or not, and
-        what their icon is found by."""
+        """The profile's applications marked "Show in Monitoring", A-Z: running or not, ready
+        (running, and listening on its port if it has one) and what their icon is found by."""
         with self._apps_lock:
             now = time.monotonic()
             if self._apps_cache is None or now - self._apps_cache[0] > self.APPS_FRESH:
                 marked = [a for a in self.cm.store.list_apps() if a.monitor_on(self.cm.platform.key)]
                 status = {st.name: st for st in self.cm.scan().apps} if marked else {}
+                port = {a.name: a.launcher(self.cm.platform.key).port for a in marked}
+                running = {a.name: bool(status.get(a.name) and status[a.name].running) for a in marked}
+                waited = any(port[n] and running[n] for n in port)
+                listening = self.cm.platform.processes.listening() if waited else set()
                 out = []
                 for a in marked:
                     st = status.get(a.name)
-                    out.append({"name": a.name, "running": bool(st and st.running), "icon": a.icon,
+                    out.append({"name": a.name, "running": running[a.name], "icon": a.icon,
+                                "ready": running[a.name] and (not port[a.name] or port[a.name] in listening),
                                 "app_id": st.app_id if st else "", "exe": st.exe if st else ""})
                 self._apps_cache = (now, out)
             return self._apps_cache[1]

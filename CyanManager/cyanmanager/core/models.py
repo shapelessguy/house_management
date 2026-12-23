@@ -174,7 +174,8 @@ class LaunchSpec:
     what Start runs, and what is looked for to tell it is running (program.py).
     An installed entry (InstalledApp.id) or a command line; `process` names the
     process it runs as, when the command does not say it. `stop`: a command Stop runs
-    instead of ending its processes (wsl --shutdown, a script's --close...)."""
+    instead of ending its processes (wsl --shutdown, a script's --close...). `port`: the TCP
+    port of this PC it listens on once it is ready (an SSH tunnel: connected, not only started)."""
     entry: str = ""
     command: list[str] = field(default_factory=list)
     cwd: str = ""
@@ -182,6 +183,7 @@ class LaunchSpec:
     process: str = ""
     args: list[str] = field(default_factory=list)   # given to an installed entry (a folder to open...)
     stop: list[str] = field(default_factory=list)
+    port: int = 0
 
     @property
     def empty(self) -> bool:
@@ -191,13 +193,15 @@ class LaunchSpec:
         d = asdict(self)
         if not self.stop:       # saved only when set: profiles without it stay as they were
             del d["stop"]
+        if not self.port:
+            del d["port"]
         return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "LaunchSpec":
         return cls(entry=d.get("entry", ""), command=list(d.get("command", [])),
                    cwd=d.get("cwd", ""), elevated=bool(d.get("elevated", False)), process=d.get("process", ""),
-                   args=list(d.get("args", [])), stop=list(d.get("stop", [])))
+                   args=list(d.get("args", [])), stop=list(d.get("stop", [])), port=int(d.get("port") or 0))
 
 
 @dataclass

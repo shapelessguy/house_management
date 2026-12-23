@@ -57,6 +57,10 @@
   #apps button.on { border-color: #3ddc97; box-shadow: 0 0 10px rgba(61,220,151,.25); }
   #apps button.on::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%;
     background: #3ddc97; border: 2px solid var(--bg); }
+  /* started, not ready yet (its port does not listen): an SSH tunnel waiting for the key */
+  #apps button.wait { border-color: var(--amber); }
+  #apps button.wait::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--amber); border: 2px solid var(--bg); }
   #apps button.busy { opacity: .45; pointer-events: none; }
   .graph { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 10px 6px; min-width: 0; }
   /* the title sits on the top border, its background half page, half card */
@@ -721,9 +725,10 @@ function renderApps(list) {
       b.append(img);
       b.onclick = () => toggleApp(b);
     }
-    b.classList.toggle("on", a.running);
+    b.classList.toggle("on", a.ready);
+    b.classList.toggle("wait", a.running && !a.ready);
     b.classList.remove("busy");
-    b.title = `${a.name}: ${a.running ? "running · click to shut it down" : "down · click to start it"}`;
+    b.title = `${a.name}: ${a.running ? (a.ready ? "running" : "starting, not ready yet") + " · click to shut it down" : "down · click to start it"}`;
     return b;
   }));
   if (grew) draw();          // the graphs below have less (or more) room
