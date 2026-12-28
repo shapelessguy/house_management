@@ -5,6 +5,7 @@ import { PersonalPanel } from "./panels/PersonalPanel";
 import { FoodPanel } from "./panels/FoodPanel";
 import { HomePanel } from "./panels/HomePanel";
 import { MoviesPanel } from "./panels/MoviesPanel";
+import { VoiceChat } from "./panels/VoiceChat";
 import { AlarmOverlay } from "./AlarmOverlay";
 import { WeatherPopup } from "./WeatherPopup";
 import { inShell, useNative } from "./native";
@@ -38,6 +39,10 @@ const PANELS: { id: PanelId; icon: IconName; tint: string; label: Key; render: (
 ];
 
 const LAST_SECTION_COOKIE = "last_section";
+/** What the cookie holds instead of a panel while the chat is open. */
+const CHAT = "chat";
+/** Two clicks on Controls within this open the chat. Counted here: not every phone sends a dblclick. */
+const DOUBLE_MS = 400;
 
 function loadLastPanel(): PanelId {
   const saved = readCookie(LAST_SECTION_COOKIE);
@@ -49,8 +54,12 @@ function loadLastPanel(): PanelId {
 export default function App() {
   const { visible: visiblePanelIds, loaded, avatar } = useVisibility();
   const [panel, setPanelState] = useState<PanelId>(loadLastPanel);
+  // The chat with Claude, in the place of the Controls panel.
+  const [chat, setChat] = useState(() => readCookie(LAST_SECTION_COOKIE) === CHAT);
+  const controlsClick = useRef(0);
   const setPanel = (id: PanelId) => {
     setPanelState(id);
+    setChat(false);
     writeCookie(LAST_SECTION_COOKIE, id);
   };
   // A phone notification tapped: the music one to the Media panel, an
@@ -62,6 +71,15 @@ export default function App() {
     if (opening?.to === "apartment") setPanel("home");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opening]);
+  const pick = (id: PanelId) => {
+    const now = Date.now();
+    const twice = id === "controls" && now - controlsClick.current < DOUBLE_MS;
+    controlsClick.current = id === "controls" && !twice ? now : 0;
+    if (twice) {
+      setChat(true);
+      writeCookie(LAST_SECTION_COOKIE, CHAT);
+    } else setPanel(id);
+  };
   const username = currentUsername();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const phone = usePhone();
@@ -123,10 +141,10 @@ export default function App() {
           {loaded && visible.map((p) => (
             <button
               key={p.id}
-              className={active && p.id === active.id ? "active" : ""}
+              className={active && p.id === active.id && !(chat && p.id === "controls") ? "active" : ""}
               // Its name, wherever only the icon shows (compact, or a sideways phone's column).
-              title={t(p.label)}
-              onClick={() => setPanel(p.id)}
+              title={p.id === "controls" ? `${t(p.label)} · ${t("voice_open")}` : t(p.label)}
+              onClick={() => pick(p.id)}
             >
               <span className="sw-icon" style={{ color: p.tint }}><Icon name={p.icon} size="1.25em" className="" /></span>
               <span className="sw-label">{t(p.label)}</span>
@@ -147,7 +165,7 @@ export default function App() {
         {!loaded ? (
           <p className="muted">{t("loading")}</p>
         ) : active ? (
-          active.render(visiblePanelIds)
+          chat && active.id === "controls" ? <VoiceChat onClose={() => setPanel("controls")} /> : active.render(visiblePanelIds)
         ) : (
           <p className="muted">{t("no_panels")}</p>
         )}

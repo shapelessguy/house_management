@@ -239,9 +239,27 @@ export interface ControlsInfo {
   mousepad?: "on" | "off" | null;
 }
 
+/** What Claude kept, changed or forgot in the user's memory file while answering. */
+export interface AssistantMemory { memory: "add" | "edit" | "remove"; text: string | null; was: string | null }
+
+/** Something Claude prepared to add or edit: saved only once the user confirms it. */
+export interface AssistantChange {
+  role: "change";
+  id: string;
+  what: "payment" | "appointment" | "table_day" | "shopping" | "expense" | "dish";
+  edit: boolean;
+  about?: string;     // what it edits, as it is now
+  series?: boolean;   // every repetition of an appointment
+  shared?: boolean;   // an appointment others see
+  // `text`: a name of the user's own (a table's column); `name`: one of ours, translated here.
+  fields: { name?: string; text?: string; before?: string | number | boolean | null; after: string | number | boolean | null }[];
+  state: "waiting" | "saving" | "saved" | "cancelled" | "replaced" | "failed";
+  error: string;
+}
+
 /** The voice chat with Claude (api/services/assistant.py). `turn` moves with every message. */
 export interface AssistantChat {
-  messages: { role: "user" | "claude"; text: string }[];
+  messages: ({ role: "user" | "claude"; text: string; memory?: AssistantMemory[] } | AssistantChange)[];
   phase: "hearing" | "thinking" | null;
   error: string;
   turn: number;
@@ -1190,10 +1208,12 @@ export const api = {
 
   // ── controls (CC) — thin proxy to the CyanControls RoomServer services ──
   controlInfo: () => f("/api/controls/info").then(j<ControlsInfo>),
-  assistantAudio: (audio: Blob) =>
-    f("/api/assistant/audio", { method: "POST", headers: { "content-type": audio.type }, body: audio }).then((r) => j(r)),
+  assistantAudio: (audio: Blob, lang: string) =>
+    f("/api/assistant/audio" + (lang ? `?lang=${lang}` : ""), { method: "POST", headers: { "content-type": audio.type }, body: audio }).then((r) => j(r)),
   assistantText: (text: string) =>
     f("/api/assistant/text", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ text }) }).then((r) => j(r)),
+  assistantDecide: (id: string, confirm: boolean) =>
+    f(`/api/assistant/changes/${id}`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ confirm }) }).then((r) => j(r)),
   assistantNew: () => f("/api/assistant", { method: "DELETE" }).then((r) => j(r)),
   sensorHistory: (device: string, route: string) =>
     f(`/api/controls/sensors/history?${new URLSearchParams({ device, route })}`).then(j<SensorHistory>),

@@ -133,7 +133,15 @@ users start from the default `schema.json` / `units.json` with unrated dishes.
 - `GET /api/assistant`, `POST /api/assistant/audio` (a recording) or `/text`,
   `DELETE /api/assistant` → the Controls panel's voice chat: OpenRouter's
   speech-to-text (`STT_MODEL`), then Claude Code on this machine, read-only
-  under `ASSISTANT_DIR` (`api/services/assistant.py`)
+  under `ASSISTANT_DIR` (`api/services/assistant.py`). Its tools, `look`, `control` and
+  `change` (`api/services/assistant_tools.py`), call this API as the user who
+  is chatting, and only the endpoints listed in `READS` and `ACTS` there.
+  It can search the web but opens no page
+- `POST /api/assistant/changes/{id}` `{confirm}` → the user's tap on what
+  `change` prepared: saved (only the endpoints in `WRITES`), or dropped; with
+  `skip_ask`, for a user who asked not to be asked, saved without it. What its fourth tool,
+  `remember`, keeps is in `<DATA_DIR>/api/data/assistant/<user>.md`, one
+  memory a line, given to Claude with every message; it can be edited by hand
 - `GET/POST/PATCH/DELETE /api/personal/columns[/{key}]`
 - `PUT /api/personal/columns/order` `{keys:[...]}` → set column order (positions 0..n-1)
 - `GET/POST /api/personal/units`, `DELETE /api/personal/units?unit=<name>`

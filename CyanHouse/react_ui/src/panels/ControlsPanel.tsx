@@ -9,7 +9,6 @@ import { Key, plotSeparators, useT } from "../i18n";
 import { inShell, NativePcAudio, send, useNative } from "../native";
 import { MousePad } from "./MousePad";
 import { Remotes } from "./Remotes";
-import { VoiceChat } from "./VoiceChat";
 import { useBackToClose } from "../backClose";
 import { usePhone } from "../narrow";
 import { Icon, IconName, TINT } from "./icons";
@@ -255,7 +254,6 @@ export function ControlsPanel() {
   // Voices) is open; an unreachable backend/manager keeps the last known list.
   const [voices, setVoices] = useState<string[]>([]);
   const [voicesOpen, setVoicesOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
   useEffect(() => {
     if (!voicesOpen) return;
     let alive = true;
@@ -502,13 +500,7 @@ export function ControlsPanel() {
       {/* The volume card and the tabs: on top, or the left column of a
           phone held sideways (styles.css). */}
       <div className="ctl-head">
-      <div className="ctl-top">
-        {volumeCard}
-        <button className="ctl-voice-open" title={t("voice_open")} aria-label={t("voice_open")} onClick={() => setChatOpen(true)}>
-          <Icon name="mic" size={24} className="" />
-        </button>
-      </div>
-      {chatOpen && <VoiceChat onClose={() => setChatOpen(false)} />}
+      {volumeCard}
       <SensorsRow sensors={sensors} onOpen={setSensorChart} />
       {sensorChart && <SensorChart which={sensorChart} onClose={() => setSensorChart(null)} />}
       {!board && (
