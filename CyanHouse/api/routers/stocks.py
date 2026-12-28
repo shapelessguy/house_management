@@ -21,7 +21,9 @@ Background jobs (daemon threads, so a reload simply ends them):
 Portfolio (/api/stocks/portfolio): the user's buys and sells, each at the
 price per share given with it (or its day's close), and what they come to --
 now and on every trading day since the first: average cost, realised and
-unrealised profit, tax on the net profit at the user's rate. It has its own
+unrealised profit, tax on the net profit at the user's rate. Dividends
+(/api/stocks/dividends) count gross -- received plus the tax withheld -- as
+realised profit on the day they were paid. The portfolio has its own
 endpoints so a page showing only the charts never asks for it.
 
 Every read is scoped to what the user watches or holds (tradegate_store).
@@ -270,6 +272,13 @@ class TransactionIn(BaseModel):
     amount: float | None = None  # paid / received for all the shares; None: at the day's close
 
 
+class DividendIn(BaseModel):
+    isin: str
+    date: str
+    received: float      # what reached the account
+    tax: float = 0.0     # withheld from it
+
+
 class TaxIn(BaseModel):
     tax_rate: float
 
@@ -291,11 +300,11 @@ def _apply(h: dict, shares: float, p: float) -> None:
     h["shares"] += shares
 
 
-def _history(rows: list[dict], bars: dict, rate: float) -> dict:
+def _history(rows: list[dict], divs: list[dict], bars: dict, rate: float) -> dict:
     """Every trading day from the first transaction on: what the portfolio was
-    worth at that day's closes, and what it had made. Transactions count from
-    their day (a weekend's from the Monday)."""
-    days = sorted({b["date"] for i in bars for b in bars[i]} | {r["date"] for r in rows})
+    worth at that day's closes, and what it had made. Transactions and
+    dividends count from their day (a weekend's from the Monday)."""
+    days = sorted({b["date"] for i in bars for b in bars[i]} | {r["date"] for r in rows + divs})
     days = [d for d in days if d >= rows[0]["date"]] if rows else []
     keys = ("value", "invested", "realised", "unrealised", "profit", "tax", "net")
     out = {"index": [], **{k: [] for k in keys}}
@@ -304,13 +313,17 @@ def _history(rows: list[dict], bars: dict, rate: float) -> dict:
     # pass over its bars, not a search per day).
     close: dict[str, float] = {}
     at = {i: 0 for i in bars}
-    k = 0
+    k = paid = 0
     for d in days:
         while k < len(rows) and rows[k]["date"] <= d:
             r = rows[k]
             _apply(held.setdefault(r["isin"], {"shares": 0.0, "cost": 0.0, "realised": 0.0}),
                    r["shares"], r["price"])
             k += 1
+        while paid < len(divs) and divs[paid]["date"] <= d:
+            # Its stock is in `held`: a dividend follows its purchase.
+            held[divs[paid]["isin"]]["realised"] += divs[paid]["received"] + divs[paid]["tax"]
+            paid += 1
         for i, b in bars.items():
             while at[i] < len(b) and b[at[i]]["date"] <= d:
                 close[i] = b[at[i]]["close"]
@@ -331,9 +344,10 @@ def _history(rows: list[dict], bars: dict, rate: float) -> dict:
 @router.get("/portfolio")
 def portfolio(user: str = Depends(require_user)):
     """Transactions at their price (or their day's close), holdings at average
-    cost, the totals, and their `history` day by day. A stock whose history is
+    cost, the dividends, the totals, and their `history` day by day. A stock whose history is
     not there yet has no closes, and is left out of the totals (`incomplete`)."""
     rows = store.transactions(user)
+    divs = store.dividends(user)
     rate = store.tax_rate(user)
     bars = {}
     for isin in {r["isin"] for r in rows}:
@@ -353,6 +367,8 @@ def portfolio(user: str = Depends(require_user)):
             h["shares"] += r["shares"]
         else:
             _apply(h, r["shares"], p)
+    for d in divs:
+        held[d["isin"]]["realised"] += d["received"] + d["tax"]
     holdings = []
     totals = {"invested": 0.0, "value": 0.0, "realised": 0.0, "unrealised": 0.0}
     for h in held.values():
@@ -376,6 +392,7 @@ def portfolio(user: str = Depends(require_user)):
     profit = totals["realised"] + totals["unrealised"]
     tax = max(profit, 0.0) * rate / 100
     history = _history([r for r in rows if r["isin"] not in unpriced],
+                       [d for d in divs if d["isin"] not in unpriced],
                        {i: b for i, b in bars.items() if i not in unpriced}, rate)
     for r in rows:
         r["amount"] = _num(r["price"] * abs(r["shares"])) if r["price"] is not None else None
@@ -383,6 +400,7 @@ def portfolio(user: str = Depends(require_user)):
     return {
         "tax_rate": rate,
         "transactions": rows[::-1],   # newest first
+        "dividends": divs[::-1],
         "holdings": holdings,
         "totals": {**{k: _num(v) for k, v in totals.items()},
                    "profit": _num(profit), "tax": _num(tax), "net": _num(profit - tax)},
@@ -424,7 +442,7 @@ async def add_transaction(body: TransactionIn, user: str = Depends(require_user)
     return {}
 
 
-@router.put("/portfolio/{tid}")
+@router.put("/portfolio/{tid:int}")   # :int, or it would take /portfolio/tax too
 async def update_transaction(tid: int, body: TransactionIn, user: str = Depends(require_user)):
     isin, day, each = await _checked(body, user)
     try:
@@ -445,6 +463,51 @@ def delete_transaction(tid: int, user: str = Depends(require_user)):
     except ValueError as e:
         raise HTTPException(422, str(e))
     _forget_lists()
+    _bump(users=[user])
+    return {}
+
+
+def _checked_dividend(body: DividendIn) -> tuple[str, str, float, float]:
+    isin = _isin(body.isin)
+    try:
+        day = date.fromisoformat(body.date)
+    except ValueError:
+        raise HTTPException(422, f"not a date: {body.date}")
+    if day > date.today():
+        raise HTTPException(422, "that date is in the future")
+    if not 0 < body.received < float("inf"):
+        raise HTTPException(422, "the amount must be above 0")
+    if not 0 <= body.tax < float("inf"):
+        raise HTTPException(422, "the tax cannot be below 0")
+    return isin, day.isoformat(), body.received, body.tax
+
+
+@router.post("/dividends")
+def add_dividend(body: DividendIn, user: str = Depends(require_user)):
+    try:
+        store.add_dividend(user, *_checked_dividend(body))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    _bump(users=[user])
+    return {}
+
+
+@router.put("/dividends/{did}")
+def update_dividend(did: int, body: DividendIn, user: str = Depends(require_user)):
+    try:
+        found = store.update_dividend(user, did, *_checked_dividend(body))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    if not found:
+        raise HTTPException(404, "no such dividend")
+    _bump(users=[user])
+    return {}
+
+
+@router.delete("/dividends/{did}")
+def delete_dividend(did: int, user: str = Depends(require_user)):
+    if not store.delete_dividend(user, did):
+        raise HTTPException(404, "no such dividend")
     _bump(users=[user])
     return {}
 

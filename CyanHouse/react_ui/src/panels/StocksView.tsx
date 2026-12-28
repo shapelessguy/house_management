@@ -2,7 +2,7 @@ import { CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from "
 import { createPortal } from "react-dom";
 import createPlotlyComponent from "react-plotly.js/factory";
 import Plotly from "plotly.js-dist-min";
-import { api, Portfolio, PortfolioTotals, Stock, StockBars, StockResample, StocksList, StockTicks, Transaction, useVersionPoll } from "../api";
+import { api, Dividend, Portfolio, PortfolioTotals, Stock, StockBars, StockResample, StocksList, StockTicks, Transaction, useVersionPoll } from "../api";
 import { num, plotSeparators, useT } from "../i18n";
 import { useBackToClose } from "../backClose";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -176,11 +176,17 @@ function signed(v: number, lang: string, round = false): string {
   return `${v < 0 ? "−" : "+"}${abs} €`;
 }
 
+/** "1.234,50 €", with a minus only below 0, never broken before the €. */
+function euros(v: number, lang: string): string {
+  return (v < 0 ? signed(v, lang) : signed(v, lang).slice(1)).replace(" ", "\u00a0");
+}
+
 function shares(v: number, lang: string): string {
   return num(v, lang, { maximumFractionDigits: 4 });
 }
 
 const PF_REFRESH_MS = 60_000;
+const DIVIDEND = "#ffca28";
 const MARK = "#4dd0e1";   // the transactions' markers: the cyan of the title's price
 const ms = (day: string) => Date.parse(day.slice(0, 10));
 
@@ -281,6 +287,40 @@ function markers(txs: Transaction[], d: StockBars, weekly: boolean, span: number
   });
 }
 
+/** The dividends on a chart: a dot on the price line on the day each was paid
+ *  (those on one bar together), labelled with what was received. */
+function dividendMarkers(divs: Dividend[], d: StockBars, weekly: boolean, lang: string, t: ReturnType<typeof useT>["t"]) {
+  const bars = new Map<number, Dividend[]>();
+  for (const v of divs) {
+    let k = -1;
+    if (weekly) k = d.index.findIndex((x) => monday(x) === monday(v.date));
+    else for (let i = 0; i < d.index.length && d.index[i] <= v.date; i++) k = i;
+    if (k < 0 || d.close[k] == null) continue;
+    const l = bars.get(k);
+    if (l) l.push(v); else bars.set(k, [v]);
+  }
+  if (!bars.size) return [];
+  const at = [...bars];
+  return [{
+    x: at.map(([k]) => d.index[k]),
+    y: at.map(([k]) => d.close[k]),
+    text: at.map(([, l]) => signed(l.reduce((m, v) => m + v.received, 0), lang, true)),
+    customdata: at.map(([, l]) => l.map((v) => `${shortDate(v.date, lang)} · ${dividendLine(v, lang, t)}`).join("<br>")),
+    type: "scatter" as const,
+    mode: "text+markers" as const,
+    textposition: "top center" as const,
+    textfont: { size: 11, color: DIVIDEND, weight: 700,
+                shadow: "0 0 2px #111, 0 0 3px #111, 0 0 4px #111" } as { size: number; color: string },
+    marker: { symbol: "circle" as const, size: 9, color: DIVIDEND, line: { width: 1, color: "#111" } },
+    cliponaxis: false,
+    hovertemplate: "%{customdata}<extra></extra>",
+  }];
+}
+
+function dividendLine(v: Dividend, lang: string, t: ReturnType<typeof useT>["t"]): string {
+  return t("pf_dividend_line", { n: price(v.received, lang), tax: price(v.tax, lang) });
+}
+
 /** The Stocks tab: the user's Tradegate watchlist, one chart per stock --
  *  every trade of today (1D), or daily/weekly bars from the store with
  *  today's last tick as the latest close. The picker of shown stocks is
@@ -322,7 +362,7 @@ export function StocksView({ pickerSlot }: { pickerSlot: HTMLElement | null }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [txOpen, setTxOpen] = useState(false);
   const [closedOpen, setClosedOpen] = useState(false);
-  const [pfMetric, setPfMetric] = useState<Metric>("profit");
+  const [pfMetric, setPfMetric] = useState<Metric>("net");
   const [pfYear, setPfYear] = useState("");   // "": all years
   const needPf = showPf || panelOpen;
 
@@ -364,6 +404,14 @@ export function StocksView({ pickerSlot }: { pickerSlot: HTMLElement | null }) {
     for (const tx of shownPf?.transactions ?? []) {
       const l = by.get(tx.isin);
       if (l) l.push(tx); else by.set(tx.isin, [tx]);
+    }
+    return by;
+  }, [shownPf]);
+  const divsBy = useMemo(() => {
+    const by = new Map<string, Dividend[]>();
+    for (const v of shownPf?.dividends ?? []) {
+      const l = by.get(v.isin);
+      if (l) l.push(v); else by.set(v.isin, [v]);
     }
     return by;
   }, [shownPf]);
@@ -505,6 +553,7 @@ export function StocksView({ pickerSlot }: { pickerSlot: HTMLElement | null }) {
     const d = ticks ? ticksOf(s.isin, today) : barsOf(s.isin, from, to, mode === "weekly");
     if (!d || !d.index.length) return null;
     const txs = !ticks ? (txsBy.get(s.isin) ?? []).filter((tx) => tx.date >= from && tx.date <= to) : [];
+    const divs = !ticks ? (divsBy.get(s.isin) ?? []).filter((v) => v.date >= from && v.date <= to) : [];
     const closes = d.close.filter((v): v is number => v != null);
     const color = closes.length && closes[closes.length - 1] < closes[0] ? DOWN : UP;
     return {
@@ -531,6 +580,7 @@ export function StocksView({ pickerSlot }: { pickerSlot: HTMLElement | null }) {
         ...(txs.length ? markers(txs, d, mode === "weekly",
           zoom[s.isin] ? ms(zoom[s.isin][1]) - ms(zoom[s.isin][0]) : ms(d.index[d.index.length - 1]) - ms(d.index[0]),
           lang, t) : []),
+        ...dividendMarkers(divs, d, mode === "weekly", lang, t),
       ],
       layout: {
         height: 240,
@@ -851,7 +901,9 @@ const VALUE_LINE = "#5aa9e6";
 /** The portfolio's summary, in the first two chart slots (a phone's first
  *  page): the totals as buttons, and the chart of the one picked -- day by
  *  day over the tab's range (all of it on the 1D tab). The tax rides in the
- *  net's button. Value also draws what was invested, dashed, and net the
+ *  net's button, and its two parts in theirs: on what was realised (paid by
+ *  now), and what selling the rest today would add (below 0 at a loss: it
+ *  would take that much off). Both are estimates at the user's rate. Value also draws what was invested, dashed, and net the
  *  tax. `fill`: in the phone's pager. */
 /** One year of the portfolio out of its daily history: where it stood at
  *  the year's end (value, invested) and what the year itself made (realised,
@@ -902,6 +954,12 @@ function PortfolioSummary({ pf, metric, onMetric, year, onYear, fill }: {
   const last = y(metric)[x.length - 1] ?? 0;
   const color = metric === "value" ? VALUE_LINE : last < 0 ? DOWN : UP;
   const label = (m: (typeof METRICS)[number]) => t(m.label as "pf_value");
+  const taxPaid = Math.max(totals.realised, 0) * pf.tax_rate / 100;
+  // A year's tax is on its sales alone (yearOf): nothing to add for the rest.
+  const taxParts: Partial<Record<Metric, string>> = {
+    realised: `${t("pf_tax_paid")}: ≈\u00a0${euros(taxPaid, lang)}`,
+    ...(yr ? {} : { unrealised: `${t("pf_tax_if_sold")}: ≈\u00a0${euros(totals.tax - taxPaid, lang)}` }),
+  };
   const taxLabel = `${t("pf_tax_due")} ${num(pf.tax_rate, lang)}%`;
 
   const data = [
@@ -943,6 +1001,7 @@ function PortfolioSummary({ pf, metric, onMetric, year, onYear, fill }: {
             <span className="pf-tile-label">{label(m)}</span>
             <span className="pf-tile-value">{m.money ? `${price(v, lang)} €` : <PL v={v} />}</span>
             {m.key === "net" && <span className="pf-tile-label">{taxLabel}: {price(totals.tax, lang)} €</span>}
+            {taxParts[m.key] && <span className="pf-tile-label">{taxParts[m.key]}</span>}
           </button>
         );
       })}
@@ -1120,8 +1179,8 @@ function sellable(txs: Transaction[], isin: string, day: string, except?: number
   return Math.max(0, Math.round(Math.min(before, max) * 1e6) / 1e6);
 }
 
-/** The transactions' overlay, over the summary: the form for a new one and
- *  every one so far, newest first. */
+/** The transactions' overlay, over the summary: the form for a new buy, sale
+ *  or dividend and every one so far, newest first. */
 function PortfolioTransactions({ pf, stocks, today, reload, onClose }: {
   pf: Portfolio; stocks: Stock[]; today: string; reload: () => Promise<void>; onClose: () => void;
 }) {
@@ -1135,38 +1194,56 @@ function PortfolioTransactions({ pf, stocks, today, reload, onClose }: {
   const [pick, setPick] = useState(() => choices[0]?.isin ?? "");
   const [newIsin, setNewIsin] = useState("");
   const [day, setDay] = useState(today);
-  const [buy, setBuy] = useState(true);
+  const [kind, setKind] = useState<"buy" | "sell" | "dividend">("buy");
   const [count, setCount] = useState("");
   const [total, setTotal] = useState("");
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [deleting, setDeleting] = useState<Transaction | null>(null);
-  // The transaction the form edits (null: a new one).
+  const [deleting, setDeleting] = useState<Transaction | Dividend | null>(null);
+  // The transaction or the dividend the form edits (both null: a new one).
   const [editing, setEditing] = useState<Transaction | null>(null);
+  const [editingDiv, setEditingDiv] = useState<Dividend | null>(null);
+  const [received, setReceived] = useState("");
+  const [withheld, setWithheld] = useState("");
   useBackToClose(onClose);
+
+  const buy = kind === "buy";
+  const dividend = kind === "dividend";
+  const changing = !!editing || !!editingDiv;
+  // Both lists by date, newest first; a day's dividends before its transactions.
+  const rows = useMemo(() => [...pf.dividends, ...pf.transactions]
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)), [pf]);
 
   const isNew = pick === "" || !choices.some((c) => c.isin === pick);
   const isin = isNew ? newIsin.trim() : pick;
   const max = isNew ? 0 : sellable(pf.transactions, isin, day, editing?.id);
-  const selling = !buy && !isNew;
+  const selling = kind === "sell" && !isNew;
   const n = selling && all ? max : parseFloat(count.replace(",", "."));
   const amount = parseFloat(total.replace(",", "."));
   // One counted at the day's close may stay so: no total.
   const atClose = !!editing && !editing.exact && !total.trim();
-  const ready = !!isin && !!day && n > 0 && (amount > 0 || atClose) && !busy && !(selling && n > max + 1e-9) && !(!buy && isNew);
+  const net = parseFloat(received.replace(",", "."));
+  const taxed = withheld.trim() ? parseFloat(withheld.replace(",", ".")) : 0;
+  const ready = dividend ? !isNew && !!day && net > 0 && taxed >= 0 && !busy
+    : !!isin && !!day && n > 0 && (amount > 0 || atClose) && !busy && !(selling && n > max + 1e-9) && !(!buy && isNew);
 
   const submit = () => {
     if (!ready) return;
     setBusy(true);
     setError("");
     const tx = { isin, date: day, shares: buy ? n : -n, amount };
-    (editing ? api.updateTransaction(editing.id, { ...tx, amount: atClose ? null : amount }) : api.addTransaction(tx))
+    const div = { isin, date: day, received: net, tax: taxed };
+    (dividend ? (editingDiv ? api.updateDividend(editingDiv.id, div) : api.addDividend(div))
+      : editing ? api.updateTransaction(editing.id, { ...tx, amount: atClose ? null : amount }) : api.addTransaction(tx))
       .then(() => {
         setCount("");
         setTotal("");
+        setReceived("");
+        setWithheld("");
         setAll(false);
         setEditing(null);
+        setEditingDiv(null);
         if (isNew) { setNewIsin(""); setPick(isin.toUpperCase()); }
         return reload();
       })
@@ -1176,37 +1253,53 @@ function PortfolioTransactions({ pf, stocks, today, reload, onClose }: {
   // Into the form, to change it.
   const edit = (tx: Transaction) => {
     setEditing(tx);
+    setEditingDiv(null);
     setError("");
     setPick(choices.some((c) => c.isin === tx.isin) ? tx.isin : "");
     setNewIsin(choices.some((c) => c.isin === tx.isin) ? "" : tx.isin);
     setDay(tx.date);
-    setBuy(tx.shares > 0);
+    setKind(tx.shares > 0 ? "buy" : "sell");
     setAll(false);
     setCount(String(Math.abs(tx.shares)));
     setTotal(tx.exact && tx.amount != null ? String(tx.amount) : "");
   };
+  const editDividend = (v: Dividend) => {
+    setEditing(null);
+    setEditingDiv(v);
+    setError("");
+    setPick(v.isin);
+    setNewIsin("");
+    setDay(v.date);
+    setKind("dividend");
+    setAll(false);
+    setReceived(String(v.received));
+    setWithheld(String(v.tax));
+  };
   const cancelEdit = () => {
     setEditing(null);
+    setEditingDiv(null);
+    setReceived("");
+    setWithheld("");
     setCount("");
     setTotal("");
     setAll(false);
     setDay(today);
-    setBuy(true);
+    setKind("buy");
   };
-  const remove = (tx: Transaction) => {
+  const remove = (tx: Transaction | Dividend) => {
     setDeleting(null);
-    if (editing?.id === tx.id) cancelEdit();
+    if (("received" in tx ? editingDiv : editing)?.id === tx.id) cancelEdit();
     setError("");
-    api.deleteTransaction(tx.id).then(reload).catch((e: Error) => setError(e.message));
+    ("received" in tx ? api.deleteDividend(tx.id) : api.deleteTransaction(tx.id)).then(reload).catch((e: Error) => setError(e.message));
   };
-  const describe = (tx: Transaction) =>
-    `${shortDate(tx.date, lang)} · ${tx.name} · ${t(tx.shares > 0 ? "pf_bought" : "pf_sold",
+  const describe = (tx: Transaction | Dividend) =>
+    `${shortDate(tx.date, lang)} · ${tx.name} · ${"received" in tx ? dividendLine(tx, lang, t) : t(tx.shares > 0 ? "pf_bought" : "pf_sold",
       { n: shares(Math.abs(tx.shares), lang), p: tx.price == null ? "—" : price(tx.price, lang) })}`;
 
   return (
     <PfPanel title={t("pf_transactions")} onClose={onClose} className="pf-panel--wide">
       <section>
-        <h3>{t(editing ? "pf_edit" : "pf_new")}</h3>
+        <h3>{t(changing ? "pf_edit" : "pf_new")}</h3>
         <form className="pf-add" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <select value={isNew ? "" : pick} onChange={(e) => setPick(e.target.value)}>
             {choices.map((c) => <option key={c.isin} value={c.isin}>{c.name}</option>)}
@@ -1218,9 +1311,10 @@ function PortfolioTransactions({ pf, stocks, today, reload, onClose }: {
           )}
           <div className="pf-add-row">
             <input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} />
-            <select value={buy ? "buy" : "sell"} onChange={(e) => setBuy(e.target.value === "buy")}>
+            <select value={kind} disabled={!!editingDiv} onChange={(e) => setKind(e.target.value as typeof kind)}>
               <option value="buy">{t("pf_buy")}</option>
               <option value="sell">{t("pf_sell")}</option>
+              {!editing && <option value="dividend">{t("pf_dividend")}</option>}
             </select>
             <button type="button" className={"pf-icon-btn" + (selling && all ? " active" : "")}
                     disabled={!selling || max <= 0} onClick={() => setAll(!all)}
@@ -1230,6 +1324,14 @@ function PortfolioTransactions({ pf, stocks, today, reload, onClose }: {
             </button>
           </div>
           <div className="pf-add-row">
+            {dividend ? (<>
+              <input type="number" min={0} step="any" inputMode="decimal" value={received}
+                     placeholder={t("pf_received")} aria-label={t("pf_received")} title={t("pf_received")}
+                     onChange={(e) => setReceived(e.target.value)} />
+              <input type="number" min={0} step="any" inputMode="decimal" value={withheld}
+                     placeholder={t("pf_withheld")} aria-label={t("pf_withheld")} title={t("pf_withheld")}
+                     onChange={(e) => setWithheld(e.target.value)} />
+            </>) : (<>
             <input type="number" min={0} max={selling ? max : undefined} step="any" inputMode="decimal"
                    value={selling && all ? String(max) : count} disabled={selling && all}
                    placeholder={t("pf_shares")}
@@ -1237,14 +1339,15 @@ function PortfolioTransactions({ pf, stocks, today, reload, onClose }: {
             <input type="number" min={0} step="any" inputMode="decimal" value={total}
                    placeholder={editing && !editing.exact ? t("pf_total_close") : t("pf_total")}
                    onChange={(e) => setTotal(e.target.value)} />
-            {editing && (
+            </>)}
+            {changing && (
               <button type="button" className="pf-icon-btn" onClick={cancelEdit} title={t("cancel")} aria-label={t("cancel")}>
                 <Icon name="close" size={16} className="" />
               </button>
             )}
             <button type="submit" className="pf-icon-btn" disabled={!ready}
-                    title={t(editing ? "save" : "stk_add")} aria-label={t(editing ? "save" : "stk_add")}>
-              {busy ? "…" : <Icon name={editing ? "tick" : "plus"} size={16} className="" />}
+                    title={t(changing ? "save" : "stk_add")} aria-label={t(changing ? "save" : "stk_add")}>
+              {busy ? "…" : <Icon name={changing ? "tick" : "plus"} size={16} className="" />}
             </button>
           </div>
         </form>
@@ -1255,7 +1358,23 @@ function PortfolioTransactions({ pf, stocks, today, reload, onClose }: {
         <h3>{t("pf_history")}</h3>
         <div className="pf-txlist pf-scroll">
         {pf.transactions.length === 0 && <p className="muted small pf-empty">{t("pf_none")}</p>}
-        {pf.transactions.map((tx) => (
+        {rows.map((tx) => "received" in tx ? (
+          <div key={`d${tx.id}`} className={"pf-tx" + (editingDiv?.id === tx.id ? " pf-tx--editing" : "")}>
+            <span className="pf-tx-what" title={tx.isin}>
+              <span className="stk-name">{tx.name}</span>
+              <span className="unit">{shortDate(tx.date, lang)} · {dividendLine(tx, lang, t)}</span>
+            </span>
+            <span />
+            <span className="pf-up">{signed(tx.received, lang, true)}</span>
+            <button className="ghost stk-remove" onClick={() => editDividend(tx)} title={t("pf_edit")} aria-label={t("pf_edit")}>
+              <Icon name="edit" size={14} className="" />
+            </button>
+            <button className="ghost stk-remove" onClick={() => setDeleting(tx)}
+                    title={t("pf_delete")} aria-label={t("pf_delete")}>
+              <Icon name="close" size={14} className="" />
+            </button>
+          </div>
+        ) : (
           <div key={tx.id} className={"pf-tx" + (editing?.id === tx.id ? " pf-tx--editing" : "")}>
             <span className="pf-tx-what" title={tx.isin}>
               <span className="stk-name">{tx.name}</span>

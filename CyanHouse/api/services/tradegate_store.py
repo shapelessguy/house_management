@@ -99,6 +99,17 @@ CREATE TABLE IF NOT EXISTS portfolio (
 );
 CREATE INDEX IF NOT EXISTS portfolio_user ON portfolio (username, isin);
 
+CREATE TABLE IF NOT EXISTS dividends (
+    id       INTEGER PRIMARY KEY,
+    username TEXT NOT NULL,
+    isin     TEXT NOT NULL,
+    date     TEXT NOT NULL,             -- YYYY-MM-DD it was paid
+    received REAL NOT NULL,             -- what reached the account, in EUR
+    tax      REAL NOT NULL DEFAULT 0,   -- withheld from it: gross = received + tax
+    added    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS dividends_user ON dividends (username, isin);
+
 CREATE TABLE IF NOT EXISTS portfolio_settings (
     username TEXT PRIMARY KEY,
     tax_rate REAL NOT NULL
@@ -295,6 +306,51 @@ def _never_short(rows):
     return True
 
 
+def dividends(user):
+    """The user's dividends, oldest first."""
+    with db() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT d.id, d.isin, d.date, d.received, d.tax, COALESCE(i.name, d.isin) AS name "
+            "FROM dividends d LEFT JOIN instruments i ON i.isin = d.isin "
+            "WHERE d.username=? ORDER BY d.date, d.id", (user,))]
+
+
+def _bought_before(rows, divs):
+    """Whether every dividend is of a stock bought by the day it was paid
+    (it may be sold by then: the payment comes days after the ex-date)."""
+    first = {}
+    for r in rows:
+        if r["shares"] > 0:
+            first[r["isin"]] = min(r["date"], first.get(r["isin"], r["date"]))
+    return all(d["isin"] in first and first[d["isin"]] <= d["date"] for d in divs)
+
+
+def add_dividend(user, isin, day, received, tax=0.0):
+    """Refused (ValueError) for a stock not bought by that day."""
+    isin = normalise_isin(isin)
+    if not _bought_before(transactions(user), [{"isin": isin, "date": day}]):
+        raise ValueError("no purchase of this stock before the dividend")
+    with db() as conn:
+        conn.execute("INSERT INTO dividends (username, isin, date, received, tax) VALUES (?,?,?,?,?)",
+                     (user, isin, day, received, tax))
+
+
+def update_dividend(user, did, isin, day, received, tax=0.0):
+    """As add_dividend, in place of dividend `did`. Returns whether there was one."""
+    isin = normalise_isin(isin)
+    if not _bought_before(transactions(user), [{"isin": isin, "date": day}]):
+        raise ValueError("no purchase of this stock before the dividend")
+    with db() as conn:
+        return conn.execute("UPDATE dividends SET isin=?, date=?, received=?, tax=? WHERE username=? AND id=?",
+                            (isin, day, received, tax, user, did)).rowcount > 0
+
+
+def delete_dividend(user, did):
+    """Returns whether there was such a dividend."""
+    with db() as conn:
+        return conn.execute("DELETE FROM dividends WHERE username=? AND id=?", (user, did)).rowcount > 0
+
+
 def add_transaction(user, isin, day, shares, price=None):
     """Refused (ValueError) when a sell would leave fewer than 0 shares.
     `price` per share; None counts it at the day's close."""
@@ -319,6 +375,8 @@ def update_transaction(user, tid, isin, day, shares, price=None):
     rows.sort(key=lambda r: (r["date"], r["shares"] < 0, r["id"]))
     if not _never_short(rows):
         raise ValueError("more shares sold than held")
+    if not _bought_before(rows, dividends(user)):
+        raise ValueError("a dividend would be left without its purchase")
     with db() as conn:
         conn.execute("UPDATE portfolio SET isin=?, date=?, shares=?, price=? WHERE username=? AND id=?",
                      (isin, day, shares, price, user, tid))
@@ -334,6 +392,8 @@ def delete_transaction(user, tid):
         return False
     if not _never_short(rest):
         raise ValueError("a later sale would sell more than is held")
+    if not _bought_before(rest, dividends(user)):
+        raise ValueError("a dividend would be left without its purchase")
     with db() as conn:
         conn.execute("DELETE FROM portfolio WHERE username=? AND id=?", (user, tid))
     return True

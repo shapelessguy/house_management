@@ -100,6 +100,17 @@ export interface Transaction {
   amount: number | null;
 }
 
+/** A dividend: what reached the account and the tax withheld from it, in €.
+ *  The two together count as realised profit. */
+export interface Dividend {
+  id: number;
+  isin: string;
+  name: string;
+  date: string;
+  received: number;
+  tax: number;
+}
+
 /** One stock of the portfolio at average cost; the money fields are null
  *  while any of its transactions has no price. */
 export interface Holding {
@@ -121,6 +132,7 @@ export interface PortfolioTotals {
 export interface Portfolio {
   tax_rate: number;
   transactions: Transaction[];   // newest first
+  dividends: Dividend[];         // newest first
   holdings: Holding[];
   totals: PortfolioTotals;
   /** The totals on every trading day since the first transaction. */
@@ -1046,6 +1058,14 @@ export const api = {
       .then(j<object>),
   deleteTransaction: (id: number) =>
     f(`/api/stocks/portfolio/${id}`, { method: "DELETE" }).then(j<object>),
+  addDividend: (d: { isin: string; date: string; received: number; tax: number }) =>
+    f("/api/stocks/dividends", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(d) })
+      .then(j<object>),
+  updateDividend: (id: number, d: { isin: string; date: string; received: number; tax: number }) =>
+    f(`/api/stocks/dividends/${id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(d) })
+      .then(j<object>),
+  deleteDividend: (id: number) =>
+    f(`/api/stocks/dividends/${id}`, { method: "DELETE" }).then(j<object>),
   setTaxRate: (tax_rate: number) =>
     f("/api/stocks/portfolio/tax", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ tax_rate }) })
       .then(j<object>),
