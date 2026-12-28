@@ -779,7 +779,11 @@ html.phone .pf-summary-head > select { min-height: 32px; padding: 4px 8px; font-
 .pf-tax > span { white-space: nowrap; }
 /* !important: the app-wide input rule makes every field full width, and its
    :not() chain outranks a class. */
-.pf-tax > input { flex: 0 0 auto; width: 72px !important; margin-left: auto; }
+.pf-tax > input { flex: 0 0 auto; width: 84px !important; margin-left: auto; text-align: right;
+                  -moz-appearance: textfield; appearance: textfield; }
+.pf-tax > input::-webkit-inner-spin-button, .pf-tax > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pf-allow-title { margin: 12px 0 6px; font-size: 0.8rem; font-weight: normal; color: var(--muted); }
+.pf-allow { display: flex; flex-direction: column; gap: 6px; }
 .pf-add { display: flex; flex-direction: column; gap: 6px; }
 .pf-add-row { display: flex; gap: 6px; }
 .pf-add-row > * { flex: 1 1 0; min-width: 0; }

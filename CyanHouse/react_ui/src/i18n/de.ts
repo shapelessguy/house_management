@@ -544,6 +544,7 @@ export const de: Dict = {
   pf_all: "Alle ({n})",
   pf_new_isin: "Neue ISIN…",
   pf_tax: "Satz %",
+  pf_allowance: "Freibetrag pro Jahr, €",
   pf_invested: "Investiert",
   pf_value: "Wert",
   pf_realised: "Realisiert",

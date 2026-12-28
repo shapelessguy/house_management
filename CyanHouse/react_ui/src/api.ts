@@ -126,11 +126,15 @@ export interface Holding {
 
 export interface PortfolioTotals {
   value: number; net: number; invested: number; profit: number;
-  realised: number; unrealised: number; tax: number;
+  realised: number; unrealised: number;
+  /** With everything still held sold / on what was realised alone. */
+  tax: number; tax_paid: number;
 }
 
 export interface Portfolio {
   tax_rate: number;
+  /** The gains free of tax, for each year since the first transaction, newest first. */
+  allowances: { year: number; amount: number }[];
   transactions: Transaction[];   // newest first
   dividends: Dividend[];         // newest first
   holdings: Holding[];
@@ -1066,6 +1070,9 @@ export const api = {
       .then(j<object>),
   deleteDividend: (id: number) =>
     f(`/api/stocks/dividends/${id}`, { method: "DELETE" }).then(j<object>),
+  setAllowance: (year: number, amount: number) =>
+    f("/api/stocks/portfolio/allowance", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ year, amount }) })
+      .then(j<object>),
   setTaxRate: (tax_rate: number) =>
     f("/api/stocks/portfolio/tax", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ tax_rate }) })
       .then(j<object>),

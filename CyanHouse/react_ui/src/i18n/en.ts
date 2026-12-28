@@ -553,6 +553,7 @@ export const en = {
   pf_all: "All ({n})",
   pf_new_isin: "New ISIN…",
   pf_tax: "Rate %",
+  pf_allowance: "Tax-free allowance, €",
   pf_invested: "Invested",
   pf_value: "Value",
   pf_realised: "Realised",

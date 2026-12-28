@@ -114,6 +114,14 @@ CREATE TABLE IF NOT EXISTS portfolio_settings (
     username TEXT PRIMARY KEY,
     tax_rate REAL NOT NULL
 );
+
+-- The gains free of tax in a year (Germany's Sparer-Pauschbetrag); no row: none.
+CREATE TABLE IF NOT EXISTS portfolio_allowances (
+    username TEXT NOT NULL,
+    year     INTEGER NOT NULL,
+    amount   REAL NOT NULL,
+    PRIMARY KEY (username, year)
+) WITHOUT ROWID;
 """
 
 _DAY_DIR = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -409,6 +417,19 @@ def set_tax_rate(user, rate):
     with db() as conn:
         conn.execute("INSERT INTO portfolio_settings (username, tax_rate) VALUES (?,?) "
                      "ON CONFLICT(username) DO UPDATE SET tax_rate=excluded.tax_rate", (user, rate))
+
+
+def allowances(user):
+    """year -> the gains free of tax in it, for the years that have one."""
+    with db() as conn:
+        return dict(tuple(r) for r in conn.execute(
+            "SELECT year, amount FROM portfolio_allowances WHERE username=?", (user,)))
+
+
+def set_allowance(user, year, amount):
+    with db() as conn:
+        conn.execute("INSERT INTO portfolio_allowances (username, year, amount) VALUES (?,?,?) "
+                     "ON CONFLICT(username, year) DO UPDATE SET amount=excluded.amount", (user, year, amount))
 
 
 # ----------------------------------------------------------------- user-scoped reads

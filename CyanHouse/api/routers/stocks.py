@@ -21,7 +21,7 @@ Background jobs (daemon threads, so a reload simply ends them):
 Portfolio (/api/stocks/portfolio): the user's buys and sells, each at the
 price per share given with it (or its day's close), and what they come to --
 now and on every trading day since the first: average cost, realised and
-unrealised profit, tax on the net profit at the user's rate. Dividends
+unrealised profit, tax at the user's rate, year by year (_Tax). Dividends
 (/api/stocks/dividends) count gross -- received plus the tax withheld -- as
 realised profit on the day they were paid. The portfolio has its own
 endpoints so a page showing only the charts never asks for it.
@@ -283,6 +283,11 @@ class TaxIn(BaseModel):
     tax_rate: float
 
 
+class AllowanceIn(BaseModel):
+    year: int
+    amount: float
+
+
 def _close_on(bars: list[dict], day: str):
     """The close of `day`, or of the last trading day before it."""
     k = bisect.bisect_right([b["date"] for b in bars], day)
@@ -300,13 +305,42 @@ def _apply(h: dict, shares: float, p: float) -> None:
     h["shares"] += shares
 
 
-def _history(rows: list[dict], divs: list[dict], bars: dict, rate: float) -> dict:
+class _Tax:
+    """The tax on the profit, followed day by day. Each calendar year is taxed
+    on what it realised, less the losses still open from the years before, less
+    that year's allowance (which does not carry over)."""
+
+    def __init__(self, rate: float, allowances: dict[int, float]):
+        self.rate, self.allowances = rate / 100, allowances
+        self.year: int | None = None
+        self.past = 0.0    # the tax of the years gone by
+        self.losses = 0.0  # theirs, not yet made up for
+        self.start = self.realised = 0.0   # realised when the year began / by the last day seen
+
+    def _on(self, gain: float) -> float:
+        return max(gain - self.losses - self.allowances.get(self.year, 0.0), 0.0) * self.rate
+
+    def at(self, day: str, realised: float, unrealised: float) -> tuple[float, float]:
+        """By `day` (days in order): the tax on what was realised, and what it
+        would be with everything still held sold that day."""
+        year = int(day[:4])
+        if self.year is not None and year > self.year:
+            gain = self.realised - self.start
+            self.past += self._on(gain)
+            self.losses = max(self.losses - gain, 0.0)
+            self.start = self.realised
+        self.year, self.realised = year, realised
+        gain = realised - self.start
+        return self.past + self._on(gain), self.past + self._on(gain + unrealised)
+
+
+def _history(rows: list[dict], divs: list[dict], bars: dict, taxes: _Tax) -> dict:
     """Every trading day from the first transaction on: what the portfolio was
     worth at that day's closes, and what it had made. Transactions and
     dividends count from their day (a weekend's from the Monday)."""
     days = sorted({b["date"] for i in bars for b in bars[i]} | {r["date"] for r in rows + divs})
     days = [d for d in days if d >= rows[0]["date"]] if rows else []
-    keys = ("value", "invested", "realised", "unrealised", "profit", "tax", "net")
+    keys = ("value", "invested", "realised", "unrealised", "profit", "tax", "tax_paid", "net")
     out = {"index": [], **{k: [] for k in keys}}
     held: dict[str, dict] = {}
     # Each stock's close as of the day, walked forward with the days (one
@@ -334,9 +368,10 @@ def _history(rows: list[dict], divs: list[dict], bars: dict, rate: float) -> dic
         invested = sum(h["cost"] for h in held.values())
         realised = sum(h["realised"] for h in held.values())
         profit = realised + value - invested
-        tax = max(profit, 0.0) * rate / 100
+        tax_paid, tax = taxes.at(d, realised, value - invested)
         out["index"].append(d)
-        for key, v in zip(keys, (value, invested, realised, value - invested, profit, tax, profit - tax)):
+        for key, v in zip(keys, (value, invested, realised, value - invested, profit, tax, tax_paid,
+                               profit - tax)):
             out[key].append(_num(round(v, 2)))
     return out
 
@@ -390,20 +425,27 @@ def portfolio(user: str = Depends(require_user)):
     # Held first, biggest first; the ones sold off at the end.
     holdings.sort(key=lambda h: (not h["shares"], -(h["value"] or 0)))
     profit = totals["realised"] + totals["unrealised"]
-    tax = max(profit, 0.0) * rate / 100
+    allowances = store.allowances(user)
+    taxes = _Tax(rate, allowances)
     history = _history([r for r in rows if r["isin"] not in unpriced],
                        [d for d in divs if d["isin"] not in unpriced],
-                       {i: b for i, b in bars.items() if i not in unpriced}, rate)
+                       {i: b for i, b in bars.items() if i not in unpriced}, taxes)
+    today = date.today()
+    tax_paid, tax = taxes.at(today.isoformat(), totals["realised"], totals["unrealised"])
+    first_year = int(rows[0]["date"][:4]) if rows else today.year
     for r in rows:
         r["amount"] = _num(r["price"] * abs(r["shares"])) if r["price"] is not None else None
         r["price"] = _num(r["price"])
     return {
         "tax_rate": rate,
+        "allowances": [{"year": y, "amount": _num(allowances.get(y, 0.0))}
+                       for y in range(today.year, first_year - 1, -1)],
         "transactions": rows[::-1],   # newest first
         "dividends": divs[::-1],
         "holdings": holdings,
         "totals": {**{k: _num(v) for k, v in totals.items()},
-                   "profit": _num(profit), "tax": _num(tax), "net": _num(profit - tax)},
+                   "profit": _num(profit), "tax": _num(tax), "tax_paid": _num(tax_paid),
+                   "net": _num(profit - tax)},
         "history": history,
         "incomplete": bool(unpriced),
     }
@@ -508,6 +550,17 @@ def update_dividend(did: int, body: DividendIn, user: str = Depends(require_user
 def delete_dividend(did: int, user: str = Depends(require_user)):
     if not store.delete_dividend(user, did):
         raise HTTPException(404, "no such dividend")
+    _bump(users=[user])
+    return {}
+
+
+@router.put("/portfolio/allowance")
+def set_allowance(body: AllowanceIn, user: str = Depends(require_user)):
+    if not 1990 <= body.year <= date.today().year + 1:
+        raise HTTPException(422, "no such year")
+    if not 0 <= body.amount < float("inf"):
+        raise HTTPException(422, "the allowance cannot be below 0")
+    store.set_allowance(user, body.year, body.amount)
     _bump(users=[user])
     return {}
 

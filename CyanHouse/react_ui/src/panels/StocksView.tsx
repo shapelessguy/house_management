@@ -918,20 +918,21 @@ function yearOf(pf: Portfolio, year: string): { totals: PortfolioTotals; history
   while (hi > 0 && h.index[hi - 1] > `${year}-12-31`) hi--;
   const from = lo < 0 ? hi : lo;
   const base = (m: Metric) => (from > 0 ? h[m][from - 1] : 0);
-  const rate = pf.tax_rate / 100;
   const keys: Metric[] = ["value", "invested", "realised", "unrealised", "profit"];
   const history = { index: h.index.slice(from, hi) } as Portfolio["history"];
   for (const m of keys) {
     const b = m === "value" || m === "invested" ? 0 : base(m);
     history[m] = h[m].slice(from, hi).map((v) => v - b);
   }
-  history.tax = history.realised.map((v) => Math.max(v, 0) * rate);
+  history.tax_paid = h.tax_paid.slice(from, hi).map((v) => v - base("tax_paid"));
+  history.tax = history.tax_paid;
   history.net = history.profit.map((v, i) => v - history.tax[i]);
   const live = hi === h.index.length;
   const end = (m: Metric) => (live ? pf.totals[m] - (m === "value" || m === "invested" ? 0 : base(m))
     : history[m][history[m].length - 1] ?? 0);
   const totals = Object.fromEntries(keys.map((m) => [m, end(m)])) as unknown as PortfolioTotals;
-  totals.tax = Math.max(totals.realised, 0) * rate;
+  totals.tax_paid = end("tax_paid");
+  totals.tax = totals.tax_paid;
   totals.net = totals.profit - totals.tax;
   return { totals, history };
 }
@@ -954,11 +955,10 @@ function PortfolioSummary({ pf, metric, onMetric, year, onYear, fill }: {
   const last = y(metric)[x.length - 1] ?? 0;
   const color = metric === "value" ? VALUE_LINE : last < 0 ? DOWN : UP;
   const label = (m: (typeof METRICS)[number]) => t(m.label as "pf_value");
-  const taxPaid = Math.max(totals.realised, 0) * pf.tax_rate / 100;
   // A year's tax is on its sales alone (yearOf): nothing to add for the rest.
   const taxParts: Partial<Record<Metric, string>> = {
-    realised: `${t("pf_tax_paid")}: ≈\u00a0${euros(taxPaid, lang)}`,
-    ...(yr ? {} : { unrealised: `${t("pf_tax_if_sold")}: ≈\u00a0${euros(totals.tax - taxPaid, lang)}` }),
+    realised: `${t("pf_tax_paid")}: ≈\u00a0${euros(totals.tax_paid, lang)}`,
+    ...(yr ? {} : { unrealised: `${t("pf_tax_if_sold")}: ≈\u00a0${euros(totals.tax - totals.tax_paid, lang)}` }),
   };
   const taxLabel = `${t("pf_tax_due")} ${num(pf.tax_rate, lang)}%`;
 
@@ -1101,6 +1101,10 @@ function PortfolioPanel({ pf, reload, onClose, onTransactions, onClosed }: {
                    onChange={(e) => setTax(e.target.value)} onBlur={saveTax}
                    onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
           </label>
+          <h4 className="pf-allow-title">{t("pf_allowance")}</h4>
+          <div className="pf-allow">
+            {pf.allowances.map((a) => <Allowance key={a.year} {...a} reload={reload} />)}
+          </div>
         </section>
       )}
       <section className="pf-actions">
@@ -1108,6 +1112,28 @@ function PortfolioPanel({ pf, reload, onClose, onTransactions, onClosed }: {
         <button className="active" disabled={!pf} onClick={onTransactions}>{t("pf_transactions")} ›</button>
       </section>
     </PfPanel>
+  );
+}
+
+/** One year's tax-free gains, saved on leaving the field (empty: none). */
+function Allowance({ year, amount, reload }: { year: number; amount: number; reload: () => Promise<void> }) {
+  const { t } = useT();
+  const shown = amount ? String(amount) : "";
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const save = () => {
+    const v = text.trim() ? parseFloat(text.replace(",", ".")) : 0;
+    if (!(v >= 0) || v === amount) return setText(shown);
+    api.setAllowance(year, v).then(reload).catch(() => setText(shown));
+  };
+  return (
+    <label className="pf-tax">
+      <span>{year}</span>
+      <input type="number" min={0} step="any" inputMode="decimal" value={text} placeholder="0"
+             aria-label={`${t("pf_allowance")} ${year}`}
+             onChange={(e) => setText(e.target.value)} onBlur={save}
+             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+    </label>
   );
 }
 
