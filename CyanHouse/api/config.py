@@ -117,6 +117,15 @@ OPENROUTER_KEY = os.environ.get("OPENROUTER_KEY", "").strip()
 OPENROUTER_MODEL = os.environ.get("LLM_FOOD_MODEL", "openai/gpt-4o-mini").strip()
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+# ── the Controls panel's voice chat (api/services/assistant.py) ───────────
+# The recording's words come from OpenRouter; the answers from Claude Code on
+# this machine, which may only read, and only under ASSISTANT_DIR.
+STT_MODEL = os.environ.get("STT_MODEL", "openai/whisper-large-v3").strip()
+CLAUDE_BIN = os.path.expanduser(os.environ.get("CLAUDE_BIN", "").strip() or "~/.local/bin/claude")
+ASSISTANT_MODEL = os.environ.get("ASSISTANT_MODEL", "").strip()  # blank: Claude Code's own default
+ASSISTANT_DIR = Path(os.environ.get("ASSISTANT_DIR", "").strip() or PROJECT_DIR.parent).expanduser()
+ASSISTANT_DATA_DIR = API_DATA_DIR / "assistant"
+
 # NanoGPT — another OpenAI-compatible LLM provider, with its own balance.
 NANOGPT_KEY = os.environ.get("NANOGPT_KEY", "").strip()
 # The LLM balances' history (api/services/balances.py), for Personal's

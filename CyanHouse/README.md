@@ -130,6 +130,10 @@ users start from the default `schema.json` / `units.json` with unrated dishes.
   board (`ESP32_HOSTS` in `room.py`)
 - `POST /api/controls/fn/{name}` `{...}?` → forwards to `…/functions/{name}/run`
   on the function server (`CONTROLS_FN_HOST`/`CONTROLS_FN_PORT`, a LAN host)
+- `GET /api/assistant`, `POST /api/assistant/audio` (a recording) or `/text`,
+  `DELETE /api/assistant` → the Controls panel's voice chat: OpenRouter's
+  speech-to-text (`STT_MODEL`), then Claude Code on this machine, read-only
+  under `ASSISTANT_DIR` (`api/services/assistant.py`)
 - `GET/POST/PATCH/DELETE /api/personal/columns[/{key}]`
 - `PUT /api/personal/columns/order` `{keys:[...]}` → set column order (positions 0..n-1)
 - `GET/POST /api/personal/units`, `DELETE /api/personal/units?unit=<name>`

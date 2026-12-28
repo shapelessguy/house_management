@@ -21,6 +21,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -105,6 +106,13 @@ class MainActivity : ComponentActivity() {
         } else {
             Sync.set(this, org.json.JSONObject().put("dir", path))
         }
+    }
+
+    // The microphone for the page's voice chat: the page's request waits for the phone's answer.
+    private var micRequest: PermissionRequest? = null
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micRequest?.let { if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else it.deny() }
+        micRequest = null
     }
 
     private val startUrl = "https://${Route.PUBLIC_HOST}/ui/"
@@ -312,6 +320,22 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onHideCustomView() = leaveFullScreen()
+
+        /** The microphone, to CyanHouse's own page only; nothing else a page may ask for. */
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val ours = request.origin.scheme == "https" && request.origin.host == Route.PUBLIC_HOST
+            if (!ours || PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources) return request.deny()
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                return request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+            }
+            micRequest?.deny()
+            micRequest = request
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (micRequest === request) micRequest = null
+        }
 
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             fileCallback?.onReceiveValue(null)

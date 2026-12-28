@@ -1007,6 +1007,35 @@ button.link:hover { color: var(--text); }
   border-radius: 10px; padding: 10px 12px;
 }
 .ctl-slider label { font-size: 12px; color: var(--muted); }
+/* The volume card, and the voice chat's button on its right. */
+.ctl-top { display: flex; gap: 8px; }
+.ctl-top .ctl-slider { flex: 1 1 auto; }
+.ctl-voice-open { flex: none; width: 60px; padding: 0; border-radius: 10px;
+                  display: flex; align-items: center; justify-content: center; }
+.ctl-voice-open:hover { border-color: #3a414f; }
+/* The voice chat (panels/VoiceChat.tsx): over the page, a phone's whole screen. */
+.modal.voice-chat { width: min(640px, 94vw); height: min(720px, 88vh); display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+html.phone .modal-backdrop:has(> .voice-chat) { padding: 0; }
+html.phone .modal.voice-chat { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border: none; border-radius: 0; }
+.voice-chat .fin-sheet-head h4 { flex: 1 1 auto; }
+.voice-log { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+             display: flex; flex-direction: column; gap: 10px; }
+.voice-empty { margin: auto; text-align: center; }
+.voice-msg { max-width: 100%; overflow-wrap: anywhere; font-size: 15px; }
+.voice-msg.user { align-self: flex-end; max-width: 85%; white-space: pre-wrap;
+                  background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.voice-msg > :first-child { margin-top: 0; }
+.voice-msg > :last-child { margin-bottom: 0; }
+.voice-msg pre { overflow: auto; background: var(--panel-2); border-radius: 8px; padding: 8px 10px; }
+.voice-status { flex: none; margin: 0; text-align: center; }
+.voice-bar { flex: none; display: flex; align-items: center; gap: 8px; }
+.voice-bar input { flex: 1 1 auto; min-width: 0; width: auto; height: 44px; font-size: 16px; }
+.voice-key { flex: none; width: 60px; height: 60px; padding: 0; border-radius: 50%;
+             display: flex; align-items: center; justify-content: center;
+             /* held down to talk: no scrolling, text selection or long-press menu */
+             touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.voice-key.on { background: var(--accent); border-color: var(--accent); color: #fff;
+                box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent); }
 /* The room's sensors, under the volume card: one line per board. */
 .ctl-sensors { display: flex; flex-direction: column; gap: 6px; }
 .ctl-sensor {

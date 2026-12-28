@@ -239,6 +239,14 @@ export interface ControlsInfo {
   mousepad?: "on" | "off" | null;
 }
 
+/** The voice chat with Claude (api/services/assistant.py). `turn` moves with every message. */
+export interface AssistantChat {
+  messages: { role: "user" | "claude"; text: string }[];
+  phase: "hearing" | "thinking" | null;
+  error: string;
+  turn: number;
+}
+
 async function j<T>(r: Response): Promise<T> {
   if (r.status === 401) {
     onAuthFailed();
@@ -1182,6 +1190,11 @@ export const api = {
 
   // ── controls (CC) — thin proxy to the CyanControls RoomServer services ──
   controlInfo: () => f("/api/controls/info").then(j<ControlsInfo>),
+  assistantAudio: (audio: Blob) =>
+    f("/api/assistant/audio", { method: "POST", headers: { "content-type": audio.type }, body: audio }).then((r) => j(r)),
+  assistantText: (text: string) =>
+    f("/api/assistant/text", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ text }) }).then((r) => j(r)),
+  assistantNew: () => f("/api/assistant", { method: "DELETE" }).then((r) => j(r)),
   sensorHistory: (device: string, route: string) =>
     f(`/api/controls/sensors/history?${new URLSearchParams({ device, route })}`).then(j<SensorHistory>),
   controlRoom: (topic: string, command: string, extra?: Record<string, unknown>) =>

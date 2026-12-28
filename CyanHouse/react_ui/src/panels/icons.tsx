@@ -16,9 +16,12 @@ export type IconName = "speakerPower" | "mouseRight" | "today" | "month" | "week
   | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle" | "restore" | "share"
   | "panelControls" | "panelCharts" | "panelPersonal" | "panelFood" | "panelHome" | "panelMedia"
   | "sunCloud" | "cloudRain" | "thermometer" | "table" | "euro" | "coins" | "sofa"
-  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice" | "shield" | "remote" | "bulb" | "fan";
+  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice" | "shield" | "remote" | "bulb" | "fan" | "mic" | "send";
 
 const PATHS: Record<IconName, JSX.Element> = {
+  // The voice chat (VoiceChat.tsx).
+  mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" /></>,
+  send: <path d="M4 12 20 4l-5 16-3.5-6.5ZM11.5 13.5 20 4" />,
   // The top bar's panels (App.tsx): emoji there clashed with the active
   // button's red; these take the button's colour instead.
   panelControls: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
