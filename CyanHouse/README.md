@@ -132,9 +132,9 @@ users start from the default `schema.json` / `units.json` with unrated dishes.
   on the function server (`CONTROLS_FN_HOST`/`CONTROLS_FN_PORT`, a LAN host)
 - `GET /api/assistant`, `POST /api/assistant/audio` (a recording) or `/text`,
   `DELETE /api/assistant` → the Controls panel's voice chat: OpenRouter's
-  speech-to-text (`STT_MODEL`), then Claude Code on this machine, read-only
-  under `ASSISTANT_DIR` (`api/services/assistant.py`). Its tools, `look`, `control` and
-  `change` (`api/services/assistant_tools.py`), call this API as the user who
+  speech-to-text (`STT_MODEL`), then Claude Code on this machine, in an
+  empty folder (`ASSISTANT_DIR`; `api/services/assistant.py`). Its tools, `look`, `open_file`
+  (one of the user's Documents or Images, when asked), `control` and `change` (`api/services/assistant_tools.py`), call this API as the user who
   is chatting, and only the endpoints listed in `READS` and `ACTS` there.
   It can search the web but opens no page
 - `POST /api/assistant/changes/{id}` `{confirm}` → the user's tap on what

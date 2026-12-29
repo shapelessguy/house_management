@@ -181,6 +181,7 @@ export const en = {
   voice_thinking: "Claude is thinking…",
   voice_no_mic: "The microphone can't be used: allow it for this site in the browser.",
   voice_no_mic_app: "This version of the app can't use the microphone: type, or use the keyboard's dictation.",
+  voice_opened: "Opened",
   chg_mem_add: "Remembered",
   chg_mem_edit: "Memory changed",
   chg_mem_remove: "Forgotten",

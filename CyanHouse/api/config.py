@@ -119,14 +119,15 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 # ── the Controls panel's voice chat (api/services/assistant.py) ───────────
 # The recording's words come from OpenRouter; the answers from Claude Code on
-# this machine, which may only read, and only under ASSISTANT_DIR.
+# this machine, run in ASSISTANT_DIR: an empty folder outside the code, as Claude Code
+# tells it about the folder it is in.
 STT_MODEL = os.environ.get("STT_MODEL", "microsoft/mai-transcribe-2.5").strip()
 # The provider OpenRouter tries first, the others if it fails; blank: its own choice. For
 # openai/whisper-large-v3, groq was the quickest one measured.
 STT_PROVIDER = os.environ.get("STT_PROVIDER", "").strip()
 CLAUDE_BIN = os.path.expanduser(os.environ.get("CLAUDE_BIN", "").strip() or "~/.local/bin/claude")
 ASSISTANT_MODEL = os.environ.get("ASSISTANT_MODEL", "").strip()  # blank: Claude Code's own default
-ASSISTANT_DIR = Path(os.environ.get("ASSISTANT_DIR", "").strip() or PROJECT_DIR.parent).expanduser()
+ASSISTANT_DIR = Path(os.environ.get("ASSISTANT_DIR", "").strip() or "~/.local/share/cyanhouse-assistant").expanduser()
 ASSISTANT_DATA_DIR = API_DATA_DIR / "assistant"
 
 # NanoGPT — another OpenAI-compatible LLM provider, with its own balance.

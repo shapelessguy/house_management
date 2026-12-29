@@ -251,6 +251,8 @@ export function VoiceChat({ onClose }: { onClose: () => void }) {
                 <div key={k} className="voice-memory muted small">
                   {t(MEMORY[x.memory])}: {x.was && <s>{x.was}</s>}{x.was && x.text && " → "}{x.text}
                 </div>))}
+              {m.opened?.map((path) => (
+                <div key={path} className="voice-memory muted small">{t("voice_opened")}: {path}</div>))}
             </Fragment>)}
         {error && <p className="error small">{error}</p>}
         <div ref={end} />

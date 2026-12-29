@@ -179,6 +179,7 @@ export const de: Dict = {
   voice_thinking: "Claude denkt nach…",
   voice_no_mic: "Das Mikrofon ist nicht verfügbar: im Browser für diese Seite erlauben.",
   voice_no_mic_app: "Diese Version der App kann das Mikrofon nicht nutzen: tippen oder die Diktierfunktion der Tastatur verwenden.",
+  voice_opened: "Geöffnet",
   chg_mem_add: "Gemerkt",
   chg_mem_edit: "Erinnerung geändert",
   chg_mem_remove: "Vergessen",

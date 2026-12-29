@@ -259,7 +259,7 @@ export interface AssistantChange {
 
 /** The voice chat with Claude (api/services/assistant.py). `turn` moves with every message. */
 export interface AssistantChat {
-  messages: ({ role: "user" | "claude"; text: string; memory?: AssistantMemory[] } | AssistantChange)[];
+  messages: ({ role: "user" | "claude"; text: string; memory?: AssistantMemory[]; opened?: string[] } | AssistantChange)[];
   phase: "hearing" | "thinking" | null;
   error: string;
   turn: number;

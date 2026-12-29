@@ -179,6 +179,7 @@ export const it: Dict = {
   voice_thinking: "Claude sta pensando…",
   voice_no_mic: "Il microfono non è utilizzabile: consentilo per questo sito nel browser.",
   voice_no_mic_app: "Questa versione dell'app non può usare il microfono: scrivi, o usa la dettatura della tastiera.",
+  voice_opened: "Aperto",
   chg_mem_add: "Memorizzato",
   chg_mem_edit: "Memoria modificata",
   chg_mem_remove: "Dimenticato",
