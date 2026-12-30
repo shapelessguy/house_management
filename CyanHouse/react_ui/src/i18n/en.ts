@@ -378,6 +378,7 @@ export const en = {
   perm_doc_allocation: "Docs (GB)",
   perm_system_stats: "Sys stats",
   perm_Lansi: "Lansi",
+  perm_Bullet: "Bullet",
   password: "Password",
   change_password: "Change password",
   balances: "Balances",

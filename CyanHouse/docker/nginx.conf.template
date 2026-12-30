@@ -281,6 +281,51 @@ ${SITE_ACCESS}
             add_header Cache-Control "no-cache";
         }
 
+        # Bullet, the App2Do declarations (Bullet/README.md): its own server
+        # on 3001 (bullet.service) with the prefix taken off, its own sign-in
+        # with CyanHouse's users, throttled like the others. Downloading a
+        # whole list from App2Do can take longer than the default 60 s.
+        location = /bullet {
+            return 301 /bullet/;
+        }
+        location = /bullet/api/login {
+            limit_req zone=login burst=5 nodelay;
+            proxy_pass http://127.0.0.1:3001/api/login;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+        # Every open page asks this every two seconds.
+        location = /bullet/api/sync {
+            access_log off;
+            proxy_pass http://127.0.0.1:3001/api/sync;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+        location /bullet/api/ {
+            proxy_read_timeout 180s;
+            proxy_pass http://127.0.0.1:3001/api/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+        # The page as built (client/dist, mounted at /srv/bullet), kept as
+        # Lansi's above.
+        location /bullet/assets/ {
+            alias /srv/bullet/assets/;
+            expires 1y;
+            add_header Cache-Control "public, immutable";
+        }
+        location /bullet/ {
+            alias /srv/bullet/;
+            try_files $uri $uri/ /bullet/index.html;
+            add_header Cache-Control "no-cache";
+        }
+
         # Earth's share as a WebDAV drive, each user their own folder
         # (EARTH.md, "WebDAV"): rclone (docker-compose.yml, earth-dav) serves
         # it under /earth/, and every

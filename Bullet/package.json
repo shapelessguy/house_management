@@ -1,0 +1,17 @@
+{
+  "name": "bullet",
+  "private": true,
+  "type": "module",
+  "workspaces": ["server", "client"],
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"npm run dev -w server\" \"npm run dev -w client\"",
+    "dev:lan": "concurrently -k -n server,client \"npm run dev -w server\" \"npm run dev:lan -w client\"",
+    "dev:lan-http": "concurrently -k -n server,client \"npm run dev -w server\" \"npm run dev:lan-http -w client\"",
+    "build": "npm run build -w client",
+    "test": "npm test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

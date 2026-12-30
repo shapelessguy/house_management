@@ -376,6 +376,7 @@ export const de: Dict = {
   perm_doc_allocation: "Doks (GB)",
   perm_system_stats: "Sys-Statistik",
   perm_Lansi: "Lansi",
+  perm_Bullet: "Bullet",
   password: "Passwort",
   change_password: "Passwort ändern",
   balances: "Guthaben",

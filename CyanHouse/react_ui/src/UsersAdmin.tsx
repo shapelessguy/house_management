@@ -20,7 +20,7 @@ const PERM_LABEL: Record<string, Key> = {
   calendar: "home_tab_calendar", apartment: "home_tab_apartment", apartment_manager: "perm_apartment_manager",
   movies: "perm_movies", music: "perm_music", plex_libraries: "perm_plex_libraries", media_editor: "perm_media_editor",
   publish: "perm_publish", image_allocation: "perm_image_allocation", doc_allocation: "perm_doc_allocation",
-  system_stats: "perm_system_stats", Lansi: "perm_Lansi",
+  system_stats: "perm_system_stats", Lansi: "perm_Lansi", Bullet: "perm_Bullet",
 };
 /** Each permission's icon and its tint, beside its name in the matrix and a user's page. */
 const PERM_ICON: Record<string, [IconName, keyof typeof TINT]> = {
@@ -31,7 +31,7 @@ const PERM_ICON: Record<string, [IconName, keyof typeof TINT]> = {
   calendar: ["calendars", "blue"], apartment: ["sofa", "violet"], apartment_manager: ["settings", "orange"],
   movies: ["film", "coral"], music: ["music", "pink"], plex_libraries: ["tv", "amber"], media_editor: ["edit", "sky"],
   publish: ["share", "teal"], image_allocation: ["image", "pink"], doc_allocation: ["files", "amber"],
-  system_stats: ["chart", "blue"], Lansi: ["lock", "violet"],
+  system_stats: ["chart", "blue"], Lansi: ["lock", "violet"], Bullet: ["files", "teal"],
 };
 const permIcon = (name: string) => {
   const it = PERM_ICON[name];

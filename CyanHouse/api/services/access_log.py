@@ -19,7 +19,7 @@ then it is only a name someone tried, kept as `claimed`), or (since the
 API sends it back, X-Cyan-User, which nginx logs and hides) the user the
 API signed in by cookie. A request with no user from the same address and
 user agent as a known one within INFER_SECONDS counts as that user's,
-marked `inferred` (Lansi, Open WebUI and static files, which the API never
+marked `inferred` (Lansi, Bullet, Open WebUI and static files, which the API never
 sees).
 
 seen_users / seen_ips keep the last access for good, past KEEP_DAYS.
@@ -84,7 +84,7 @@ POLLS = {"/api/version", "/api/system/stats", "/api/monitor", "/api/monitor/requ
 READS = {"GET", "HEAD", "OPTIONS", "PROPFIND"}
 
 ENDPOINTS = {
-    "ui": "CyanHouse UI", "api": "CyanHouse API", "lansi": "Lansi", "earth": "Earth (WebDAV)",
+    "ui": "CyanHouse UI", "api": "CyanHouse API", "lansi": "Lansi", "bullet": "Bullet", "earth": "Earth (WebDAV)",
     "webui": "Open WebUI", "site": "Site root", "unknown": "Unknown names",
 }
 
@@ -106,6 +106,8 @@ def endpoint_of(host: str, path: str, status: int) -> str:
         return "webui"
     if path.startswith("/lansi"):
         return "lansi"
+    if path.startswith("/bullet"):
+        return "bullet"
     if path.startswith(("/earth", "/_earth", "/api/earth")):
         return "earth"
     if path.startswith("/ui"):

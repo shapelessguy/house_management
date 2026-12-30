@@ -16,6 +16,8 @@ services:
       - ./docker/logs/nginx:/var/log/cyanhouse
       # Lansi's GUI, as `npm run build` leaves it (~/Documents/Lansi/chat-ui/dist)
       - ../../Lansi/chat-ui/dist:/srv/lansi:ro
+      # Bullet's page, as its `npm run build` leaves it (Bullet/README.md)
+      - ../Bullet/client/dist:/srv/bullet:ro
 
   certbot:
     image: certbot/certbot:latest

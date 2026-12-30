@@ -1,0 +1,510 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f5f4, #141816);
+  --card: light-dark(#ffffff, #1e2421);
+  --text: light-dark(#1c2420, #e8edea);
+  --border: light-dark(#8a958f, #6b7871);
+  --accent: light-dark(#1f7a3f, #7fd39a);
+  --on-accent: light-dark(#ffffff, #10301b);
+  --error: light-dark(#b3261e, #ffb4ab);
+  --danger: #b3261e;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.card {
+  width: min(100%, 24rem);
+  padding: 2rem;
+  background: var(--card);
+  border-radius: 12px;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+}
+
+p {
+  margin: 0 0 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+label {
+  display: block;
+  margin-bottom: 1rem;
+  font-weight: 600;
+}
+
+input,
+button {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 6px;
+  font: inherit;
+}
+
+input {
+  margin-top: 0.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.error {
+  color: var(--error);
+}
+
+.topbar {
+  padding: 0.375rem 0.75rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-row,
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.topbar-row {
+  gap: 0.375rem 1.25rem;
+}
+
+.brand {
+  font-size: 1.25rem;
+}
+
+.account {
+  margin-left: auto;
+}
+
+.topbar input {
+  width: 8rem;
+  margin: 0;
+}
+
+.topbar input,
+.topbar button {
+  min-height: 2rem;
+}
+
+.topbar button {
+  width: auto;
+  padding: 0 0.875rem;
+}
+
+button.quiet {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+}
+
+button.danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.state {
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.state-on,
+.state-virtual {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.state-real,
+.state-unknown {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.hint {
+  font-size: 0.875rem;
+}
+
+.topbar .error {
+  margin: 0.75rem 0 0;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.5rem 0.75rem;
+}
+
+.content p {
+  margin: 0;
+}
+
+.declarations {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-height: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+dialog {
+  max-width: min(28rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.content button {
+  width: auto;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+}
+
+.table-tools {
+  gap: 0.375rem 0.75rem;
+}
+
+.content .table-tools button,
+.table-tools input,
+.table-tools select {
+  min-height: 2rem;
+}
+
+.icon-choice {
+  gap: 0.25rem;
+}
+
+.content .icon-choice button,
+.content .pager button {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  padding: 0;
+}
+
+.icon-choice svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinning {
+    animation: none;
+  }
+}
+
+.table-tools input {
+  flex: 0 1 18rem;
+  margin: 0;
+}
+
+.pager {
+  margin-left: auto;
+}
+
+.pager select {
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+
+/* Takes all the height that is left, so the page itself does not scroll. */
+.table-frame {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 14rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.table-head {
+  flex: none;
+  overflow: hidden;
+}
+
+.table-head table {
+  table-layout: fixed;
+  /* Room to scroll as far as the rows, which also have a scrollbar. */
+  margin-right: 2rem;
+}
+
+.table-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Wide enough for the heading with its sort arrow, and for the search box. */
+.column-size {
+  min-width: 6.5rem;
+  height: 0;
+  padding: 0 2rem 0 0.75rem;
+  overflow: hidden;
+}
+
+.table-scroll th {
+  border: 0;
+}
+
+/* Always visible and easy to grab, also with hundreds of rows. */
+.table-scroll::-webkit-scrollbar {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.table-scroll::-webkit-scrollbar-track,
+.table-scroll::-webkit-scrollbar-corner {
+  background: var(--bg);
+}
+
+.table-scroll::-webkit-scrollbar-thumb {
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+  border: 2px solid var(--bg);
+  border-radius: 0.5rem;
+  background: var(--border);
+}
+
+.table-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .table-scroll {
+    scrollbar-color: var(--border) var(--bg);
+  }
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.1875rem 0.75rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  padding: 0;
+  background: var(--card);
+}
+
+.content th button {
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0 0.75rem;
+  background: transparent;
+  color: inherit;
+  text-align: inherit;
+}
+
+th input {
+  display: block;
+  width: calc(100% - 1rem);
+  min-height: 1.625rem;
+  margin: 0 0.5rem 0.375rem;
+  padding: 0 0.5rem;
+  font-weight: 400;
+}
+
+.number {
+  text-align: right;
+}
+
+.wide {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.content .no-rows {
+  padding: 1rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-right: 0.375rem;
+  border: 1px solid var(--border);
+  vertical-align: -0.125rem;
+}
+
+/* Row colours of App2Do's default style (GridStyles_0.css). */
+.outcome-draft {
+  background: #ffffff;
+  color: #000000;
+}
+
+.outcome-waiting {
+  background: #6fd0e8;
+  color: #000000;
+}
+
+.outcome-sent {
+  background: #be71ff;
+  color: #000000;
+}
+
+.outcome-verified {
+  background: #ffcf67;
+  color: #000000;
+}
+
+.outcome-blocked {
+  background: #dbdbdb;
+  color: #000000;
+}
+
+.outcome-cancelled {
+  background: #ff8040;
+  color: #000000;
+}
+
+.outcome-accepted {
+  background: #9fd165;
+  color: #000000;
+}
+
+.outcome-awaitingRelease {
+  background: #80ff80;
+  color: #000000;
+}
+
+.outcome-released {
+  background: #008000;
+  color: #ffffff;
+}
+
+.outcome-notReleasable {
+  background: #ff8000;
+  color: #000000;
+}
+
+.outcome-corrected {
+  background: #008080;
+  color: #ffffff;
+}
+
+.outcome-amendment {
+  background: #84bec1;
+  color: #000000;
+}
+
+.outcome-cancellation {
+  background: #9d6161;
+  color: #ffffff;
+}
+
+.outcome-amendedAtCustoms {
+  background: #004f00;
+  color: #ffffff;
+}
+
+.outcome-cancelledAtCustoms {
+  background: #a52a2a;
+  color: #ffffff;
+}

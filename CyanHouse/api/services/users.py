@@ -12,8 +12,8 @@
 
 Every permission defaults to off, the tabs too: a user sees the tabs whose
 row they have. Other programs read this file directly, read-only: Lansi
-(the token, the password and its `Lansi` flag) and the chatmock container
-(the tokens of the users it serves).
+and Bullet (the token, the password and their `Lansi` or `Bullet` flag) and
+the chatmock container (the tokens of the users it serves).
 
 The first start with no users fills it from users.json and passwords.json,
 which are then renamed *.migrated: `visibility`'s tabs become rows of their
@@ -73,7 +73,7 @@ PERMISSIONS: list[tuple[str, list[tuple[str, str]]]] = [
     ("home", [("calendar", FLAG), ("apartment", FLAG), ("apartment_manager", FLAG)]),
     ("media", [("movies", FLAG), ("music", FLAG), ("plex_libraries", FLAG), ("media_editor", FLAG),
                ("publish", FLAG), ("image_allocation", GB), ("doc_allocation", GB)]),
-    ("other", [("system_stats", FLAG), ("Lansi", FLAG)]),
+    ("other", [("system_stats", FLAG), ("Lansi", FLAG), ("Bullet", FLAG)]),
 ]
 KINDS = {name: kind for _, perms in PERMISSIONS for name, kind in perms}
 MAX_GB = 100_000

@@ -1,0 +1,20 @@
+# Bullet as a service, installed as /etc/systemd/system/bullet.service (see the README).
+# nginx (CyanHouse/docker/nginx.conf.template) serves it at /bullet.
+
+[Unit]
+Description=Bullet (App2Do declarations)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=claudio
+WorkingDirectory=/home/claudio/Documents/sharedCode/Bullet
+Environment=NODE_ENV=production
+Environment=BASE_PATH=/bullet
+Environment=USERS_DB=/home/claudio/Documents/sharedCode/CyanHouse/data/api/data/users.db
+ExecStart=/usr/bin/node --env-file=.env server/src/index.js
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
