@@ -31,7 +31,7 @@ const PERM_ICON: Record<string, [IconName, keyof typeof TINT]> = {
   calendar: ["calendars", "blue"], apartment: ["sofa", "violet"], apartment_manager: ["settings", "orange"],
   movies: ["film", "coral"], music: ["music", "pink"], plex_libraries: ["tv", "amber"], media_editor: ["edit", "sky"],
   publish: ["share", "teal"], image_allocation: ["image", "pink"], doc_allocation: ["files", "amber"],
-  system_stats: ["chart", "blue"], Lansi: ["lock", "violet"], Bullet: ["files", "teal"],
+  system_stats: ["chart", "blue"], Lansi: ["lock", "violet"], Bullet: ["bullet", "amber"],
 };
 const permIcon = (name: string) => {
   const it = PERM_ICON[name];

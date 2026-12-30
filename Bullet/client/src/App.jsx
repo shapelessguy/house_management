@@ -66,7 +66,10 @@ export default function App() {
   return (
     <main className="page">
       <section className="card">
-        <h1>Bullet</h1>
+        <h1 className="brand">
+          <img className="brand-icon" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
+          Bullet
+        </h1>
         <LoginForm onSession={handleSession} notice={notice} />
       </section>
     </main>

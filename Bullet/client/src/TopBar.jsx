@@ -67,7 +67,10 @@ export default function TopBar({ username, onLogout, onSessionEnded, connectionC
   return (
     <header className="topbar">
       <div className="topbar-row">
-        <strong className="brand">Bullet</strong>
+        <strong className="brand">
+          <img className="brand-icon" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
+          Bullet
+        </strong>
 
         <div className="group" role="group" aria-label="App2Do connection">
           <span className={`state ${connected ? 'state-on' : 'state-off'}`} role="status">

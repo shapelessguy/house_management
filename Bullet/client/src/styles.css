@@ -109,7 +109,18 @@ button:disabled {
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.topbar .brand {
   font-size: 1.25rem;
+}
+
+.brand-icon {
+  width: 1.25em;
+  height: 1.25em;
 }
 
 .account {

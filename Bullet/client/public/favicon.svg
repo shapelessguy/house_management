@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="brass" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#b57f1c"/>
+      <stop offset="0.35" stop-color="#ffe08a"/>
+      <stop offset="1" stop-color="#a8700f"/>
+    </linearGradient>
+    <linearGradient id="copper" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#a8512a"/>
+      <stop offset="0.35" stop-color="#ffb58c"/>
+      <stop offset="1" stop-color="#8f3f1d"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#17382a"/>
+  <g transform="translate(32 32) rotate(45) translate(0 1)">
+    <path d="M-9.5-4C-9.5-15-5-22.5 0-27 5-22.5 9.5-15 9.5-4Z" fill="url(#copper)"/>
+    <rect x="-9.5" y="-3" width="19" height="21" fill="url(#brass)"/>
+    <rect x="-7.5" y="18" width="15" height="2.5" fill="#7a5210"/>
+    <rect x="-10.5" y="20.5" width="21" height="5" rx="1.2" fill="url(#brass)"/>
+  </g>
+</svg>

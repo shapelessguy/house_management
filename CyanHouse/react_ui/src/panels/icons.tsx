@@ -16,9 +16,11 @@ export type IconName = "speakerPower" | "mouseRight" | "today" | "month" | "week
   | "categories" | "payments" | "chart" | "income" | "spending" | "transfer" | "extract" | "phone" | "phoneOff" | "sync" | "restart" | "shuffle" | "restore" | "share"
   | "panelControls" | "panelCharts" | "panelPersonal" | "panelFood" | "panelHome" | "panelMedia"
   | "sunCloud" | "cloudRain" | "thermometer" | "table" | "euro" | "coins" | "sofa"
-  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice" | "shield" | "remote" | "bulb" | "fan" | "mic" | "send" | "compose";
+  | "film" | "image" | "files" | "magnet" | "tv" | "headphones" | "inbox" | "sprout" | "speaker" | "laptop" | "voice" | "shield" | "remote" | "bulb" | "fan" | "mic" | "send" | "compose" | "bullet";
 
 const PATHS: Record<IconName, JSX.Element> = {
+  // Bullet, the app at /bullet (UsersAdmin.tsx).
+  bullet: <path transform="rotate(45 12 12)" d="M8.5 9c0-3.5 1.6-6 3.5-7.5 1.9 1.5 3.5 4 3.5 7.5v10h-7ZM8.5 9.5h7M7.5 22h9" />,
   // The voice chat (VoiceChat.tsx).
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" /></>,
   compose: <><path d="M12 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V12" /><path d="M17.8 3.7a1.8 1.8 0 0 1 2.5 2.5L12.6 14l-3.4.9.9-3.4Z" /></>,
