@@ -23,7 +23,8 @@ export class App2DoModeNotChangedError extends Error {}
  * From then on only a person can, with connect().
  */
 export function createApp2DoConnection({ app2do, username, password }) {
-  let current = null; // { auth, otpRequired, expiresAt }
+  let current = null; // { auth, otpRequired, expiresAt, seen }, where seen is { mode, checkedAt, order }
+  let reads = 0;
   let connecting = null;
   let stopped = null; // why ensureConnected() may not sign in: the error to report
 
@@ -41,12 +42,35 @@ export function createApp2DoConnection({ app2do, username, password }) {
   async function getMode() {
     if (status() !== 'connected') throw new App2DoNotConnectedError('Not connected to App2Do');
     const { auth } = current;
-    const mode = await app2do.getMode(auth);
-    if (mode === null) {
+    return (await noteMode(auth, async () => {
+      const mode = await app2do.getMode(auth);
+      return mode && { mode };
+    })).mode;
+  }
+
+  /**
+   * Runs a request whose answer includes the mode App2Do is in, and remembers that mode. After a
+   * failure it is 'unknown'. An answer to an older request never replaces that of a newer one.
+   */
+  async function noteMode(auth, read) {
+    const order = ++reads;
+    const checkedAt = Date.now();
+    const note = (mode) => {
+      if (current?.auth === auth && order > (current.seen?.order ?? 0)) current.seen = { mode, checkedAt, order };
+    };
+    let answer;
+    try {
+      answer = await read();
+    } catch (err) {
+      note('unknown');
+      throw err;
+    }
+    if (!answer) {
       if (current?.auth === auth) current = null;
       throw new App2DoNotConnectedError('App2Do no longer recognises the login');
     }
-    return mode;
+    note(answer.mode);
+    return answer;
   }
 
   /**
@@ -56,11 +80,7 @@ export function createApp2DoConnection({ app2do, username, password }) {
   async function openLists({ mode } = {}) {
     if (status() !== 'connected') throw new App2DoNotConnectedError('Not connected to App2Do');
     const { auth } = current;
-    const access = await app2do.getListAccess('DAU/BolletteRiepilogo.html', auth);
-    if (!access) {
-      if (current?.auth === auth) current = null;
-      throw new App2DoNotConnectedError('App2Do no longer recognises the login');
-    }
+    const access = await noteMode(auth, () => app2do.getListAccess('DAU/BolletteRiepilogo.html', auth));
     const listMode = mode ?? access.mode;
     return {
       mode: listMode,
@@ -121,9 +141,23 @@ export function createApp2DoConnection({ app2do, username, password }) {
     /** Always asks App2Do: somebody may have switched it on their page. */
     getMode,
 
+    /**
+     * The mode as App2Do last told it, for any reason, without asking again:
+     * { mode, checkedAt }. The mode is null while not known yet, or null again when not
+     * confirmed for `maxAgeMs`.
+     */
+    lastMode(maxAgeMs) {
+      const seen = status() === 'connected' ? current.seen : null;
+      if (!seen?.mode) return { mode: null, checkedAt: null };
+      const old = seen.mode !== 'unknown' && Date.now() - seen.checkedAt > maxAgeMs;
+      return { mode: old ? null : seen.mode, checkedAt: seen.checkedAt };
+    },
+
     /** Switches the mode and returns it as read back from App2Do. */
     async setMode(mode) {
       await getMode(); // fails early when the login is gone
+      // Until it is read back, neither the old mode nor the new one is certain.
+      if (current) current.seen = { mode: null, checkedAt: null, order: ++reads };
       const accepted = await app2do.setMode(mode, current.auth);
       const actual = await getMode();
       if (!accepted || actual !== mode) {

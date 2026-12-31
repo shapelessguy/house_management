@@ -1,35 +1,33 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { downloadDeclarations, findDeclarations } from './api.js';
-import { useSync } from './useSync.js';
-
-const NOT_IN_SYNC = {
-  app2do_not_connected: 'press Connect at the top',
-  app2do_rejected: 'App2Do refused the account in .env',
-  app2do_otp_required: 'enter the App2Do code at the top',
-  app2do_not_configured: 'no App2Do account in .env',
-  app2do_unavailable: 'App2Do is not responding',
-  app2do_no_access: 'the App2Do account may not open this list',
-  network: 'cannot reach the Bullet server',
-};
-
-const CONNECTION_REASONS = ['app2do_not_connected', 'app2do_rejected', 'app2do_otp_required'];
+import ColumnChoice from './ColumnChoice.jsx';
+import { ErrorMessage, useTexts } from './language.jsx';
+import { recall, remember } from './remember.js';
+import Tooltip from './Tooltip.jsx';
 
 const PAGE_SIZES = [100, 250, 500];
 const SEARCH_DELAY_MS = 250;
 
 // Icons: an arrow into a tray, and one out of it.
 const KINDS = [
-  { value: 'import', label: 'Import declarations', icon: 'M12 3v11M7 9.5l5 5 5-5M4 15v5h16v-5' },
-  { value: 'export', label: 'Export declarations', icon: 'M12 15V4M7 8.5l5-5 5 5M4 15v5h16v-5' },
+  { value: 'import', icon: 'M12 3v11M7 9.5l5 5 5-5M4 15v5h16v-5' },
+  { value: 'export', icon: 'M12 15V4M7 8.5l5-5 5 5M4 15v5h16v-5' },
 ];
 // Icons: a customs building, and a laboratory flask.
 const MODES = [
-  { value: 'real', label: 'Real declarations', icon: 'M3 9l9-6 9 6H3zM5 12v6M10 12v6M14 12v6M19 12v6M3 21h18' },
-  { value: 'virtual', label: 'Virtual declarations', icon: 'M9 3h6M10 3v6l-6 10a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2l-6-10V3M7 15h10' },
+  { value: 'real', icon: 'M3 9l9-6 9 6H3zM5 12v6M10 12v6M14 12v6M19 12v6M3 21h18' },
+  { value: 'virtual', icon: 'M9 3h6M10 3v6l-6 10a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2l-6-10V3M7 15h10' },
 ];
 
 // Icon: two arrows in a circle.
 const REFRESH_ICON = 'M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5';
+
+const STATE_ICONS = {
+  ok: 'M5 12.5l4.5 4.5L19 7.5', // a tick
+  bad: 'M12 5v8M12 18v.5', // an exclamation mark
+  busy: REFRESH_ICON,
+  info: 'M12 6v.5M12 11v7', // an i
+};
 
 const showTime = (time) => new Date(time).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
 const showDate = (value) => value.split('-').reverse().join('/');
@@ -60,41 +58,54 @@ const COLUMNS = [
   { name: 'updatedOn', label: 'Ultima modifica', show: showDate },
 ];
 
-function describeChanges(changes) {
-  if (!changes) return 'Downloaded';
-  const parts = [
-    [changes.added, 'new'],
-    [changes.changed, 'changed'],
-    [changes.removed, 'removed'],
-  ].filter(([count]) => count > 0);
-  return parts.map(([count, word]) => `${showNumber(count)} ${word}`).join(', ') || 'No changes';
+// The browser remembers the hidden columns, so that one added later shows up by itself.
+const HIDDEN_COLUMNS_KEY = 'bullet-hidden-columns';
+const HIDDEN_BY_DEFAULT = ['status', 'outcome'];
+
+function rememberedHiddenColumns() {
+  const names = recall(HIDDEN_COLUMNS_KEY)?.split(',');
+  if (!names) return HIDDEN_BY_DEFAULT;
+  const known = COLUMNS.map(({ name }) => name).filter((name) => names.includes(name));
+  return known.length < COLUMNS.length ? known : HIDDEN_BY_DEFAULT;
+}
+
+const DEFAULT_SORT = { sort: 'id', direction: 'desc' };
+
+function describeChanges(changes, texts) {
+  if (!changes) return texts.downloaded;
+  const parts = ['added', 'changed', 'removed']
+    .filter((what) => changes[what] > 0)
+    .map((what) => texts[what](changes[what], showNumber(changes[what])));
+  return parts.join(', ') || texts.noChanges;
 }
 
 const sameTerms = (a, b) =>
   Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((name) => a[name] === b[name]);
 
-export default function DeclarationsTable({ onSessionEnded, onConnectionChange }) {
+export default function DeclarationsTable({ allSync, onSessionEnded }) {
+  const t = useTexts();
+  const texts = t.table;
   // `search` covers every column; the other keys are column names.
   const [typed, setTyped] = useState({ search: '' });
   const [query, setQuery] = useState({
     kind: 'import',
     mode: 'real',
     terms: {},
-    sort: 'id',
-    direction: 'desc',
+    ...DEFAULT_SORT,
     page: 1,
     pageSize: PAGE_SIZES[0],
   });
+  const [hidden, setHidden] = useState(rememberedHiddenColumns);
+  const columns = COLUMNS.filter(({ name }) => !hidden.includes(name));
   const scroller = useRef(null);
   const header = useRef(null);
   const keepPlace = useRef(false); // the next answer is the same view with newer data
-  const allSync = useSync(onSessionEnded);
   const [widths, setWidths] = useState([]);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
-  const [changes, setChanges] = useState({}); // what the last update brought: { list, text }
+  const [update, setUpdate] = useState(null); // what the last one brought: { list, changes }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -121,8 +132,8 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
       })
       .catch((err) => {
         if (!active) return;
-        if (err.code === 'login_required') onSessionEnded(err.message);
-        else setError(err.message);
+        if (err.code === 'login_required') onSessionEnded(err.code);
+        else setError(err.code);
       });
     return () => {
       active = false;
@@ -141,32 +152,21 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
     setQuery((current) => ({ ...current }));
   }, [syncedAt, shownAt, error]);
 
-  // The server signs in by itself, so the top bar has to be told when that changes.
-  const connection = CONNECTION_REASONS.includes(sync?.reason)
-    ? sync.reason
-    : sync?.state === 'in_sync' || sync?.state === 'updating'
-      ? 'connected'
-      : null;
-  const lastConnection = useRef(null);
-  useEffect(() => {
-    if (!connection || connection === lastConnection.current) return;
-    lastConnection.current = connection;
-    onConnectionChange();
-  }, [connection]);
-
   // The headings are a table of their own, so that the scrollbar starts below them in every
   // browser. They copy the column widths of the rows.
   const hasTable = Boolean(result);
   useLayoutEffect(() => {
     if (!hasTable) return undefined;
     const table = scroller.current.querySelector('table');
-    const measure = () =>
+    const measure = () => {
+      if (!table.offsetWidth) return; // on a hidden tab, where nothing has a size
       setWidths(Array.from(table.tHead.rows[0].cells, (cell) => cell.getBoundingClientRect().width));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     for (const cell of table.tHead.rows[0].cells) observer.observe(cell);
     return () => observer.disconnect();
-  }, [hasTable]);
+  }, [hasTable, hidden]);
 
   /** Keeps headings and rows together, also when tabbing to a search box further right. */
   function syncScroll(from, to) {
@@ -178,15 +178,15 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
     const { kind, mode } = query;
     setDownloading(true);
     setDownloadError('');
-    setChanges({});
+    setUpdate(null);
     try {
-      const update = await downloadDeclarations(kind, mode);
-      setChanges({ list: `${kind} ${mode}`, text: describeChanges(update.changes) });
+      const { changes } = await downloadDeclarations(kind, mode);
+      setUpdate({ list: `${kind} ${mode}`, changes });
       keepPlace.current = true;
       setQuery((current) => ({ ...current })); // shows the new copy, keeping search and page
     } catch (err) {
-      if (err.code === 'login_required') onSessionEnded(err.message);
-      else setDownloadError(err.message);
+      if (err.code === 'login_required') onSessionEnded(err.code);
+      else setDownloadError(err.code);
     } finally {
       setDownloading(false);
     }
@@ -198,6 +198,16 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
     setError('');
     setDownloadError('');
     setQuery((current) => ({ ...current, ...change, page: 1 }));
+  }
+
+  function hideColumns(next) {
+    setHidden(next);
+    remember(HIDDEN_COLUMNS_KEY, next.join(','));
+    // A column out of sight must not keep filtering or ordering the rows.
+    setTyped((current) => Object.fromEntries(Object.entries(current).filter(([name]) => !next.includes(name))));
+    if (next.includes(query.sort) && query.sort !== DEFAULT_SORT.sort) {
+      setQuery((current) => ({ ...current, ...DEFAULT_SORT, page: 1 }));
+    }
   }
 
   function sortBy(name) {
@@ -216,27 +226,67 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
   return (
     <section className="declarations" aria-labelledby="declarations-title">
       <h1 id="declarations-title" className="visually-hidden">
-        Declarations
+        {t.tabs.declarations}
       </h1>
       <div className="group table-tools">
-        <IconChoice
-          label="Import or export"
+        <Switch
+          label={texts.kindGroup}
           options={KINDS}
+          names={texts.kinds}
+          shortNames={texts.kindsShort}
           value={query.kind}
           onChange={(kind) => showList({ kind })}
         />
-        <IconChoice
-          label="Real or virtual"
+        <Switch
+          label={texts.modeGroup}
           options={MODES}
+          names={texts.modes}
+          shortNames={texts.modesShort}
           value={query.mode}
           onChange={(mode) => showList({ mode })}
         />
-        <div className="group icon-choice">
+        <input
+          type="search"
+          aria-label={texts.searchAll}
+          placeholder={`${texts.searchAll}…`}
+          maxLength={200}
+          value={typed.search}
+          onChange={(event) => type('search', event.target.value)}
+        />
+        {Object.values(typed).some(Boolean) && (
+          <button type="button" className="quiet" onClick={() => setTyped({ search: '' })}>
+            {texts.clearSearch}
+          </button>
+        )}
+        {result && (
+          <>
+            <span role="status">
+              {Object.keys(query.terms).length > 0
+                ? texts.matching(showNumber(result.matching), showNumber(result.total))
+                : texts.total(result.total, showNumber(result.total))}
+            </span>
+            {query.mode === 'real' ? (
+              <SyncState sync={sync} downloadedAt={result.downloadedAt} />
+            ) : (
+              <StateIcon
+                kind="info"
+                label={texts.virtualFrom[query.kind](showTime(result.downloadedAt))}
+                detail={`${texts.virtualFrom[query.kind](showTime(result.downloadedAt))}. ${texts.virtualHint}.`}
+              />
+            )}
+          </>
+        )}
+        <div className="group update">
+          <span className="hint" role="status">
+            {downloading
+              ? t.updating
+              : update?.list === `${query.kind} ${query.mode}` && describeChanges(update.changes, texts)}
+          </span>
           <button
             type="button"
             className="quiet"
-            aria-label="Update this list from App2Do"
-            title="Update this list from App2Do"
+            aria-label={texts.update}
+            title={texts.update}
             disabled={downloading}
             onClick={download}
           >
@@ -244,107 +294,25 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
               <path d={REFRESH_ICON} />
             </svg>
           </button>
-          <span className="hint" role="status">
-            {downloading ? 'Updating…' : changes.list === `${query.kind} ${query.mode}` && changes.text}
-          </span>
         </div>
-        <input
-          type="search"
-          aria-label="Search all columns"
-          placeholder="Search all columns…"
-          maxLength={200}
-          value={typed.search}
-          onChange={(event) => type('search', event.target.value)}
-        />
-        {Object.values(typed).some(Boolean) && (
-          <button type="button" className="quiet" onClick={() => setTyped({ search: '' })}>
-            Clear search
-          </button>
-        )}
-        {result && (
-          <>
-            <span role="status">
-              {Object.keys(query.terms).length > 0
-                ? `${showNumber(result.matching)} of ${showNumber(result.total)} match`
-                : `${showNumber(result.total)} declarations`}
-            </span>
-            {query.mode === 'real' ? (
-              <SyncState sync={sync} downloadedAt={result.downloadedAt} />
-            ) : (
-              <span className="hint" title="Changes made in App2Do since then appear after the next update">
-                Virtual {result.kind}s from {showTime(result.downloadedAt)}
-              </span>
-            )}
-            <nav className="group pager" aria-label="Pages">
-              <button
-                type="button"
-                className="quiet"
-                aria-label="Previous page"
-                title="Previous page"
-                disabled={query.page <= 1}
-                onClick={() => goTo(query.page - 1)}
-              >
-                ‹
-              </button>
-              <span>
-                Page {result.page} of {pages}
-              </span>
-              <button
-                type="button"
-                className="quiet"
-                aria-label="Next page"
-                title="Next page"
-                disabled={query.page >= pages}
-                onClick={() => goTo(query.page + 1)}
-              >
-                ›
-              </button>
-              <select
-                aria-label="Rows per page"
-                value={query.pageSize}
-                onChange={(event) =>
-                  setQuery((current) => ({ ...current, pageSize: Number(event.target.value), page: 1 }))
-                }
-              >
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={size}>
-                    {size} rows
-                  </option>
-                ))}
-              </select>
-            </nav>
-          </>
-        )}
       </div>
 
-      {(downloadError || error) && (
-        <p className="error" role="alert">
-          {downloadError || error}
-        </p>
-      )}
-      {!result && !error && <p>Loading…</p>}
+      <ErrorMessage code={downloadError || error} />
+      {!result && !error && <p>{texts.loading}</p>}
 
       {result && (
         <>
-          <ul className="legend" aria-label="Row colours">
-            {result.outcomes.map(({ key, label, count }) => (
-              <li key={key}>
-                <span className={`swatch outcome-${key}`} aria-hidden="true" />
-                {label} ({showNumber(count)})
-              </li>
-            ))}
-          </ul>
           <div className="table-frame">
             <div className="table-head" ref={header} onScroll={() => syncScroll(header.current, scroller.current)}>
               <table style={{ width: widths.reduce((sum, width) => sum + width, 0) }}>
                 <colgroup>
-                  {COLUMNS.map(({ name }, i) => (
+                  {columns.map(({ name }, i) => (
                     <col key={name} style={{ width: widths[i] }} />
                   ))}
                 </colgroup>
                 <thead>
                   <tr>
-                    {COLUMNS.map(({ name, label, show }) => {
+                    {columns.map(({ name, label, show }) => {
                       const sorted = query.sort === name;
                       const ascending = query.direction === 'asc';
                       return (
@@ -360,8 +328,8 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
                           </button>
                           <input
                             type="search"
-                            aria-label={`Search ${label}`}
-                            placeholder="Search…"
+                            aria-label={texts.searchColumn(label)}
+                            placeholder={texts.search}
                             maxLength={200}
                             value={typed[name] ?? ''}
                             onChange={(event) => type(name, event.target.value)}
@@ -385,7 +353,7 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
                 {/* Not visible: names the columns for screen readers and keeps them wide enough. */}
                 <thead>
                   <tr>
-                    {COLUMNS.map(({ name, label }) => (
+                    {columns.map(({ name, label }) => (
                       <th key={name} scope="col">
                         <div className="column-size">{label}</div>
                       </th>
@@ -395,7 +363,7 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
                 <tbody>
                   {result.rows.map((row) => (
                     <tr key={row.id} className={`outcome-${row.outcomeKey}`}>
-                      {COLUMNS.map(({ name, show, wide }) => {
+                      {columns.map(({ name, show, wide }) => {
                         const value = row[name];
                         const shown = value === null || value === '' ? '' : show ? show(value) : value;
                         return (
@@ -412,8 +380,61 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
                   ))}
                 </tbody>
               </table>
-              {result.rows.length === 0 && <p className="no-rows">No declarations match this search.</p>}
+              {result.rows.length === 0 && <p className="no-rows">{texts.noRows}</p>}
             </div>
+          </div>
+          <div className="table-footer">
+            <ColumnChoice
+              columns={COLUMNS}
+              hidden={hidden}
+              onShow={(name) => hideColumns(hidden.filter((other) => other !== name))}
+              onHide={(name) => hideColumns([...hidden, name])}
+              onReset={() => hideColumns(HIDDEN_BY_DEFAULT)}
+            />
+            <ul className="legend" aria-label={texts.legend}>
+              {result.outcomes.map(({ key, label, count }) => (
+                <li key={key}>
+                  <span className={`swatch outcome-${key}`} aria-hidden="true" />
+                  {label} ({showNumber(count)})
+                </li>
+              ))}
+            </ul>
+            <nav className="group pager" aria-label={texts.pages}>
+              <button
+                type="button"
+                className="quiet"
+                aria-label={texts.previousPage}
+                title={texts.previousPage}
+                disabled={query.page <= 1}
+                onClick={() => goTo(query.page - 1)}
+              >
+                ‹
+              </button>
+              <span>{texts.page(result.page, pages)}</span>
+              <button
+                type="button"
+                className="quiet"
+                aria-label={texts.nextPage}
+                title={texts.nextPage}
+                disabled={query.page >= pages}
+                onClick={() => goTo(query.page + 1)}
+              >
+                ›
+              </button>
+              <select
+                aria-label={texts.rowsPerPage}
+                value={query.pageSize}
+                onChange={(event) =>
+                  setQuery((current) => ({ ...current, pageSize: Number(event.target.value), page: 1 }))
+                }
+              >
+                {PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {texts.rows(size)}
+                  </option>
+                ))}
+              </select>
+            </nav>
           </div>
         </>
       )}
@@ -423,41 +444,55 @@ export default function DeclarationsTable({ onSessionEnded, onConnectionChange }
 
 /** Says "in sync" only when the server has just confirmed it, for the copy on screen. */
 function SyncState({ sync, downloadedAt }) {
+  const t = useTexts();
+  const texts = t.table;
   if (sync?.state === 'not_in_sync') {
-    return (
-      <span className="state state-real" role="alert">
-        Not in sync: {NOT_IN_SYNC[sync.reason] ?? 'something went wrong'} (data from{' '}
-        {showTime(sync.checkedAt ?? downloadedAt)})
-      </span>
+    const why = texts.notInSync(
+      texts.notInSyncReasons[sync.reason] ?? texts.notInSyncReasons.unknown,
+      showTime(sync.checkedAt ?? downloadedAt),
     );
+    return <StateIcon kind="bad" label={why} detail={why} />;
   }
-  const current = sync?.state === 'in_sync' && sync.downloadedAt === downloadedAt;
+  if (sync?.state === 'in_sync' && sync.downloadedAt === downloadedAt) {
+    const time = new Date(sync.checkedAt).toLocaleTimeString('it-IT');
+    return <StateIcon kind="ok" label={texts.inSync} detail={texts.inSyncDetail(time)} />;
+  }
+  const doing = sync?.state === 'updating' ? t.updating : t.checking;
+  return <StateIcon kind="busy" label={doing} detail={doing} />;
+}
+
+/** `label` is for screen readers, which hear it when it changes; `detail` is the tooltip. */
+function StateIcon({ kind, label, detail }) {
   return (
-    <span className="group">
-      <span className={`state ${current ? 'state-on' : ''}`} role="status">
-        {current ? 'In sync' : sync?.state === 'updating' ? 'Updating…' : 'Checking…'}
+    <Tooltip text={detail}>
+      <span className={`state-icon state-icon-${kind}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" className={kind === 'busy' ? 'spinning' : undefined}>
+          <path d={STATE_ICONS[kind]} />
+        </svg>
       </span>
-      {current && <span className="hint">Checked {new Date(sync.checkedAt).toLocaleTimeString('it-IT')}</span>}
-    </span>
+      <span className="visually-hidden" role={kind === 'bad' ? 'alert' : 'status'}>
+        {label}
+      </span>
+    </Tooltip>
   );
 }
 
-function IconChoice({ label, options, value, onChange }) {
+/** Joined buttons of which exactly one is chosen. */
+function Switch({ label, options, names, shortNames, value, onChange }) {
   return (
-    <div className="group icon-choice" role="group" aria-label={label}>
+    <div className="switch" role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
-          className={option.value === value ? undefined : 'quiet'}
           aria-pressed={option.value === value}
-          aria-label={option.label}
-          title={option.label}
+          title={names[option.value]}
           onClick={() => option.value !== value && onChange(option.value)}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d={option.icon} />
           </svg>
+          {shortNames[option.value]}
         </button>
       ))}
     </div>

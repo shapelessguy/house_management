@@ -1,31 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
-import { connect, disconnect, getConnection, getMode, sendOtp, setMode } from './api.js';
+import { useRef, useState } from 'react';
+import { connect, disconnect, sendOtp, setMode } from './api.js';
+import { ErrorMessage, LanguageChoice, useTexts } from './language.jsx';
+import Popover from './Popover.jsx';
+import Tooltip from './Tooltip.jsx';
 
-const CONNECTION_LABELS = {
-  not_configured: 'No account in .env',
-  disconnected: 'Not connected',
-  otp_required: 'Waiting for code',
-  connected: 'Connected',
-};
-const MODE_LABELS = {
-  virtual: 'Virtual',
-  real: 'REAL',
-  unknown: 'Unknown: treat as real',
-};
+const MODES = ['real', 'virtual'];
 
-export default function TopBar({ username, onLogout, onSessionEnded, connectionChange }) {
-  const [connection, setConnection] = useState(null);
-  // null until App2Do has answered; never assumed from what we asked for.
-  const [mode, setModeState] = useState(null);
-  const [checkedAt, setCheckedAt] = useState(null);
+// Icon: a power switch.
+const DISCONNECT_ICON = 'M12 3v9M6.3 7.3a8 8 0 1 0 11.4 0';
+
+const DOTS = { connected: 'dot-ok', disconnected: 'dot-bad', not_configured: 'dot-bad' };
+
+/** `app2do` is the server's last regular check of it: undefined at first, null without an answer. */
+export default function TopBar({ username, app2do, askAgain, onLogout, onSessionEnded }) {
+  const t = useTexts();
+  const texts = t.topBar;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const realDialog = useRef(null);
-
-  function showMode(next) {
-    setModeState(next);
-    setCheckedAt(new Date());
-  }
+  const disconnectDialog = useRef(null);
+  const { status: connection, mode, checkedAt } = app2do ?? {};
 
   async function run(action) {
     setPending(true);
@@ -33,36 +27,25 @@ export default function TopBar({ username, onLogout, onSessionEnded, connectionC
     try {
       await action();
     } catch (err) {
-      if (err.code === 'login_required') return onSessionEnded(err.message);
-      setError(err.message);
-      setModeState(null);
-      // Show where things really stand after the failure.
-      await getConnection().then(setConnection, () => setConnection(null));
-    } finally {
-      setPending(false);
+      if (err.code === 'login_required') return onSessionEnded(err.code);
+      setError(err.code);
     }
+    // Shows where things really stand, also after a failure.
+    await askAgain();
+    setPending(false);
   }
-
-  async function refresh(getStatus = getConnection) {
-    const status = await getStatus();
-    setConnection(status);
-    if (status === 'connected') showMode(await getMode());
-    else setModeState(null);
-  }
-
-  useEffect(() => {
-    run(refresh);
-  }, [connectionChange]);
 
   function submitOtp(event) {
     event.preventDefault();
     const otp = new FormData(event.currentTarget).get('otp');
-    run(() => refresh(() => sendOtp(otp)));
+    run(() => sendOtp(otp));
   }
 
-  const switchTo = (next) => run(async () => showMode(await setMode(next)));
+  const switchTo = (next) => run(() => setMode(next));
+  // Real mode only after a confirmation.
+  const choose = (next) => (next === 'real' ? realDialog.current.showModal() : switchTo(next));
   const connected = connection === 'connected';
-  const modeKind = connected ? (mode ?? 'unknown') : 'off';
+  const connectionText = `App2Do: ${texts.connection[connection] ?? (app2do === undefined ? t.checking : texts.connection.unknown)}`;
 
   return (
     <header className="topbar">
@@ -72,90 +55,113 @@ export default function TopBar({ username, onLogout, onSessionEnded, connectionC
           Bullet
         </strong>
 
-        <div className="group" role="group" aria-label="App2Do connection">
-          <span className={`state ${connected ? 'state-on' : 'state-off'}`} role="status">
-            App2Do: {CONNECTION_LABELS[connection] ?? (pending ? 'Checking…' : 'Unknown')}
+        <div className="connection" role="group" aria-label={texts.connectionGroup}>
+          <span className="connection-state" role="status" title={connectionText}>
+            <span className={`dot ${DOTS[connection] ?? 'dot-wait'}`} aria-hidden="true" />
+            {connected ? 'App2Do' : connectionText}
+            {connected && <span className="visually-hidden">: {texts.connection.connected}</span>}
           </span>
           {connection === 'disconnected' && (
-            <button type="button" disabled={pending} onClick={() => run(() => refresh(connect))}>
-              Connect
+            <button type="button" disabled={pending} onClick={() => run(connect)}>
+              {texts.connect}
             </button>
           )}
           {connection === 'otp_required' && (
-            <form className="group" onSubmit={submitOtp}>
-              <input name="otp" aria-label="Code from App2Do" placeholder="Code" autoComplete="one-time-code" required />
-              <button disabled={pending}>Confirm</button>
+            <form onSubmit={submitOtp}>
+              <input name="otp" aria-label={texts.otpLabel} placeholder={texts.otpPlaceholder} autoComplete="one-time-code" required />
+              <button disabled={pending}>{texts.otpConfirm}</button>
             </form>
           )}
           {(connected || connection === 'otp_required') && (
             <button
               type="button"
-              className="quiet"
+              className="quiet icon-button"
+              aria-label={texts.disconnect}
+              title={texts.disconnect}
               disabled={pending}
-              onClick={() => run(() => refresh(disconnect))}
+              onClick={() => disconnectDialog.current.showModal()}
             >
-              Disconnect
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d={DISCONNECT_ICON} />
+              </svg>
             </button>
           )}
         </div>
 
         {connected && (
-          <div className="group" role="group" aria-label="App2Do mode">
-            <span className={`state state-${modeKind}`} role="status">
-              Mode: {mode ? MODE_LABELS[mode] : pending ? 'Checking…' : 'Not known: treat as real'}
-            </span>
-            <button
-              type="button"
-              className="quiet"
-              disabled={pending || mode === 'virtual'}
-              onClick={() => switchTo('virtual')}
-            >
-              Set virtual
-            </button>
-            <button
-              type="button"
-              className="quiet"
-              disabled={pending || mode === 'real'}
-              onClick={() => realDialog.current.showModal()}
-            >
-              Set real…
-            </button>
-          </div>
+          <Popover
+            className="menu environment"
+            label={texts.modeGroup}
+            button={{
+              className: mode === 'virtual' ? 'quiet environment-test' : 'danger',
+              title: texts.modeGroup,
+              disabled: pending,
+            }}
+            icon={
+              <>
+                {texts.mode}: {mode ? texts.modes[mode] : t.checking}
+                <svg className="chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </>
+            }
+          >
+            {(close) =>
+              MODES.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className="quiet"
+                  aria-pressed={option === mode}
+                  onClick={() => {
+                    close();
+                    if (option !== mode) choose(option);
+                  }}
+                >
+                  <span className={`dot ${option === 'real' ? 'dot-bad' : 'dot-ok'}`} aria-hidden="true" />
+                  {texts.modes[option]}
+                </button>
+              ))
+            }
+          </Popover>
         )}
 
-        <div className="group">
-          <button type="button" className="quiet" disabled={pending} onClick={() => run(refresh)}>
-            Check now
-          </button>
-          {connected && mode && checkedAt && (
-            <span className="hint">Checked {checkedAt.toLocaleTimeString()}</span>
-          )}
-        </div>
-
         <div className="group account">
+          {checkedAt && (
+            <Tooltip text={texts.lastCheck} end>
+              <time className="checked-at" dateTime={checkedAt}>
+                {new Date(checkedAt).toLocaleTimeString('it-IT')}
+              </time>
+            </Tooltip>
+          )}
           <span>{username}</span>
           <button type="button" className="quiet" onClick={onLogout}>
-            Log out
+            {texts.logout}
           </button>
+          <LanguageChoice />
         </div>
       </div>
 
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <ErrorMessage code={error} />
+
+      <dialog ref={disconnectDialog} aria-labelledby="disconnect-title">
+        <h2 id="disconnect-title">{texts.disconnectTitle}</h2>
+        <p>{texts.disconnectText}</p>
+        <form method="dialog" className="group">
+          <button autoFocus>{texts.cancel}</button>
+          <button type="submit" className="danger" onClick={() => run(disconnect)}>
+            {texts.disconnectConfirm}
+          </button>
+        </form>
+      </dialog>
 
       <dialog ref={realDialog} aria-labelledby="real-title">
-        <h2 id="real-title">Switch App2Do to real mode?</h2>
-        <p>
-          Real mode is production customs data. The setting changes in App2Do itself, so it can also
-          affect others using this account.
-        </p>
+        <h2 id="real-title">{texts.realTitle}</h2>
+        <p>{texts.realText}</p>
         <form method="dialog" className="group">
-          <button autoFocus>Cancel</button>
+          <button autoFocus>{texts.cancel}</button>
           <button type="submit" className="danger" onClick={() => switchTo('real')}>
-            Switch to real
+            {texts.realConfirm}
           </button>
         </form>
       </dialog>

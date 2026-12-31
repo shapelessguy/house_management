@@ -19,7 +19,8 @@ const MAX_INTERVAL_MS = 5 * 60_000; // after repeated failures
 /**
  * Keeps our copies of the real lists equal to App2Do's. Every 10 seconds, or 5 minutes
  * while nobody has Bullet open, it asks App2Do for three counts per list; only when one
- * of them differs from our copy does it download. Signs in to App2Do when needed.
+ * of them differs from our copy does it download. Signs in to App2Do when needed. The same
+ * check tells which mode App2Do is in.
  */
 export function createSync({
   connection,
@@ -174,7 +175,8 @@ export function createSync({
       const wasIdle = isIdle();
       lastSeen = Date.now();
       if (wasIdle) wake(); // the first page to open doesn't wait for the slow check
-      return Object.fromEntries(
+      const { mode, checkedAt: modeCheckedAt } = connection.lastMode(3 * intervalMs);
+      const states = Object.fromEntries(
         KINDS.map((kind) => {
           const { checkedAt, ...list } = lists[kind];
           // Never call an old answer "in sync", as after a pause.
@@ -189,6 +191,14 @@ export function createSync({
           ];
         }),
       );
+      return {
+        ...states,
+        app2do: {
+          status: connection.status(),
+          mode,
+          checkedAt: modeCheckedAt && new Date(modeCheckedAt).toISOString(),
+        },
+      };
     },
   };
 }

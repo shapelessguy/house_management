@@ -242,7 +242,7 @@ export const openapi = {
     '/api/sync': {
       get: {
         tags: ['Data'],
-        summary: 'Whether our copies of the real lists equal App2Do',
+        summary: 'The App2Do connection and mode, and whether our copies of the real lists equal App2Do',
         description:
           'Open pages ask this every few seconds. The server compares three counts per list (changed, not released, all) with App2Do ' +
           'every 10 seconds while they do, and otherwise every 5 minutes, and downloads when one differs, and the whole list once a day. ' +
@@ -251,10 +251,10 @@ export const openapi = {
         security: session,
         responses: {
           200: {
-            description: 'State of each real list',
+            description: 'State of App2Do and of each real list',
             content: json({
               type: 'object',
-              properties: { import: ref('ListSync'), export: ref('ListSync') },
+              properties: { import: ref('ListSync'), export: ref('ListSync'), app2do: ref('App2DoState') },
             }),
           },
           401: loginRequired,
@@ -302,6 +302,20 @@ export const openapi = {
           page: { type: 'integer' },
           pageSize: { type: 'integer' },
           rows: { type: 'array', items: { type: 'object' } },
+        },
+      },
+      App2DoState: {
+        type: 'object',
+        description: 'As of the last regular check; asking for it does not contact App2Do',
+        properties: {
+          status: { type: 'string', enum: ['not_configured', 'disconnected', 'otp_required', 'connected'] },
+          mode: {
+            type: 'string',
+            nullable: true,
+            enum: ['virtual', 'real', 'unknown', null],
+            description: 'null while it is being checked; treat null and unknown as real',
+          },
+          checkedAt: { type: 'string', format: 'date-time', nullable: true },
         },
       },
       ListSync: {

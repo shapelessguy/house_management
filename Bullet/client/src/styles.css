@@ -8,6 +8,7 @@
   --on-accent: light-dark(#ffffff, #10301b);
   --error: light-dark(#b3261e, #ffb4ab);
   --danger: #b3261e;
+  --time: light-dark(#8a5a00, #e8b95b);
   font-family: system-ui, sans-serif;
   line-height: 1.5;
 }
@@ -93,7 +94,6 @@ button:disabled {
 .topbar {
   padding: 0.375rem 0.75rem;
   background: var(--card);
-  border-bottom: 1px solid var(--border);
 }
 
 .topbar-row,
@@ -127,6 +127,54 @@ button:disabled {
   margin-left: auto;
 }
 
+.popover {
+  position: relative;
+}
+
+.page .language {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: auto;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+}
+
+.popover-panel {
+  position: absolute;
+  z-index: 2;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.menu .popover-panel {
+  top: calc(100% + 0.25rem);
+  right: 0;
+}
+
+.menu .popover-panel button {
+  width: 100%;
+  border: 0;
+}
+
+.menu .popover-panel button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.flag {
+  width: 1.5rem;
+  height: 1rem;
+  border-radius: 2px;
+}
+
 .topbar input {
   width: 8rem;
   margin: 0;
@@ -153,28 +201,87 @@ button.danger {
   color: #ffffff;
 }
 
-.state {
-  padding: 0.125rem 0.625rem;
+.hint {
+  font-size: 0.875rem;
+}
+
+.topbar .icon-button {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  padding: 0;
+}
+
+.connection,
+.connection form,
+.connection-state {
+  display: flex;
+  align-items: center;
+}
+
+/* One control: the state, and beside it what can be done about it. */
+.connection {
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+.connection-state {
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.75rem;
   font-weight: 600;
 }
 
-.state-on,
-.state-virtual {
+.topbar .connection button,
+.connection input {
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.topbar .connection > :last-child:not(.connection-state),
+.connection form:last-child button {
+  border-radius: 0 5px 5px 0;
+}
+
+.dot {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+}
+
+.dot-ok {
+  background: var(--accent);
+}
+
+.dot-bad {
+  background: #e5484d;
+}
+
+.dot-wait {
+  background: var(--time);
+}
+
+.topbar .environment > button {
+  padding: 0 0.5rem 0 0.75rem;
+}
+
+.topbar .environment > .environment-test {
   border-color: var(--accent);
   color: var(--accent);
 }
 
-.state-real,
-.state-unknown {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: #ffffff;
+.menu.environment .popover-panel {
+  right: auto;
+  left: 0;
+  min-width: 100%;
 }
 
-.hint {
-  font-size: 0.875rem;
+.checked-at {
+  color: var(--time);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .topbar .error {
@@ -197,6 +304,44 @@ button.danger {
 
 .content p {
   margin: 0;
+}
+
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0 0.75rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+  width: auto;
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.tabs button:focus-visible {
+  outline-offset: -2px;
 }
 
 .declarations {
@@ -244,24 +389,100 @@ dialog h2 {
 }
 
 .content .table-tools button,
-.table-tools input,
-.table-tools select {
+.table-tools input {
   min-height: 2rem;
 }
 
-.icon-choice {
-  gap: 0.25rem;
+.switch {
+  display: flex;
+  padding: 0.125rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
-.content .icon-choice button,
-.content .pager button {
+.content .switch button {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  padding: 0 0.625rem;
+  background: transparent;
+  color: inherit;
+  font-size: 0.875rem;
+}
+
+.content .switch button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.update {
+  margin-left: auto;
+}
+
+.content .update button {
   display: grid;
   place-items: center;
   width: 2.25rem;
   padding: 0;
 }
 
-.icon-choice svg {
+.state-icon {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.state-icon-ok {
+  color: var(--accent);
+}
+
+.state-icon-bad {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.tooltip {
+  position: relative;
+  border-radius: 6px;
+}
+
+.tooltip-text {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  width: max-content;
+  max-width: min(20rem, 60vw);
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 0.8125rem;
+  visibility: hidden;
+}
+
+.tooltip-end {
+  right: 0;
+  left: auto;
+}
+
+.tooltip:hover .tooltip-text,
+.tooltip:focus-visible .tooltip-text {
+  visibility: visible;
+}
+
+.switch svg,
+.chevron,
+.column-choice svg,
+.update svg,
+.state-icon svg,
+.icon-button svg {
   width: 1.25rem;
   height: 1.25rem;
   fill: none;
@@ -269,6 +490,14 @@ dialog h2 {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.switch svg,
+.chevron,
+.column-choice svg,
+.state-icon svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .spinning {
@@ -292,12 +521,78 @@ dialog h2 {
   margin: 0;
 }
 
+/* At the bottom, also under a short table. */
+.table-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-top: auto;
+}
+
+.content .column-choice > button {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+}
+
+.column-choice .popover-panel {
+  bottom: calc(100% + 0.375rem);
+  left: 0;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  max-height: 60vh;
+  padding: 0.75rem;
+  overflow: auto;
+  font-size: 0.875rem;
+}
+
+.column-list {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 0.375rem 1.5rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.column-list label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.column-list input {
+  width: 1rem;
+  min-height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.table-footer .legend {
+  flex: 1 1 20rem;
+}
+
 .pager {
+  gap: 0.375rem;
   margin-left: auto;
+  font-size: 0.8125rem;
+}
+
+.content .pager button {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
 }
 
 .pager select {
-  padding: 0 0.5rem;
+  min-height: 1.75rem;
+  padding: 0 0.375rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--card);

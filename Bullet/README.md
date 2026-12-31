@@ -76,8 +76,17 @@ switching the mode, and reading the declarations lists. Everything else is refus
 `GET /api/app2do/mode` answers `virtual`, `real` or `unknown`; treat `unknown` as real.
 `PUT /api/app2do/mode` takes `{"mode": "virtual"}` or `{"mode": "real", "confirmReal": true}`.
 It changes the setting in App2Do itself, not only in Bullet.
-The top bar of the page has buttons for connecting and for both modes. Bullet never switches the
+The top bar of the page has a button for connecting and a menu for the mode. It shows the mode from the
+regular check below (`app2do` in `GET /api/sync`), so a switch made in App2Do itself shows within seconds.
+The page calls the mode "Ambiente", and the virtual one "Prova" ("Test" in English). Bullet never switches the
 mode by itself.
+
+## Tabs and languages
+
+The page has a tab for the declarations and one for invoicing ("Fatturazioni"), which is still empty.
+The flag at the top right switches between Italian (the default) and English, and the browser remembers
+the choice. The gear beside the row colours picks the table's columns, also remembered by the browser;
+Stato and Esito are hidden at first. All texts are in `client/src/translations.js`; what comes from App2Do is not translated.
 
 ## Downloading the declarations
 
@@ -88,7 +97,7 @@ the row count and timings. App2Do's export list also holds transits. Add `"mode"
 change App2Do's mode. `data/` holds real customs data, so it is not committed to git.
 
 The page shows the newest file of each list as a searchable table (`GET /api/declarations`). The
-Import/Export and Real/Virtual icons only pick the file. The server keeps the
+Import/Export and Reali/Prova switches only pick the file. The server keeps the
 **real** lists in sync (`server/src/sync.js`, state at `GET /api/sync`): every 10 seconds while somebody
 has the page open, and otherwise every 5 minutes, it asks App2Do how many declarations changed, are not released yet, and exist, and
 updates its copy when one of those differs. The first check of each day downloads the whole lists.
@@ -96,7 +105,7 @@ updates its copy when one of those differs. The first check of each day download
 
 The server signs in to App2Do by itself at the start and when the login has expired. It stops doing so
 after one refused login (so the account does not get locked), when App2Do asks for a code, or after
-Disconnect. The page then says "Not in sync" until somebody presses Connect.
+Disconnect. The page then shows a red mark beside the row count until somebody presses Connect.
 
 The round-arrow button updates the list on screen by hand, also the virtual ones. An update reads only the newest 1000
 declarations, plus older ones whose last-changed date in App2Do is newer than our copy, and takes a

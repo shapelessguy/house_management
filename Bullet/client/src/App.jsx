@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { getSession, login, logout } from './api.js';
 import DeclarationsTable from './DeclarationsTable.jsx';
+import { ErrorMessage, LanguageChoice, useTexts } from './language.jsx';
+import Tabs from './Tabs.jsx';
 import TopBar from './TopBar.jsx';
+import { useSync } from './useSync.js';
 
 export default function App() {
   const [session, setSession] = useState(null);
-  const [notice, setNotice] = useState('');
-  // Changes when the App2Do connection came or went by itself, for the top bar to look again.
-  const [connectionChange, setConnectionChange] = useState(0);
+  const [notice, setNotice] = useState(''); // an error code
 
   useEffect(() => {
     let active = true;
@@ -15,7 +16,7 @@ export default function App() {
       .then((current) => active && setSession(current))
       .catch((err) => {
         if (!active) return;
-        setNotice(err.message);
+        setNotice(err.code);
         setSession({ status: 'anonymous' });
       });
     return () => {
@@ -28,7 +29,7 @@ export default function App() {
       setSession(await logout());
       setNotice('');
     } catch (err) {
-      setNotice(err.message);
+      setNotice(err.code);
     }
   }
 
@@ -40,31 +41,16 @@ export default function App() {
   if (!session) return <main className="page" aria-busy="true" />;
 
   if (session.status === 'authenticated') {
-    const endSession = (message) => {
-      setNotice(message);
+    const endSession = (code) => {
+      setNotice(code);
       setSession({ status: 'anonymous' });
     };
-    return (
-      <div className="app">
-        <TopBar
-          username={session.username}
-          onLogout={handleLogout}
-          onSessionEnded={endSession}
-          connectionChange={connectionChange}
-        />
-        <main className="content">
-          <ErrorMessage>{notice}</ErrorMessage>
-          <DeclarationsTable
-            onSessionEnded={endSession}
-            onConnectionChange={() => setConnectionChange((times) => times + 1)}
-          />
-        </main>
-      </div>
-    );
+    return <SignedIn username={session.username} notice={notice} onLogout={handleLogout} onSessionEnded={endSession} />;
   }
 
   return (
     <main className="page">
+      <LanguageChoice />
       <section className="card">
         <h1 className="brand">
           <img className="brand-icon" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
@@ -76,7 +62,53 @@ export default function App() {
   );
 }
 
+function SignedIn({ username, notice, onLogout, onSessionEnded }) {
+  const t = useTexts();
+  const [tab, setTab] = useState('declarations');
+  const { sync, askAgain } = useSync(onSessionEnded);
+
+  return (
+    <div className="app">
+      <TopBar
+        username={username}
+        app2do={sync?.app2do}
+        askAgain={askAgain}
+        onLogout={onLogout}
+        onSessionEnded={onSessionEnded}
+      />
+      <Tabs
+        label={t.tabs.label}
+        tabs={[
+          { value: 'declarations', label: t.tabs.declarations },
+          { value: 'invoicing', label: t.tabs.invoicing },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      <main className="content">
+        <ErrorMessage code={notice} />
+        {/* Hidden rather than removed, so it keeps its search and page. */}
+        <TabPanel name="declarations" shown={tab}>
+          <DeclarationsTable allSync={sync} onSessionEnded={onSessionEnded} />
+        </TabPanel>
+        <TabPanel name="invoicing" shown={tab}>
+          <p>{t.invoicingEmpty}</p>
+        </TabPanel>
+      </main>
+    </div>
+  );
+}
+
+function TabPanel({ name, shown, children }) {
+  return (
+    <div className="panel" role="tabpanel" id={`panel-${name}`} aria-labelledby={`tab-${name}`} hidden={name !== shown}>
+      {children}
+    </div>
+  );
+}
+
 function LoginForm({ onSession, notice }) {
+  const { login: texts } = useTexts();
   const { error, pending, submit } = useSubmit(onSession);
 
   function handleSubmit(event) {
@@ -87,17 +119,17 @@ function LoginForm({ onSession, notice }) {
 
   return (
     <form onSubmit={handleSubmit}>
-      <p>Sign in with your Bullet account.</p>
+      <p>{texts.intro}</p>
       <label>
-        User name
+        {texts.username}
         <input name="username" autoComplete="username" autoCapitalize="none" required autoFocus />
       </label>
       <label>
-        Password
+        {texts.password}
         <input name="password" type="password" autoComplete="current-password" required />
       </label>
-      <ErrorMessage>{error || notice}</ErrorMessage>
-      <button disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
+      <ErrorMessage code={error || notice} />
+      <button disabled={pending}>{pending ? texts.pending : texts.submit}</button>
     </form>
   );
 }
@@ -112,19 +144,11 @@ function useSubmit(onSession) {
     try {
       onSession(await action());
     } catch (err) {
-      setError(err.message);
+      setError(err.code);
     } finally {
       setPending(false);
     }
   }
 
   return { error, pending, submit };
-}
-
-function ErrorMessage({ children }) {
-  return children ? (
-    <p className="error" role="alert">
-      {children}
-    </p>
-  ) : null;
 }

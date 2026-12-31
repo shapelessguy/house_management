@@ -329,6 +329,77 @@ test('switches the mode with only the flag App2Do expects', async () => {
   assert.deepEqual((await setMode({ mode: 'real', confirmReal: true })).data, { mode: 'real' });
 });
 
+test('the regular check follows the mode App2Do is in, without extra requests', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'bullet-mode-'));
+  const { request, signIn, sync } = await startBullet({ directory });
+  t.after(async () => {
+    await sync.stop();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const cookie = await signIn();
+  const state = async () => (await request('/api/sync', { cookie })).data.app2do;
+  const reaches = async (wanted) => {
+    let last;
+    for (let i = 0; i < 300; i += 1) {
+      last = await state();
+      if (last.mode === wanted) return last;
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    return assert.fail(`${JSON.stringify(last)} instead of ${wanted}`);
+  };
+  assert.deepEqual(await state(), { status: 'disconnected', mode: null, checkedAt: null });
+
+  declarations = [{ BT_ID: 1, BT_DT_AGG: '2026-02-01 08:00:00.123' }];
+  sync.start();
+  const real = await reaches('real');
+  assert.equal(real.status, 'connected');
+  assert.ok(Date.now() - Date.parse(real.checkedAt) < 5000);
+
+  // Somebody switches it on App2Do's own page.
+  otherData = 0;
+  await reaches('virtual');
+  otherData = 'odd';
+  await reaches('unknown');
+  otherData = 1;
+  await reaches('real');
+  // Only the sign-in, the user info and the lists: the mode has no request of its own.
+  assert.ok(calls.every(({ method, body }) => method !== 'GetUserCredentialSingleWin' || body.strPath === ''));
+
+  // Switched in Bullet: known at once.
+  await request('/api/app2do/mode', { method: 'PUT', body: { mode: 'virtual' }, cookie });
+  assert.equal((await state()).mode, 'virtual');
+
+  // Without fresh checks the last answer does not count for long.
+  await sync.stop();
+  await new Promise((done) => setTimeout(done, 100));
+  assert.equal((await state()).mode, null);
+
+  await request('/api/app2do/disconnect', { body: {}, cookie });
+  assert.deepEqual(await state(), { status: 'disconnected', mode: null, checkedAt: null });
+});
+
+test('a mode that cannot be read is unknown, and an old answer never replaces a newer one', async () => {
+  const answers = [];
+  const fake = {
+    login: async () => ({ token: 't', cookie: '', otpRequired: false }),
+    getMode: () => new Promise((resolve, reject) => answers.push({ resolve, reject })),
+  };
+  const connection = createApp2DoConnection({ app2do: fake, username: 'a', password: 'b' });
+  await connection.connect();
+  const older = connection.getMode();
+  const newer = connection.getMode();
+  answers[1].resolve('real');
+  await newer;
+  answers[0].resolve('virtual');
+  await older;
+  assert.equal(connection.lastMode(1000).mode, 'real');
+
+  const failing = connection.getMode();
+  answers[2].reject(new Error('down'));
+  await assert.rejects(failing);
+  assert.equal(connection.lastMode(1000).mode, 'unknown');
+});
+
 test('refuses real mode without confirmation, and invalid modes', async () => {
   const { setMode } = await startConnected();
   for (const body of [{ mode: 'real' }, { mode: 'real', confirmReal: 'true' }]) {
