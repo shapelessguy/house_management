@@ -84,11 +84,12 @@ mode by itself.
 ## Tabs and languages
 
 The page has a tab for the declarations and one for invoicing ("Fatturazioni"). There one picks import or
-export, a sender or recipient and a month, and sees all real declarations accepted then. Companies are told
+export, one or more senders or recipients and a month, and sees all real declarations accepted then. Companies are told
 apart by their id in App2Do, since their names are spelled in several ways. The browser remembers the choices.
 The `+` of a declaration puts it in the selected group, and a click on the rest opens a window with all its data.
 At the right the declarations go into groups with a price per declaration, item or container; one is in a
-single group at most. The groups are shared by all Bullet users and kept in `data/invoicing-groups.json`.
+single group at most. A group belongs to its list and month and may mix companies; it shows up with any of
+them. The groups are shared by all Bullet users and kept in `data/invoicing-groups.json`.
 **That file is not in git and cannot be downloaded again: include it in the backups.**
 The flag at the top right switches between Italian (the default) and English, and the browser remembers
 the choice. The gear beside the row colours picks the table's columns, also remembered by the browser;

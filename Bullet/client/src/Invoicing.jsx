@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { addEntry, addGroup, findByParty, getParties, removeEntry, removeGroup, updateGroup } from './api.js';
+import { addEntry, addGroup, findByParties, getParties, removeEntry, removeGroup, updateGroup } from './api.js';
 import { nameOf, showDate, showNumber } from './format.js';
 import Groups, { toneOf } from './Groups.jsx';
 import { KINDS } from './kinds.js';
@@ -12,7 +12,8 @@ import { useGroups } from './useGroups.js';
 
 const ROLES = [{ value: 'sender' }, { value: 'recipient' }];
 const CHOICE_KEY = 'bullet-invoicing';
-// `parties` holds the last company of each list and role: { 'import recipient': name }.
+const MAX_PARTIES = 30; // as on the server
+// `parties` holds the last companies of each list and role: { 'import recipient': [name] }.
 const DEFAULT_CHOICE = { kind: 'import', role: 'recipient', month: null, parties: {} };
 
 function rememberedChoice() {
@@ -22,7 +23,10 @@ function rememberedChoice() {
       kind: KINDS.some(({ value }) => value === kind) ? kind : DEFAULT_CHOICE.kind,
       role: ROLES.some(({ value }) => value === role) ? role : DEFAULT_CHOICE.role,
       month: /^\d{4}-\d\d$/.test(month) ? month : null,
-      parties: parties && typeof parties === 'object' ? parties : {},
+      // At first there was a single name for each.
+      parties: Object.fromEntries(
+        Object.entries(parties ?? {}).map(([key, names]) => [key, [names].flat().filter((name) => typeof name === 'string')]),
+      ),
     };
   } catch {
     return DEFAULT_CHOICE;
@@ -57,7 +61,7 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
   const texts = t.invoicing;
   const [choice, setChoice] = useState(rememberedChoice);
   const { kind, role, month } = choice;
-  const party = choice.parties[`${kind} ${role}`]; // undefined until chosen
+  const chosen = choice.parties[`${kind} ${role}`] ?? [];
 
   // A newer copy of the list on the server. Kept while the answer is missing, as on a hidden page.
   const [version, setVersion] = useState(null);
@@ -67,15 +71,17 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
   }, [syncedAt]);
 
   const list = useAnswer(getParties, { kind, role }, version, onSessionEnded);
-  const ready = party !== undefined && month !== null;
-  const selection = ready ? { kind, role, party, month } : null;
-  const found = useAnswer(findByParty, selection, version, onSessionEnded);
-  const { groups, taken, error: groupError, change } = useGroups(selection, shown, onSessionEnded);
+  const ready = chosen.length > 0 && month !== null;
+  const selection = ready ? { kind, role, parties: chosen, month } : null;
+  const found = useAnswer(findByParties, selection, version, onSessionEnded);
+  const { groups, others, taken, error: groupError, change } = useGroups(selection, shown, onSessionEnded);
   const [activeId, setActiveId] = useState(null);
   const [message, setMessage] = useState('');
   const [openId, setOpenId] = useState(null); // the declaration shown in full
   const active = groups?.find(({ id }) => id === activeId) ?? groups?.at(-1);
   const rows = useMemo(() => new Map((found.data?.rows ?? []).map((row) => [row.id, row])), [found.data]);
+  // The groups may also hold declarations of companies that are not chosen now.
+  const groupedRows = useMemo(() => new Map([...others.map((row) => [row.id, row]), ...rows]), [others, rows]);
   const free = groups && [...rows.keys()].filter((id) => !taken[id] && !groups.some(({ entries }) => entries.includes(id))).length;
 
   const selectionKey = JSON.stringify(selection);
@@ -85,9 +91,7 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
   function whyLocked(id) {
     const other = groups?.find((group) => group !== active && group.entries.includes(id));
     if (other) return t.groups.inOther(nameOf(rows.get(id)), other.number);
-    if (!taken[id]) return null;
-    const { number, party: name, month: when } = taken[id];
-    return t.groups.inOtherSelection(nameOf(rows.get(id)), number, name || texts.noName, showMonth(when, t.locale));
+    return taken[id] ? t.groups.inOtherMonth(nameOf(rows.get(id)), showMonth(taken[id].month, t.locale)) : null;
   }
 
   function toggle(id) {
@@ -108,24 +112,24 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
     setChoice(next);
     remember(CHOICE_KEY, JSON.stringify(next));
   }
-  const chooseParty = (name) => choose({ parties: { ...choice.parties, [`${kind} ${role}`]: name } });
+  const chooseParties = (names) => choose({ parties: { ...choice.parties, [`${kind} ${role}`]: names } });
 
-  // Its most common spelling may have changed since it was chosen.
-  const currentName = found.data?.party;
+  // Their most common spellings may have changed since they were chosen.
+  const currentNames = found.data?.parties;
   useEffect(() => {
-    if (currentName !== undefined && currentName !== party) chooseParty(currentName);
-  }, [currentName]);
+    if (currentNames && currentNames.join('\n') !== chosen.join('\n')) chooseParties(currentNames);
+  }, [currentNames]);
 
   const parties = list.data?.parties;
   const months = useMemo(() => {
     if (!parties) return null;
-    const chosen = parties.find(({ name }) => name === party);
+    const counted = parties.filter(({ name }) => chosen.includes(name));
     const total = {};
-    for (const one of chosen ? [chosen] : parties) {
+    for (const one of counted.length > 0 ? counted : parties) {
       for (const [name, count] of Object.entries(one.months)) total[name] = (total[name] ?? 0) + count;
     }
     return total;
-  }, [parties, party]);
+  }, [parties, choice]);
   // The same years for every company, so the table keeps its size.
   const years = useMemo(
     () => [...new Set((parties ?? []).flatMap((one) => Object.keys(one.months).map((name) => name.slice(0, 4))))].sort().reverse(),
@@ -159,9 +163,10 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
         <PartyChoice
           key={`${kind} ${role}`}
           parties={parties ?? []}
-          value={party}
+          chosen={chosen}
           placeholder={texts.chooseParty[role]}
-          onChange={chooseParty}
+          summary={texts.parties[role]}
+          onChange={chooseParties}
         />
         {months && years.length > 0 && (
           <MonthChoice years={years} months={months} value={month} onChange={(next) => choose({ month: next })} />
@@ -193,6 +198,7 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
             whyLocked={whyLocked}
             onToggle={toggle}
             onOpen={setOpenId}
+            role={chosen.length > 1 ? role : null}
           />
         )}
       </section>
@@ -200,7 +206,7 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
         <Groups
           key={`groups ${selectionKey}`}
           groups={groups}
-          rows={rows}
+          rows={groupedRows}
           active={active}
           onPick={setActiveId}
           onOpen={setOpenId}
@@ -214,61 +220,87 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
   );
 }
 
-function PartyChoice({ parties, value, placeholder, onChange }) {
+/** Any number of companies, chosen from a list with a search. */
+function PartyChoice({ parties, chosen, placeholder, summary, onChange }) {
   const { invoicing: texts } = useTexts();
-  const [search, setSearch] = useState('');
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const matching = parties.filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)));
-  const show = (name) => name || texts.noName;
+  const names = chosen.map((name) => name || texts.noName);
+  const shown = names.length === 0 ? placeholder : names.length === 1 ? names[0] : `${summary(names.length)}: ${names.join(', ')}`;
 
   return (
     <Popover
       className="party-choice"
       label={placeholder}
-      button={{ title: value === undefined ? placeholder : show(value) }}
+      button={{ title: names.length > 1 ? names.join('\n') : shown }}
       icon={
         <>
-          <span className="party-name">{value === undefined ? placeholder : show(value)}</span>
+          <span className="party-name">{shown}</span>
           <svg className="chevron" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 9l6 6 6-6" />
           </svg>
         </>
       }
     >
-      {(close) => {
-        const pick = (name) => {
-          onChange(name);
-          setSearch('');
-          close();
-        };
-        return (
-          <>
-            <input
-              type="search"
-              aria-label={placeholder}
-              placeholder={texts.searchParty}
-              autoFocus
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' || matching.length === 0) return;
-                event.preventDefault(); // or it would also press the button that gets the focus back
-                pick(matching[0].name);
-              }}
-            />
-            <div className="party-list">
-              {matching.map(({ name, months }) => (
-                <button key={name} type="button" className="quiet" aria-pressed={name === value} onClick={() => pick(name)}>
-                  <span className="party-name">{show(name)}</span>
-                  <span className="hint">{showNumber(Object.values(months).reduce((sum, count) => sum + count, 0))}</span>
-                </button>
-              ))}
-              {matching.length === 0 && <p>{texts.noParty}</p>}
-            </div>
-          </>
-        );
-      }}
+      {() => <PartyList parties={parties} chosen={chosen} label={placeholder} onChange={onChange} />}
     </Popover>
+  );
+}
+
+function PartyList({ parties, chosen, label, onChange }) {
+  const { invoicing: texts } = useTexts();
+  const [search, setSearch] = useState('');
+  // The ones chosen when the list opened come first. They stay in place while it is open.
+  const [first] = useState(chosen);
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const matching = [
+    ...parties.filter(({ name }) => first.includes(name)),
+    ...parties.filter(({ name }) => !first.includes(name)),
+  ].filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)));
+  const full = chosen.length >= MAX_PARTIES;
+
+  function toggle(name) {
+    if (chosen.includes(name)) onChange(chosen.filter((other) => other !== name));
+    else if (!full) onChange([...chosen, name]);
+  }
+
+  return (
+    <>
+      <input
+        type="search"
+        aria-label={label}
+        placeholder={texts.searchParty}
+        autoFocus
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || words.length === 0 || matching.length === 0) return;
+          toggle(matching[0].name);
+          setSearch('');
+        }}
+      />
+      <div className="party-list">
+        {matching.map(({ name, months }) => (
+          <label key={name}>
+            <input
+              type="checkbox"
+              checked={chosen.includes(name)}
+              disabled={full && !chosen.includes(name)}
+              onChange={() => toggle(name)}
+            />
+            <span className="party-name" title={name}>
+              {name || texts.noName}
+            </span>
+            <span className="hint">{showNumber(Object.values(months).reduce((sum, count) => sum + count, 0))}</span>
+          </label>
+        ))}
+        {matching.length === 0 && <p>{texts.noParty}</p>}
+      </div>
+      {full && <p className="hint">{texts.maxParties(MAX_PARTIES)}</p>}
+      {chosen.length > 0 && (
+        <button type="button" className="quiet party-clear" onClick={() => onChange([])}>
+          {texts.clearParties(chosen.length)}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -323,8 +355,8 @@ function MonthChoice({ years, months, value, onChange }) {
   );
 }
 
-/** The box puts a declaration in the active group or takes it out; the rest opens it. */
-function Entries({ rows, groups, active, whyLocked, onToggle, onOpen }) {
+/** The box puts a declaration in the active group or takes it out; the rest opens it. `role`: also names that company. */
+function Entries({ role, rows, groups, active, whyLocked, onToggle, onOpen }) {
   const { invoicing: texts, groups: groupTexts } = useTexts();
   return (
     <ul className="entries" aria-label={texts.choices}>
@@ -364,6 +396,13 @@ function Entries({ rows, groups, active, whyLocked, onToggle, onOpen }) {
                     {row.id} · {showDate(row.acceptedOn)}
                   </span>
                 </span>
+                {role && (
+                  <span className="entry-line hint">
+                    <span className="party-name" title={row[role]}>
+                      {row[role] || texts.noName}
+                    </span>
+                  </span>
+                )}
               </span>
             </button>
           </li>

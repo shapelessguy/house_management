@@ -9,7 +9,7 @@ import {
 } from './connection.js';
 import { COLUMN_NAMES, NoDownloadError, PARTY_ROLES } from './declarationsTable.js';
 import { DownloadRunningError } from './declarationsDownload.js';
-import { InvoicingError, MAX_PRICE_CENTS, UNITS } from './invoicing.js';
+import { InvoicingError, MAX_PARTIES, MAX_PRICE_CENTS, UNITS } from './invoicing.js';
 import { openapi } from './openapi.js';
 import { SESSION_TTL_MS } from './sessions.js';
 
@@ -188,28 +188,32 @@ export function createApp({
     res.json(await declarations.getParties({ kind, role }));
   });
 
-  /** The company, list and month being invoiced, or null when it is not valid. */
-  function readSelection({ kind, role, party, month } = {}) {
+  /** The list, companies and month being invoiced, or null when it is not valid. */
+  function readSelection({ kind, role, parties, month } = {}) {
     const valid =
       KINDS.includes(kind) &&
       PARTY_ROLES.includes(role) &&
-      typeof party === 'string' &&
-      party.length <= 500 &&
+      Array.isArray(parties) &&
+      parties.length >= 1 &&
+      parties.length <= MAX_PARTIES &&
+      parties.every((name) => typeof name === 'string' && name.length <= 500) &&
       typeof month === 'string' &&
       /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
-    return valid ? { kind, role, party, month } : null;
+    return valid ? { kind, role, parties, month } : null;
   }
+  // In an address, `party` is there once for each company.
+  const readSelectionQuery = ({ party = [], ...query }) => readSelection({ ...query, parties: [party].flat() });
 
   app.get('/api/invoicing/declarations', async (req, res) => {
     if (!req.session) return res.status(401).json({ error: 'login_required' });
-    const selection = readSelection(req.query);
+    const selection = readSelectionQuery(req.query);
     if (!selection) return res.status(400).json({ error: 'invalid_query' });
-    res.json(await declarations.findByParty(selection));
+    res.json(await declarations.findByParties(selection));
   });
 
   app.get('/api/invoicing/groups', async (req, res) => {
     if (!req.session) return res.status(401).json({ error: 'login_required' });
-    const selection = readSelection(req.query);
+    const selection = readSelectionQuery(req.query);
     if (!selection) return res.status(400).json({ error: 'invalid_query' });
     res.json(await invoicing.getGroups(selection));
   });

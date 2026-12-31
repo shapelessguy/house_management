@@ -52,11 +52,15 @@ export const downloadDeclarations = (kind, mode) => request('/app2do/declaration
 /** For invoicing, `role` is 'sender' or 'recipient': { parties: [{ name, months: { '2026-12': 5 } }] }. */
 export const getParties = (query) => request(`/invoicing/parties?${new URLSearchParams(query)}`);
 
-/** All declarations of a party in a month: { party, month, rows }. */
-export const findByParty = (query) => request(`/invoicing/declarations?${new URLSearchParams(query)}`);
+/** A selection { kind, role, parties, month } in an address: `party` once for each company. */
+const inAddress = ({ parties, ...rest }) =>
+  new URLSearchParams([...Object.entries(rest), ...parties.map((name) => ['party', name])]);
 
-/** Groups of a selection { kind, role, party, month }: { groups, taken }, see the API docs. */
-export const getGroups = (selection) => request(`/invoicing/groups?${new URLSearchParams(selection)}`);
+/** All declarations of a selection: { parties, month, rows }. */
+export const findByParties = (selection) => request(`/invoicing/declarations?${inAddress(selection)}`);
+
+/** Groups of a selection: { groups, others, taken }, see the API docs. */
+export const getGroups = (selection) => request(`/invoicing/groups?${inAddress(selection)}`);
 export const addGroup = (selection) => request('/invoicing/groups', selection);
 /** `values`: { priceCents, unit }, or one of them. */
 export const updateGroup = (id, values) => request(`/invoicing/groups/${id}`, values, 'PATCH');

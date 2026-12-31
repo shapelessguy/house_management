@@ -867,22 +867,23 @@ test('keeps invoicing groups, with each declaration in one of them at most', asy
   const row = (id, name, day = '2025-12-10') => ({ BT_ID: id, BT_C8A: name, BT_C8_AT_ID: 7, BT_C2A: 'Sender', BT_C2_AT_ID: 1, BT_DAACC: `${day} 00:00:00.0` });
   await writeFile(
     path.join(directory, 'import-declarations_real_2026-01-02T10-00-00.json'),
-    JSON.stringify([row(1, 'ACME SRL'), row(2, 'ACME SRL'), row(3, 'ACME S.R.L.'), row(4, 'ACME SRL', '2026-01-01')]),
+    JSON.stringify([row(1, 'ACME SRL'), row(2, 'ACME SRL'), row(3, 'ACME S.R.L.'), row(4, 'ACME SRL', '2026-01-01'), { ...row(5, 'OTHER SPA'), BT_C8_AT_ID: 8 }]),
   );
   const url = '/api/invoicing/groups';
-  const mine = { kind: 'import', role: 'recipient', party: 'ACME SRL', month: '2025-12' };
-  const bySender = { ...mine, role: 'sender', party: 'Sender' };
+  const mine = { kind: 'import', role: 'recipient', parties: ['ACME SRL'], month: '2025-12' };
+  const bySender = { ...mine, role: 'sender', parties: ['Sender'] };
   const send = (method, address, body = {}) => request(url + address, { method, body, cookie });
-  const get = async (selection = mine) => (await request(`${url}?${new URLSearchParams(selection)}`, { cookie })).data;
+  const inAddress = ({ parties, ...rest }) => new URLSearchParams([...Object.entries(rest), ...parties.map((name) => ['party', name])]);
+  const get = async (selection = mine) => (await request(`${url}?${inAddress(selection)}`, { cookie })).data;
 
   for (const [method, address] of [['POST', ''], ['PATCH', '/1'], ['DELETE', '/1'], ['PUT', '/1/entries/1'], ['DELETE', '/1/entries/1']]) {
     assert.equal((await request(url + address, { method, body: {} })).status, 401);
   }
   assert.equal((await request(url)).status, 401);
-  assert.deepEqual(await get(), { groups: [], taken: {} });
+  assert.deepEqual(await get(), { groups: [], others: [], taken: {} });
 
   const first = (await send('POST', '', mine)).data.id;
-  const second = (await send('POST', '', { ...mine, party: 'ACME S.R.L.' })).data.id; // the same company
+  const second = (await send('POST', '', { ...mine, parties: ['ACME S.R.L.'] })).data.id; // the same company
   await send('PATCH', `/${first}`, { priceCents: 1250 });
   await send('PATCH', `/${first}`, { unit: 'item' });
   // At once from two groups: one of them gets it.
@@ -896,6 +897,7 @@ test('keeps invoicing groups, with each declaration in one of them at most', asy
       { id: first, number: 1, priceCents: 1250, unit: 'item', entries: [1] },
       { id: second, number: 2, priceCents: null, unit: 'declaration', entries: [3] },
     ],
+    others: [],
     taken: {},
   });
 
@@ -903,12 +905,29 @@ test('keeps invoicing groups, with each declaration in one of them at most', asy
   const other = (await send('POST', '', bySender)).data.id;
   assert.equal((await send('PUT', `/${other}/entries/1`)).data.error, 'entry_taken');
   await send('PUT', `/${other}/entries/2`);
-  assert.deepEqual((await get()).taken, { 2: { number: 1, role: 'sender', party: 'Sender', month: '2025-12' } });
-  assert.deepEqual(Object.keys((await get(bySender)).taken), ['1', '3']);
+  // Every group that holds one of the declarations is there, from either side.
+  assert.deepEqual((await get()).groups.map(({ id, number }) => [id, number]), [[first, 1], [second, 2], [other, 3]]);
+  assert.deepEqual((await get(bySender)).groups, (await get()).groups);
+
+  // Several companies: a group may hold declarations of all of them, and is complete from each.
+  const spa = { ...mine, parties: ['OTHER SPA'] };
+  const both2 = { ...mine, parties: ['OTHER SPA', 'ACME S.R.L.', 'ACME SRL'] };
+  const list = (await request(`/api/invoicing/declarations?${inAddress(both2)}`, { cookie })).data;
+  assert.deepEqual(list.parties, ['OTHER SPA', 'ACME SRL']);
+  assert.deepEqual(list.rows.map(({ id }) => id), [5, 3, 2, 1]);
+  assert.deepEqual((await get(spa)).groups, []);
+  await send('PUT', `/${first}/entries/5`);
+  assert.deepEqual((await get(spa)).groups.map(({ number, entries }) => [number, entries]), [[1, [1, 5]]]);
+  assert.deepEqual((await get(spa)).others.map(({ id }) => id), [1]);
+  assert.deepEqual((await get(both2)).others, []);
+  await send('DELETE', `/${first}/entries/5`);
+  for (const parties of [[], Array(31).fill('A'), 'ACME SRL', [1]]) {
+    assert.equal((await send('POST', '', { ...mine, parties })).data.error, 'invalid_query');
+  }
 
   // Of another month, unknown, or no number.
   for (const entry of ['4', '99', 'x']) {
-    assert.equal((await send('PUT', `/${first}/entries/${entry}`)).data.error, 'entry_not_in_selection');
+    assert.equal((await send('PUT', `/${first}/entries/${entry}`)).data.error, 'entry_not_in_month');
   }
   for (const wrong of [{ priceCents: -1 }, { priceCents: 1.5 }, { priceCents: '5' }, { priceCents: 1e9 }, { unit: 'kilo' }]) {
     assert.equal((await send('PATCH', `/${first}`, wrong)).data.error, 'invalid_group');
@@ -918,7 +937,7 @@ test('keeps invoicing groups, with each declaration in one of them at most', asy
 
   // Kept over a restart.
   const again = await startBullet({ directory });
-  const kept = await again.request(`${url}?${new URLSearchParams(mine)}`, { cookie: await again.signIn() });
+  const kept = await again.request(`${url}?${inAddress(mine)}`, { cookie: await again.signIn() });
   assert.deepEqual(kept.data, await get());
 
   // Taken out, or its group removed: free again.
@@ -926,8 +945,24 @@ test('keeps invoicing groups, with each declaration in one of them at most', asy
   assert.equal((await send('PUT', `/${second}/entries/1`)).status, 200);
   await send('DELETE', `/${second}`);
   assert.equal((await send('PUT', `/${first}/entries/3`)).status, 200);
-  assert.deepEqual((await get()).groups.map(({ number, entries }) => [number, entries]), [[1, [3]]]);
+  assert.deepEqual((await get()).groups.map(({ number, entries }) => [number, entries]), [[1, [3]], [2, [2]]]);
   assert.equal(calls.length, 0);
+});
+
+test('still reads the groups of a single company', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'bullet-groups-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const file = path.join(directory, 'groups.json');
+  const old = { id: 4, number: 3, kind: 'import', role: 'sender', party: 'A', month: '2025-12', priceCents: 5, unit: 'item', entries: [9] };
+  await writeFile(file, JSON.stringify({ nextId: 5, groups: [old] }));
+  const declarations = { findByParties: async () => ({ rows: [{ id: 9 }], spellings: ['A'] }), getRows: async () => [] };
+  const invoicing = createInvoicing({ file, declarations });
+  const selection = { kind: 'import', role: 'sender', parties: ['A'], month: '2025-12' };
+  const expected = { id: 4, number: 1, priceCents: 5, unit: 'item', entries: [9] };
+  assert.deepEqual((await invoicing.getGroups(selection)).groups, [expected]);
+  assert.deepEqual(await invoicing.addGroup(selection), { id: 5 });
+  const again = createInvoicing({ file, declarations });
+  assert.deepEqual((await again.getGroups(selection)).groups[0], expected);
 });
 
 test('never overwrites a groups file it cannot read', async (t) => {
@@ -935,8 +970,8 @@ test('never overwrites a groups file it cannot read', async (t) => {
   t.after(() => rm(directory, { recursive: true }));
   const file = path.join(directory, 'groups.json');
   await writeFile(file, '{ broken');
-  const invoicing = createInvoicing({ file, declarations: { findByParty: async () => ({ rows: [], spellings: ['A'] }) } });
-  await assert.rejects(invoicing.addGroup({ kind: 'import', role: 'sender', party: 'A', month: '2025-12' }));
+  const invoicing = createInvoicing({ file, declarations: { findByParties: async () => ({ rows: [], spellings: ['A'] }) } });
+  await assert.rejects(invoicing.addGroup({ kind: 'import', role: 'sender', parties: ['A'], month: '2025-12' }));
   assert.equal(await readFile(file, 'utf8'), '{ broken');
 });
 

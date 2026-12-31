@@ -2,6 +2,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 
 export const UNITS = ['declaration', 'item', 'container'];
 export const MAX_PRICE_CENTS = 999_999_999;
+export const MAX_PARTIES = 30; // in one selection
 
 /** A change that cannot be made; `code` is what the page gets. */
 export class InvoicingError extends Error {
@@ -14,8 +15,9 @@ export class InvoicingError extends Error {
 
 /**
  * Groups of declarations with one price per unit, for all Bullet users, kept in one JSON file.
- * A group belongs to a selection: { kind, role, party, month }. A declaration is in one group at
- * most, whichever selection that belongs to, so that nothing is invoiced twice.
+ * A group belongs to a list and a month, and remembers for which companies it was made:
+ * { kind, month, role, parties }. It may hold declarations of any company. A declaration is in one
+ * group at most, so that nothing is invoiced twice.
  */
 export function createInvoicing({ file, declarations }) {
   let saved = null; // a promise of { nextId, groups }, read once
@@ -23,7 +25,12 @@ export function createInvoicing({ file, declarations }) {
 
   async function read() {
     try {
-      return JSON.parse(await readFile(file, 'utf8'));
+      const { nextId, groups } = JSON.parse(await readFile(file, 'utf8'));
+      // At first a group was made for a single `party`, and had a `number` of its own.
+      return {
+        nextId,
+        groups: groups.map(({ party, number, ...group }) => ({ ...group, parties: group.parties ?? [party] })),
+      };
     } catch (err) {
       // An unreadable file is an error: starting afresh would overwrite it.
       if (err.code !== 'ENOENT') throw err;
@@ -61,48 +68,45 @@ export function createInvoicing({ file, declarations }) {
     return group;
   }
 
-  /** The groups of a selection. The company may have been saved under another of its spellings. */
-  const groupsOf = ({ groups }, { kind, role, month }, spellings) =>
-    groups.filter(
-      (group) => group.kind === kind && group.role === role && group.month === month && spellings.includes(group.party),
-    );
-
   return {
-    /** `taken`: declarations of the selection that are in a group of another one, by id. */
+    /**
+     * The groups of a selection { kind, role, parties, month }: those made for one of its companies,
+     * and those that hold one of its declarations. Numbered from 1, as they are only told apart there.
+     * `others`: the rows of their declarations that are not in the selection.
+     * `taken`: declarations of the selection that are in a group of another month, by id.
+     */
     async getGroups(selection) {
-      const { rows, spellings } = await declarations.findByParty(selection);
+      const { kind, role, month } = selection;
+      const { rows, spellings } = await declarations.findByParties(selection);
       const state = await load();
-      const groups = groupsOf(state, selection, spellings);
       const shown = new Set(rows.map(({ id }) => id));
+      const groups = state.groups.filter(
+        (group) =>
+          group.kind === kind &&
+          group.month === month &&
+          ((group.role === role && group.parties.some((name) => spellings.includes(name))) ||
+            group.entries.some((id) => shown.has(id))),
+      );
       const taken = {};
       for (const group of state.groups) {
         if (groups.includes(group)) continue;
-        const { number, role, party, month } = group;
-        for (const id of group.entries) if (shown.has(id)) taken[id] = { number, role, party, month };
+        for (const id of group.entries) if (shown.has(id)) taken[id] = { month: group.month };
       }
-      return { groups: groups.map(({ id, number, priceCents, unit, entries }) => ({ id, number, priceCents, unit, entries })), taken };
+      const elsewhere = groups.flatMap(({ entries }) => entries).filter((id) => !shown.has(id));
+      return {
+        groups: groups.map(({ id, priceCents, unit, entries }, i) => ({ id, number: i + 1, priceCents, unit, entries })),
+        others: await declarations.getRows(kind, elsewhere),
+        taken,
+      };
     },
 
-    async addGroup({ kind, role, party, month }) {
-      const { spellings } = await declarations.findByParty({ kind, role, party, month });
-      return change((state) => {
-        const numbers = groupsOf(state, { kind, role, month }, spellings).map(({ number }) => number);
-        const group = {
-          id: state.nextId,
-          number: Math.max(0, ...numbers) + 1,
-          kind,
-          role,
-          party,
-          month,
-          priceCents: null,
-          unit: UNITS[0],
-          entries: [],
-        };
+    addGroup: ({ kind, role, parties, month }) =>
+      change((state) => {
+        const group = { id: state.nextId, kind, role, parties, month, priceCents: null, unit: UNITS[0], entries: [] };
         state.nextId += 1;
         state.groups.push(group);
         return { id: group.id };
-      });
-    },
+      }),
 
     /** `values`: { priceCents, unit }, or one of them. */
     updateGroup: (id, values) =>
@@ -122,8 +126,8 @@ export function createInvoicing({ file, declarations }) {
         const owner = state.groups.find(({ entries }) => entries.includes(entry));
         if (owner === group) return;
         if (owner) throw new InvoicingError('entry_taken', 409);
-        const { rows } = await declarations.findByParty(group);
-        if (!rows.some((row) => row.id === entry)) throw new InvoicingError('entry_not_in_selection', 400);
+        const [row] = await declarations.getRows(group.kind, [entry]);
+        if (!row?.acceptedOn.startsWith(group.month)) throw new InvoicingError('entry_not_in_month', 400);
         group.entries.push(entry);
       }),
 

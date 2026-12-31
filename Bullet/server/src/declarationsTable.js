@@ -172,14 +172,28 @@ export function createDeclarationsTable({ directory }) {
     };
   }
 
-  /** All real declarations one company had accepted in a month ('2026-12'), newest first. */
-  async function findByParty({ kind, role, party, month }) {
+  /** All real declarations some companies had accepted in a month ('2026-12'), newest first. */
+  async function findByParties({ kind, role, parties: wanted, month }) {
     const { downloadedAt, parties } = await loadParties(kind, role);
     // Any of its spellings will do: the most common one may change.
-    const found = parties.get(party) ?? [...parties.values()].find(({ names }) => names.has(party));
-    const rows = (found?.entries ?? []).map(({ row }) => row).filter(({ acceptedOn }) => acceptedOn.startsWith(month));
+    const find = (name) => parties.get(name) ?? [...parties.values()].find(({ names }) => names.has(name));
+    const found = new Map(wanted.map((name) => [find(name)?.name ?? name, find(name)]));
+    const companies = [...found.values()].filter(Boolean);
+    const rows = companies
+      .flatMap(({ entries }) => entries)
+      .map(({ row }) => row)
+      .filter(({ acceptedOn }) => acceptedOn.startsWith(month));
     rows.sort((a, b) => compare(a.acceptedOn, b.acceptedOn, 'desc') || b.id - a.id);
-    return { downloadedAt, party: found?.name ?? party, spellings: found ? [...found.names] : [party], month, rows };
+    const spellings = [...wanted, ...companies.flatMap(({ names }) => [...names])];
+    return { downloadedAt, parties: [...found.keys()], spellings: [...new Set(spellings)], month, rows };
+  }
+
+  /** The rows of some real declarations; those that are not in the list are left out. */
+  async function getRows(kind, ids) {
+    const wanted = new Set(ids);
+    if (wanted.size === 0) return [];
+    const entries = await (await loadNewest(kind, 'real')).entries;
+    return entries.map(({ row }) => row).filter(({ id }) => wanted.has(id));
   }
 
   /** Everything about one declaration, or null: { row, raw }. `raw` has App2Do's own fields that are not empty. */
@@ -236,7 +250,7 @@ export function createDeclarationsTable({ directory }) {
     };
   }
 
-  return { findDeclarations, getDeclaration, getParties, findByParty };
+  return { findDeclarations, getDeclaration, getParties, findByParties, getRows };
 }
 
 /** Name -> { name, names, entries }. A company goes by its most common spelling. */

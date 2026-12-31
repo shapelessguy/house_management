@@ -4,6 +4,7 @@ import { ErrorMessage, LanguageChoice, useTexts } from './language.jsx';
 import Popover from './Popover.jsx';
 import Tooltip from './Tooltip.jsx';
 
+const APP2DO_PAGE = 'https://www.app2do.it/App2Do/';
 const MODES = ['real', 'virtual'];
 
 // Icon: a power switch.
@@ -56,11 +57,19 @@ export default function TopBar({ username, app2do, askAgain, onLogout, onSession
         </strong>
 
         <div className="connection" role="group" aria-label={texts.connectionGroup}>
-          <span className="connection-state" role="status" title={connectionText}>
+          <a
+            className="connection-state"
+            href={APP2DO_PAGE}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`${connectionText}. ${texts.openApp2Do}`}
+          >
             <span className={`dot ${DOTS[connection] ?? 'dot-wait'}`} aria-hidden="true" />
-            {connected ? 'App2Do' : connectionText}
-            {connected && <span className="visually-hidden">: {texts.connection.connected}</span>}
-          </span>
+            <span role="status">
+              {connected ? 'App2Do' : connectionText}
+              {connected && <span className="visually-hidden">: {texts.connection.connected}</span>}
+            </span>
+          </a>
           {connection === 'disconnected' && (
             <button type="button" disabled={pending} onClick={() => run(connect)}>
               {texts.connect}

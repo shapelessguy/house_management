@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { getGroups } from './api.js';
 
+const NONE = []; // always the same one, so that nothing is worked out again
 const ASK_EVERY_MS = 5000; // others may be working on the same groups
 
 /**
- * The groups of a `selection`, or of none when it is null: { groups, taken, error, change }.
+ * The groups of a `selection`, or of none when it is null: { groups, others, taken, error, change }.
  * `groups` is null until they are there. `change` runs a request, resolves to its answer (or to
  * undefined after an error) and shows the new groups by then.
  */
@@ -62,5 +63,5 @@ export function useGroups(selection, shown, onSessionEnded) {
   }
 
   const data = key && answer.key === key ? answer.data : null;
-  return { groups: data?.groups ?? null, taken: data?.taken ?? {}, error, change };
+  return { groups: data?.groups ?? null, others: data?.others ?? NONE, taken: data?.taken ?? {}, error, change };
 }

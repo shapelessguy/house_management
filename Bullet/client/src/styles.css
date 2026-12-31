@@ -229,7 +229,15 @@ button.danger {
   gap: 0.5rem;
   min-height: 2rem;
   padding: 0 0.75rem;
+  border-radius: 5px;
+  color: inherit;
   font-weight: 600;
+  text-decoration: none;
+}
+
+.connection-state:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  text-decoration: underline;
 }
 
 .topbar .connection button,
@@ -856,7 +864,7 @@ th input {
   padding: 0.5rem;
 }
 
-.party-choice input {
+.party-choice input[type='search'] {
   min-height: 2rem;
   margin: 0 0 0.375rem;
 }
@@ -866,25 +874,36 @@ th input {
   overflow: auto;
 }
 
-.content .party-list button {
+.party-list label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  width: 100%;
   min-height: 1.875rem;
+  margin: 0;
   padding: 0 0.5rem;
-  border: 0;
+  border-radius: 6px;
   font-size: 0.875rem;
   font-weight: 400;
-  text-align: left;
+  cursor: pointer;
 }
 
-.content .party-list button:hover {
+.party-list label:hover,
+.party-list label:focus-within {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
-.party-list button[aria-pressed='true'] {
-  color: var(--accent);
+.party-list input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.content .party-clear {
+  width: 100%;
+  margin-top: 0.5rem;
 }
 
 .months {

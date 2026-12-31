@@ -1,4 +1,4 @@
-import { MAX_PRICE_CENTS, UNITS } from './invoicing.js';
+import { MAX_PARTIES, MAX_PRICE_CENTS, UNITS } from './invoicing.js';
 import { COLUMN_NAMES, DETAIL_NAMES } from './declarationsTable.js';
 
 const json = (schema) => ({ 'application/json': { schema } });
@@ -28,12 +28,19 @@ const modeResponse = (description) => ({ description, content: json(ref('Mode'))
 const selection = {
   kind: { type: 'string', enum: ['import', 'export'] },
   role: { type: 'string', enum: ['sender', 'recipient'] },
-  party: { type: 'string', maxLength: 500 },
+  parties: { type: 'array', items: { type: 'string', maxLength: 500 }, minItems: 1, maxItems: MAX_PARTIES, description: 'Any spelling of their names' },
   month: { type: 'string', example: '2026-12' },
 };
+// In an address: `party` once for each company.
+const selectionQuery = Object.entries(selection).map(([name, schema]) => ({
+  name: name === 'parties' ? 'party' : name,
+  in: 'query',
+  required: true,
+  schema,
+}));
 const groupFields = {
   id: { type: 'integer' },
-  number: { type: 'integer', description: 'As shown on the page' },
+  number: { type: 'integer', description: 'Its place among the groups of this answer' },
   priceCents: { type: 'integer', nullable: true, minimum: 0, maximum: MAX_PRICE_CENTS, description: 'Price per unit, in euro cents' },
   unit: { type: 'string', enum: UNITS },
   entries: { type: 'array', items: { type: 'integer' }, description: 'Declaration ids' },
@@ -329,14 +336,9 @@ export const openapi = {
     '/api/invoicing/declarations': {
       get: {
         tags: ['Data'],
-        summary: 'All real declarations of one company accepted in one month, newest first',
+        summary: 'All real declarations of some companies accepted in one month, newest first',
         security: session,
-        parameters: [
-          { name: 'kind', in: 'query', required: true, schema: { type: 'string', enum: ['import', 'export'] } },
-          { name: 'role', in: 'query', required: true, schema: { type: 'string', enum: ['sender', 'recipient'] } },
-          { name: 'party', in: 'query', required: true, schema: { type: 'string', maxLength: 500 }, description: 'Any spelling of its name' },
-          { name: 'month', in: 'query', required: true, schema: { type: 'string', example: '2026-12' } },
-        ],
+        parameters: selectionQuery,
         responses: {
           200: {
             description: 'The declarations, with the same fields as in `/api/declarations`',
@@ -344,7 +346,7 @@ export const openapi = {
               type: 'object',
               properties: {
                 downloadedAt: { type: 'string', format: 'date-time' },
-                party: { type: 'string', description: 'Its most common spelling' },
+                parties: { type: 'array', items: { type: 'string' }, description: 'By their most common spelling' },
                 spellings: { type: 'array', items: { type: 'string' } },
                 month: { type: 'string' },
                 rows: { type: 'array', items: { type: 'object' } },
@@ -360,22 +362,23 @@ export const openapi = {
     '/api/invoicing/groups': {
       get: {
         tags: ['Invoicing'],
-        summary: 'The groups of a company and month',
+        summary: 'The groups of some companies in a month',
         security: session,
-        parameters: Object.entries(selection).map(([name, schema]) => ({ name, in: 'query', required: true, schema })),
+        parameters: selectionQuery,
         responses: {
           200: {
-            description: 'Its groups, and which of its declarations are in a group of another selection',
+            description: 'The groups made for these companies or holding one of their declarations',
             content: json({
               type: 'object',
               properties: {
                 groups: { type: 'array', items: ref('InvoicingGroup') },
+                others: { type: 'array', items: { type: 'object' }, description: 'Declarations in these groups that are of other companies' },
                 taken: {
                   type: 'object',
-                  description: 'By declaration id',
+                  description: 'Declarations that are in a group of another month, by id',
                   additionalProperties: {
                     type: 'object',
-                    properties: { number: { type: 'integer' }, role: selection.role, party: selection.party, month: selection.month },
+                    properties: { month: selection.month },
                   },
                 },
               },
@@ -435,7 +438,7 @@ export const openapi = {
         parameters: [pathId('id'), pathId('entry')],
         responses: {
           200: done,
-          400: errorResponse("Not a declaration of the group's company and month", 'entry_not_in_selection'),
+          400: errorResponse("Not a declaration of the group's list and month", 'entry_not_in_month'),
           401: loginRequired,
           404: noGroup,
           409: errorResponse('It is in another group', 'entry_taken'),
