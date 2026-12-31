@@ -814,3 +814,472 @@ th input {
   background: #a52a2a;
   color: #ffffff;
 }
+
+/* Invoicing: the choices in a column at the left, and below them what they find. */
+.invoicing {
+  flex: 1;
+  display: flex;
+  gap: 1.25rem;
+  min-height: 0;
+}
+
+.invoicing-choice {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  width: min(100%, 26rem);
+  min-height: 0;
+}
+
+.content .party-choice > button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0 0.625rem;
+  text-align: left;
+}
+
+.party-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-choice .popover-panel {
+  top: calc(100% + 0.25rem);
+  right: 0;
+  left: 0;
+  padding: 0.5rem;
+}
+
+.party-choice input {
+  min-height: 2rem;
+  margin: 0 0 0.375rem;
+}
+
+.party-list {
+  max-height: 45vh;
+  overflow: auto;
+}
+
+.content .party-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 1.875rem;
+  padding: 0 0.5rem;
+  border: 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: left;
+}
+
+.content .party-list button:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.party-list button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.months {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.75rem;
+}
+
+.months th,
+.months td {
+  padding: 1px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+}
+
+.months th {
+  font-weight: 400;
+}
+
+.content .months button {
+  width: 100%;
+  min-height: 1.625rem;
+  padding: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: inherit;
+}
+
+.content .months button:disabled {
+  background: transparent;
+}
+
+.content .months button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.entries {
+  flex: 0 1 auto;
+  min-height: 8rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  background: var(--card);
+  list-style: none;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.entries li {
+  display: flex;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
+}
+
+.content .entries button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+
+.content .entries .entry-toggle {
+  flex: none;
+  padding-right: 0;
+}
+
+.content .entries button:hover,
+.entries .entry-mine {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.entry-elsewhere {
+  color: color-mix(in srgb, var(--text) 60%, transparent);
+}
+
+.content .entries .entry-locked,
+.content .entries .entry-locked:hover {
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.entries button:focus-visible {
+  outline-offset: -2px;
+}
+
+.entry-group {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.entry-group[class*='tone-'] {
+  border-color: transparent;
+}
+
+.entry-texts {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry-outcome {
+  flex: none;
+  width: 0.375rem;
+}
+
+.entry-line {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.entry-line.hint {
+  font-size: 0.75rem;
+}
+
+.entry-amount {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* A group keeps its colour in the list and on its card. */
+.tone-0 {
+  background: light-dark(#d9d5fb, #40388f);
+}
+
+.tone-1 {
+  background: light-dark(#b9e8d8, #0c5a49);
+}
+
+.tone-2 {
+  background: light-dark(#f8cdbd, #7f3418);
+}
+
+.tone-3 {
+  background: light-dark(#f5c8d8, #7d2c49);
+}
+
+.tone-4 {
+  background: light-dark(#c0dbf6, #11508f);
+}
+
+.tone-5 {
+  background: light-dark(#f8d797, #6d4206);
+}
+
+.groups {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 48rem;
+  min-height: 0;
+}
+
+.group-cards {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-height: 0;
+  overflow: auto;
+}
+
+.group-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 2px solid color-mix(in srgb, var(--border) 50%, transparent);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.group-card-active {
+  border-color: var(--accent);
+}
+
+.content .group-name,
+.content .chips button {
+  color: var(--text);
+}
+
+.content .group-name {
+  min-height: 2rem;
+}
+
+.group-card .price {
+  width: 7rem;
+  min-height: 2rem;
+  margin: 0;
+  text-align: right;
+}
+
+.group-card .price[aria-invalid='true'] {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.group-card select {
+  min-height: 2rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+
+.copy-result {
+  margin-left: auto;
+}
+
+.content .group-copy {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+}
+
+.content .group-remove {
+  min-height: 2rem;
+  padding: 0 0.625rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.chip {
+  display: flex;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.content .chips button {
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.content .chips button:last-child {
+  padding-left: 0.125rem;
+}
+
+.content .chips button:hover {
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+}
+
+.chips button:focus-visible {
+  outline-offset: -2px;
+}
+
+.chip-missing {
+  border: 1px dashed var(--error);
+  text-decoration: line-through;
+}
+
+.group-sum,
+.groups-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.groups-total {
+  margin-top: 0.625rem;
+  padding: 0.5rem 0.875rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.125rem;
+}
+
+.warning {
+  color: var(--time);
+}
+
+@media (max-width: 50rem) {
+  .invoicing {
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .entries {
+    max-height: 40vh;
+  }
+
+  .groups,
+  .group-cards {
+    flex: none;
+  }
+}
+
+/* A click on a declaration opens it, so its text can't be selected there; in the window it can. */
+.table-scroll tbody,
+.entries,
+.chips {
+  user-select: none;
+}
+
+.table-scroll tbody tr {
+  cursor: pointer;
+}
+
+.table-scroll tbody tr:hover {
+  filter: brightness(1.12);
+}
+
+.table-scroll tbody tr:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.details {
+  width: min(56rem, calc(100vw - 2rem));
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.details-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 4rem);
+}
+
+.details header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.details header h2 {
+  margin: 0;
+}
+
+.details header button {
+  margin-left: auto;
+}
+
+.details-outcome {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.details-scroll {
+  min-height: 0;
+  padding: 0.75rem 1rem 1rem;
+  overflow: auto;
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+}
+
+.details dt {
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+  font-size: 0.8125rem;
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.details summary {
+  margin: 1.25rem 0 0.75rem;
+  cursor: pointer;
+}

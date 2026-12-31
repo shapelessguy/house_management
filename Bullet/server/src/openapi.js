@@ -1,4 +1,5 @@
-import { COLUMN_NAMES } from './declarationsTable.js';
+import { MAX_PRICE_CENTS, UNITS } from './invoicing.js';
+import { COLUMN_NAMES, DETAIL_NAMES } from './declarationsTable.js';
 
 const json = (schema) => ({ 'application/json': { schema } });
 const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
@@ -23,6 +24,24 @@ const session = [{ session: [] }];
 const notConnected = errorResponse('Not connected to App2Do: call connect first', 'app2do_not_connected');
 const modeResponse = (description) => ({ description, content: json(ref('Mode')) });
 
+// What is being invoiced.
+const selection = {
+  kind: { type: 'string', enum: ['import', 'export'] },
+  role: { type: 'string', enum: ['sender', 'recipient'] },
+  party: { type: 'string', maxLength: 500 },
+  month: { type: 'string', example: '2026-12' },
+};
+const groupFields = {
+  id: { type: 'integer' },
+  number: { type: 'integer', description: 'As shown on the page' },
+  priceCents: { type: 'integer', nullable: true, minimum: 0, maximum: MAX_PRICE_CENTS, description: 'Price per unit, in euro cents' },
+  unit: { type: 'string', enum: UNITS },
+  entries: { type: 'array', items: { type: 'integer' }, description: 'Declaration ids' },
+};
+const pathId = (name) => ({ name, in: 'path', required: true, schema: { type: 'integer' } });
+const noGroup = errorResponse('No such group', 'group_not_found');
+const done = { description: 'Done', content: json({ type: 'object', properties: { ok: { type: 'boolean' } } }) };
+
 export const openapi = {
   openapi: '3.0.3',
   info: {
@@ -38,6 +57,7 @@ export const openapi = {
     { name: 'Session', description: 'Bullet users' },
     { name: 'App2Do', description: "The server's shared App2Do connection" },
     { name: 'Data', description: 'Downloaded data; never contacts App2Do' },
+    { name: 'Invoicing', description: 'Groups of declarations with a price per unit; never contacts App2Do' },
     { name: 'Docs' },
   ],
   paths: {
@@ -239,6 +259,196 @@ export const openapi = {
         },
       },
     },
+    '/api/declarations/{id}': {
+      get: {
+        tags: ['Data'],
+        summary: 'Everything about one downloaded declaration',
+        security: session,
+        parameters: [
+          pathId('id'),
+          { name: 'kind', in: 'query', schema: { type: 'string', enum: ['import', 'export'], default: 'import' } },
+          { name: 'mode', in: 'query', schema: { type: 'string', enum: ['virtual', 'real'], default: 'real' } },
+        ],
+        responses: {
+          200: {
+            description: 'The declaration',
+            content: json({
+              type: 'object',
+              properties: {
+                row: { type: 'object', description: `As in \`/api/declarations\`, and also: ${DETAIL_NAMES.join(', ')}` },
+                raw: {
+                  type: 'object',
+                  description: "App2Do's own fields that are not empty",
+                  additionalProperties: { type: 'string' },
+                },
+              },
+            }),
+          },
+          400: errorResponse('Invalid parameters', 'invalid_query'),
+          401: loginRequired,
+          404: errorResponse('No such declaration, or its list has not been downloaded yet', 'declaration_not_found', 'no_download'),
+        },
+      },
+    },
+    '/api/invoicing/parties': {
+      get: {
+        tags: ['Data'],
+        summary: 'The companies of the real declarations, with their number per month',
+        description: "Companies are told apart by their id in App2Do and named by their most common spelling.",
+        security: session,
+        parameters: [
+          { name: 'kind', in: 'query', required: true, schema: { type: 'string', enum: ['import', 'export'] } },
+          { name: 'role', in: 'query', required: true, schema: { type: 'string', enum: ['sender', 'recipient'] } },
+        ],
+        responses: {
+          200: {
+            description: 'Companies by name',
+            content: json({
+              type: 'object',
+              properties: {
+                downloadedAt: { type: 'string', format: 'date-time' },
+                parties: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: { type: 'string', description: 'Empty for declarations without one' },
+                      months: { type: 'object', additionalProperties: { type: 'integer' }, example: { '2026-12': 5 } },
+                    },
+                  },
+                },
+              },
+            }),
+          },
+          400: errorResponse('Invalid parameters', 'invalid_query'),
+          401: loginRequired,
+          404: errorResponse('This list has not been downloaded yet', 'no_download'),
+        },
+      },
+    },
+    '/api/invoicing/declarations': {
+      get: {
+        tags: ['Data'],
+        summary: 'All real declarations of one company accepted in one month, newest first',
+        security: session,
+        parameters: [
+          { name: 'kind', in: 'query', required: true, schema: { type: 'string', enum: ['import', 'export'] } },
+          { name: 'role', in: 'query', required: true, schema: { type: 'string', enum: ['sender', 'recipient'] } },
+          { name: 'party', in: 'query', required: true, schema: { type: 'string', maxLength: 500 }, description: 'Any spelling of its name' },
+          { name: 'month', in: 'query', required: true, schema: { type: 'string', example: '2026-12' } },
+        ],
+        responses: {
+          200: {
+            description: 'The declarations, with the same fields as in `/api/declarations`',
+            content: json({
+              type: 'object',
+              properties: {
+                downloadedAt: { type: 'string', format: 'date-time' },
+                party: { type: 'string', description: 'Its most common spelling' },
+                spellings: { type: 'array', items: { type: 'string' } },
+                month: { type: 'string' },
+                rows: { type: 'array', items: { type: 'object' } },
+              },
+            }),
+          },
+          400: errorResponse('Invalid parameters', 'invalid_query'),
+          401: loginRequired,
+          404: errorResponse('This list has not been downloaded yet', 'no_download'),
+        },
+      },
+    },
+    '/api/invoicing/groups': {
+      get: {
+        tags: ['Invoicing'],
+        summary: 'The groups of a company and month',
+        security: session,
+        parameters: Object.entries(selection).map(([name, schema]) => ({ name, in: 'query', required: true, schema })),
+        responses: {
+          200: {
+            description: 'Its groups, and which of its declarations are in a group of another selection',
+            content: json({
+              type: 'object',
+              properties: {
+                groups: { type: 'array', items: ref('InvoicingGroup') },
+                taken: {
+                  type: 'object',
+                  description: 'By declaration id',
+                  additionalProperties: {
+                    type: 'object',
+                    properties: { number: { type: 'integer' }, role: selection.role, party: selection.party, month: selection.month },
+                  },
+                },
+              },
+            }),
+          },
+          400: errorResponse('Invalid parameters', 'invalid_query'),
+          401: loginRequired,
+          404: errorResponse('This list has not been downloaded yet', 'no_download'),
+        },
+      },
+      post: {
+        tags: ['Invoicing'],
+        summary: 'Add an empty group',
+        security: session,
+        requestBody: {
+          required: true,
+          content: json({ type: 'object', required: Object.keys(selection), properties: selection }),
+        },
+        responses: {
+          200: { description: 'Its id', content: json({ type: 'object', properties: { id: { type: 'integer' } } }) },
+          400: errorResponse('Invalid parameters', 'invalid_query'),
+          401: loginRequired,
+          404: errorResponse('This list has not been downloaded yet', 'no_download'),
+        },
+      },
+    },
+    '/api/invoicing/groups/{id}': {
+      patch: {
+        tags: ['Invoicing'],
+        summary: 'Set the price or the unit of a group',
+        security: session,
+        parameters: [pathId('id')],
+        requestBody: {
+          required: true,
+          content: json({ type: 'object', properties: { priceCents: groupFields.priceCents, unit: groupFields.unit } }),
+        },
+        responses: {
+          200: done,
+          400: errorResponse('Invalid price or unit', 'invalid_group'),
+          401: loginRequired,
+          404: noGroup,
+        },
+      },
+      delete: {
+        tags: ['Invoicing'],
+        summary: 'Remove a group; its declarations are free again',
+        security: session,
+        parameters: [pathId('id')],
+        responses: { 200: done, 401: loginRequired, 404: noGroup },
+      },
+    },
+    '/api/invoicing/groups/{id}/entries/{entry}': {
+      put: {
+        tags: ['Invoicing'],
+        summary: 'Put a declaration in a group',
+        security: session,
+        parameters: [pathId('id'), pathId('entry')],
+        responses: {
+          200: done,
+          400: errorResponse("Not a declaration of the group's company and month", 'entry_not_in_selection'),
+          401: loginRequired,
+          404: noGroup,
+          409: errorResponse('It is in another group', 'entry_taken'),
+        },
+      },
+      delete: {
+        tags: ['Invoicing'],
+        summary: 'Take a declaration out of a group',
+        security: session,
+        parameters: [pathId('id'), pathId('entry')],
+        responses: { 200: done, 401: loginRequired, 404: noGroup },
+      },
+    },
     '/api/sync': {
       get: {
         tags: ['Data'],
@@ -341,6 +551,7 @@ export const openapi = {
           downloadedAt: { type: 'string', format: 'date-time', nullable: true, description: 'Age of our copy' },
         },
       },
+      InvoicingGroup: { type: 'object', properties: groupFields },
       Download: {
         type: 'object',
         properties: {

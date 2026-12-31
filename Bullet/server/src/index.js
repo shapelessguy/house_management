@@ -1,9 +1,11 @@
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { createApp2DoClient } from './app2do.js';
 import { createApp2DoConnection } from './connection.js';
 import { createDeclarationsDownloader } from './declarationsDownload.js';
 import { createDeclarationsTable } from './declarationsTable.js';
+import { createInvoicing } from './invoicing.js';
 import { createSessionStore } from './sessions.js';
 import { createSync } from './sync.js';
 import { createCyanHouseUsers, createDevelopmentUsers } from './users.js';
@@ -27,12 +29,14 @@ const dataDirectory = fileURLToPath(new URL('../../data', import.meta.url));
 
 const downloads = createDeclarationsDownloader({ connection, directory: dataDirectory });
 const sync = createSync({ connection, downloads });
+const declarations = createDeclarationsTable({ directory: dataDirectory });
 
 const app = createApp({
   connection,
   downloadDeclarations: downloads.download,
   sync,
-  findDeclarations: createDeclarationsTable({ directory: dataDirectory }),
+  declarations,
+  invoicing: createInvoicing({ file: path.join(dataDirectory, 'invoicing-groups.json'), declarations }),
   authenticate,
   sessions: createSessionStore(),
   secureCookies: production,

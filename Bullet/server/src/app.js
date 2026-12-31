@@ -7,8 +7,9 @@ import {
   App2DoNotConnectedError,
   App2DoRejectedError,
 } from './connection.js';
-import { COLUMN_NAMES, NoDownloadError } from './declarationsTable.js';
+import { COLUMN_NAMES, NoDownloadError, PARTY_ROLES } from './declarationsTable.js';
 import { DownloadRunningError } from './declarationsDownload.js';
+import { InvoicingError, MAX_PRICE_CENTS, UNITS } from './invoicing.js';
 import { openapi } from './openapi.js';
 import { SESSION_TTL_MS } from './sessions.js';
 
@@ -19,7 +20,8 @@ const MODES = ['virtual', 'real'];
 export function createApp({
   connection,
   downloadDeclarations,
-  findDeclarations,
+  declarations,
+  invoicing,
   sync,
   authenticate,
   sessions,
@@ -157,7 +159,7 @@ export function createApp({
       /^[1-9]\d{0,2}$/.test(pageSize);
     if (!valid) return res.status(400).json({ error: 'invalid_query' });
     res.json(
-      await findDeclarations({
+      await declarations.findDeclarations({
         kind,
         mode,
         search,
@@ -168,6 +170,90 @@ export function createApp({
         pageSize: Number(pageSize),
       }),
     );
+  });
+
+  app.get('/api/declarations/:id', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    const { kind = 'import', mode = 'real' } = req.query;
+    if (!KINDS.includes(kind) || !MODES.includes(mode)) return res.status(400).json({ error: 'invalid_query' });
+    const found = await declarations.getDeclaration({ kind, mode, id: Number(req.params.id) });
+    if (!found) return res.status(404).json({ error: 'declaration_not_found' });
+    res.json(found);
+  });
+
+  app.get('/api/invoicing/parties', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    const { kind, role } = req.query;
+    if (!KINDS.includes(kind) || !PARTY_ROLES.includes(role)) return res.status(400).json({ error: 'invalid_query' });
+    res.json(await declarations.getParties({ kind, role }));
+  });
+
+  /** The company, list and month being invoiced, or null when it is not valid. */
+  function readSelection({ kind, role, party, month } = {}) {
+    const valid =
+      KINDS.includes(kind) &&
+      PARTY_ROLES.includes(role) &&
+      typeof party === 'string' &&
+      party.length <= 500 &&
+      typeof month === 'string' &&
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+    return valid ? { kind, role, party, month } : null;
+  }
+
+  app.get('/api/invoicing/declarations', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    const selection = readSelection(req.query);
+    if (!selection) return res.status(400).json({ error: 'invalid_query' });
+    res.json(await declarations.findByParty(selection));
+  });
+
+  app.get('/api/invoicing/groups', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    const selection = readSelection(req.query);
+    if (!selection) return res.status(400).json({ error: 'invalid_query' });
+    res.json(await invoicing.getGroups(selection));
+  });
+
+  app.post('/api/invoicing/groups', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    const selection = readSelection(req.body);
+    if (!selection) return res.status(400).json({ error: 'invalid_query' });
+    res.json(await invoicing.addGroup(selection));
+  });
+
+  app.patch('/api/invoicing/groups/:id', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    const { priceCents, unit } = req.body ?? {};
+    const validPrice =
+      priceCents === undefined ||
+      priceCents === null ||
+      (Number.isInteger(priceCents) && priceCents >= 0 && priceCents <= MAX_PRICE_CENTS);
+    if (!validPrice || (unit !== undefined && !UNITS.includes(unit))) {
+      return res.status(400).json({ error: 'invalid_group' });
+    }
+    await invoicing.updateGroup(Number(req.params.id), {
+      ...(priceCents !== undefined && { priceCents }),
+      ...(unit !== undefined && { unit }),
+    });
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/invoicing/groups/:id', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    await invoicing.removeGroup(Number(req.params.id));
+    res.json({ ok: true });
+  });
+
+  app.put('/api/invoicing/groups/:id/entries/:entry', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    await invoicing.addEntry(Number(req.params.id), Number(req.params.entry));
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/invoicing/groups/:id/entries/:entry', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    await invoicing.removeEntry(Number(req.params.id), Number(req.params.entry));
+    res.json({ ok: true });
   });
 
   // Open pages ask this every few seconds, which also keeps the checks frequent.
@@ -196,6 +282,9 @@ export function createApp({
     if (err instanceof App2DoModeNotChangedError) {
       console.error(err.message);
       return res.status(502).json({ error: 'mode_not_changed' });
+    }
+    if (err instanceof InvoicingError) {
+      return res.status(err.status).json({ error: err.code });
     }
     if (err instanceof NoDownloadError) {
       return res.status(404).json({ error: 'no_download' });

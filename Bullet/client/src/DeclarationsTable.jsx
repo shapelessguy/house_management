@@ -2,17 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { downloadDeclarations, findDeclarations } from './api.js';
 import ColumnChoice from './ColumnChoice.jsx';
 import { ErrorMessage, useTexts } from './language.jsx';
+import { COLUMNS, showValue } from './columns.js';
+import Details from './Details.jsx';
+import { showNumber } from './format.js';
+import { KINDS } from './kinds.js';
 import { recall, remember } from './remember.js';
+import Switch from './Switch.jsx';
 import Tooltip from './Tooltip.jsx';
 
 const PAGE_SIZES = [100, 250, 500];
 const SEARCH_DELAY_MS = 250;
 
-// Icons: an arrow into a tray, and one out of it.
-const KINDS = [
-  { value: 'import', icon: 'M12 3v11M7 9.5l5 5 5-5M4 15v5h16v-5' },
-  { value: 'export', icon: 'M12 15V4M7 8.5l5-5 5 5M4 15v5h16v-5' },
-];
 // Icons: a customs building, and a laboratory flask.
 const MODES = [
   { value: 'real', icon: 'M3 9l9-6 9 6H3zM5 12v6M10 12v6M14 12v6M19 12v6M3 21h18' },
@@ -30,33 +30,6 @@ const STATE_ICONS = {
 };
 
 const showTime = (time) => new Date(time).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
-const showDate = (value) => value.split('-').reverse().join('/');
-const italianNumber = new Intl.NumberFormat('it-IT', { useGrouping: 'always' });
-const showNumber = (value) => italianNumber.format(value);
-
-// Headings as in App2Do, so both lists are easy to compare.
-const COLUMNS = [
-  { name: 'id', label: 'Id pratica' },
-  { name: 'status', label: 'Stato' },
-  { name: 'outcome', label: 'Esito' },
-  { name: 'acceptedOn', label: 'Data accettazione', show: showDate },
-  { name: 'mrn', label: 'MRN' },
-  { name: 'dossier', label: 'Dossier' },
-  { name: 'name', label: 'Denominazione' },
-  { name: 'sender', label: 'Speditore', wide: true },
-  { name: 'recipient', label: 'Destinatario', wide: true },
-  { name: 'originCountry', label: 'Paese sped.' },
-  { name: 'destinationCountry', label: 'Paese dest.' },
-  { name: 'procedure', label: 'Regime' },
-  { name: 'items', label: 'Articoli', show: showNumber },
-  { name: 'packages', label: 'Colli', show: showNumber },
-  { name: 'grossMass', label: 'Massa lorda', show: showNumber },
-  { name: 'currency', label: 'Valuta' },
-  { name: 'invoiceAmount', label: 'Importo fattura', show: showNumber },
-  { name: 'tariffCodes', label: 'Voci doganali', wide: true },
-  { name: 'containers', label: 'Contenitori', wide: true },
-  { name: 'updatedOn', label: 'Ultima modifica', show: showDate },
-];
 
 // The browser remembers the hidden columns, so that one added later shows up by itself.
 const HIDDEN_COLUMNS_KEY = 'bullet-hidden-columns';
@@ -95,6 +68,7 @@ export default function DeclarationsTable({ allSync, onSessionEnded }) {
     page: 1,
     pageSize: PAGE_SIZES[0],
   });
+  const [openId, setOpenId] = useState(null); // the declaration shown in full
   const [hidden, setHidden] = useState(rememberedHiddenColumns);
   const columns = COLUMNS.filter(({ name }) => !hidden.includes(name));
   const scroller = useRef(null);
@@ -362,10 +336,16 @@ export default function DeclarationsTable({ allSync, onSessionEnded }) {
                 </thead>
                 <tbody>
                   {result.rows.map((row) => (
-                    <tr key={row.id} className={`outcome-${row.outcomeKey}`}>
-                      {columns.map(({ name, show, wide }) => {
-                        const value = row[name];
-                        const shown = value === null || value === '' ? '' : show ? show(value) : value;
+                    <tr
+                      key={row.id}
+                      className={`outcome-${row.outcomeKey}`}
+                      tabIndex={0}
+                      onClick={() => setOpenId(row.id)}
+                      onKeyDown={(event) => event.key === 'Enter' && setOpenId(row.id)}
+                    >
+                      {columns.map((column) => {
+                        const { name, show, wide } = column;
+                        const shown = showValue(column, row);
                         return (
                           <td
                             key={name}
@@ -380,6 +360,15 @@ export default function DeclarationsTable({ allSync, onSessionEnded }) {
                   ))}
                 </tbody>
               </table>
+              {openId !== null && (
+                <Details
+                  kind={result.kind}
+                  mode={result.mode}
+                  id={openId}
+                  onClose={() => setOpenId(null)}
+                  onSessionEnded={onSessionEnded}
+                />
+              )}
               {result.rows.length === 0 && <p className="no-rows">{texts.noRows}</p>}
             </div>
           </div>
@@ -474,27 +463,5 @@ function StateIcon({ kind, label, detail }) {
         {label}
       </span>
     </Tooltip>
-  );
-}
-
-/** Joined buttons of which exactly one is chosen. */
-function Switch({ label, options, names, shortNames, value, onChange }) {
-  return (
-    <div className="switch" role="group" aria-label={label}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={option.value === value}
-          title={names[option.value]}
-          onClick={() => option.value !== value && onChange(option.value)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d={option.icon} />
-          </svg>
-          {shortNames[option.value]}
-        </button>
-      ))}
-    </div>
   );
 }

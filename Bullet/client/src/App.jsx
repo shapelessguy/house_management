@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getSession, login, logout } from './api.js';
 import DeclarationsTable from './DeclarationsTable.jsx';
+import Invoicing from './Invoicing.jsx';
 import { ErrorMessage, LanguageChoice, useTexts } from './language.jsx';
 import Tabs from './Tabs.jsx';
 import TopBar from './TopBar.jsx';
@@ -92,7 +93,7 @@ function SignedIn({ username, notice, onLogout, onSessionEnded }) {
           <DeclarationsTable allSync={sync} onSessionEnded={onSessionEnded} />
         </TabPanel>
         <TabPanel name="invoicing" shown={tab}>
-          <p>{t.invoicingEmpty}</p>
+          <Invoicing shown={tab === 'invoicing'} allSync={sync} onSessionEnded={onSessionEnded} />
         </TabPanel>
       </main>
     </div>

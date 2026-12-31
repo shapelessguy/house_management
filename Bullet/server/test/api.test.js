@@ -11,6 +11,7 @@ import { App2DoMethodBlockedError, createApp2DoClient } from '../src/app2do.js';
 import { createApp2DoConnection } from '../src/connection.js';
 import { createDeclarationsTable } from '../src/declarationsTable.js';
 import { createDeclarationsDownloader, toCsv } from '../src/declarationsDownload.js';
+import { createInvoicing } from '../src/invoicing.js';
 import { openapi } from '../src/openapi.js';
 import { createSessionStore } from '../src/sessions.js';
 import { createSync } from '../src/sync.js';
@@ -118,11 +119,13 @@ async function startBullet({ username = 'account', password = 'service-password'
     updateSize: 3,
   });
   const sync = createSync({ connection, downloads, intervalMs: 20, idleMs: 300, idleIntervalMs: 600 });
+  const declarationsTable = createDeclarationsTable({ directory });
   const app = createApp({
     connection,
     downloadDeclarations: downloads.download,
     sync,
-    findDeclarations: createDeclarationsTable({ directory }),
+    declarations: declarationsTable,
+    invoicing: createInvoicing({ file: path.join(directory, 'invoicing-groups.json'), declarations: declarationsTable }),
     authenticate,
     basePath,
     sessions: createSessionStore(),
@@ -810,6 +813,155 @@ test('searches the newest downloaded file without contacting App2Do', async (t) 
   assert.equal(calls.length, 0);
 });
 
+test('finds the declarations of a company and month for invoicing, whatever its spelling', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'bullet-invoicing-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const { request, signIn } = await startBullet({ directory });
+  const cookie = await signIn();
+  const get = (what, query) => request(`/api/invoicing/${what}?${new URLSearchParams(query)}`, { cookie });
+  const row = (id, name, partyId, day) => ({ BT_ID: id, BT_C8A: name, BT_C8_AT_ID: partyId, BT_C2A: 'Sender', BT_DAACC: `${day} 00:00:00.0` });
+  await writeFile(
+    path.join(directory, 'import-declarations_real_2026-01-02T10-00-00.json'),
+    JSON.stringify([
+      row(1, 'ACME SRL', 7, '2025-12-31'),
+      row(2, 'ACME S.R.L.', 7, '2025-12-01'),
+      row(3, 'ACME SRL', 7, '2026-01-01'),
+      row(4, 'ACME SRL', 8, '2025-12-31'), // the same name under another id
+      row(5, 'ACME SRL HOLDING', 9, '2025-12-05'),
+      row(6, '', '', '2025-12-05'),
+    ]),
+  );
+  await writeFile(path.join(directory, 'import-declarations_virtual_2026-01-03T10-00-00.json'), JSON.stringify([row(9, 'ACME SRL', 7, '2025-12-31')]));
+
+  for (const what of ['parties', 'declarations']) {
+    assert.equal((await request(`/api/invoicing/${what}`)).status, 401);
+  }
+  assert.deepEqual((await get('parties', { kind: 'import', role: 'recipient' })).data.parties, [
+    { name: 'ACME SRL', months: { '2025-12': 3, '2026-01': 1 } },
+    { name: 'ACME SRL HOLDING', months: { '2025-12': 1 } },
+    { name: '', months: { '2025-12': 1 } },
+  ]);
+  const ids = async (query) =>
+    (await get('declarations', { kind: 'import', role: 'recipient', month: '2025-12', ...query })).data.rows.map(({ id }) => id);
+  assert.deepEqual(await ids({ party: 'ACME SRL' }), [4, 1, 2]);
+  assert.deepEqual(await ids({ party: 'ACME S.R.L.' }), [4, 1, 2]);
+  assert.deepEqual(await ids({ party: 'ACME SRL', month: '2026-01' }), [3]);
+  assert.deepEqual(await ids({ party: '' }), [6]);
+  assert.deepEqual(await ids({ party: 'acme' }), []);
+  assert.deepEqual(await ids({ party: 'Sender', role: 'sender', month: '2026-01' }), [3]);
+
+  assert.equal((await get('parties', { kind: 'export', role: 'sender' })).data.error, 'no_download');
+  assert.equal((await get('parties', { kind: 'import', role: 'constructor' })).data.error, 'invalid_query');
+  const valid = { kind: 'import', role: 'sender', party: 'Sender', month: '2026-01' };
+  for (const wrong of [{ kind: 'x' }, { role: 'x' }, { month: '2026-13' }, { month: '2026' }, { party: 'a'.repeat(501) }]) {
+    assert.equal((await get('declarations', { ...valid, ...wrong })).data.error, 'invalid_query');
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('keeps invoicing groups, with each declaration in one of them at most', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'bullet-groups-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const { request, signIn } = await startBullet({ directory });
+  const cookie = await signIn();
+  const row = (id, name, day = '2025-12-10') => ({ BT_ID: id, BT_C8A: name, BT_C8_AT_ID: 7, BT_C2A: 'Sender', BT_C2_AT_ID: 1, BT_DAACC: `${day} 00:00:00.0` });
+  await writeFile(
+    path.join(directory, 'import-declarations_real_2026-01-02T10-00-00.json'),
+    JSON.stringify([row(1, 'ACME SRL'), row(2, 'ACME SRL'), row(3, 'ACME S.R.L.'), row(4, 'ACME SRL', '2026-01-01')]),
+  );
+  const url = '/api/invoicing/groups';
+  const mine = { kind: 'import', role: 'recipient', party: 'ACME SRL', month: '2025-12' };
+  const bySender = { ...mine, role: 'sender', party: 'Sender' };
+  const send = (method, address, body = {}) => request(url + address, { method, body, cookie });
+  const get = async (selection = mine) => (await request(`${url}?${new URLSearchParams(selection)}`, { cookie })).data;
+
+  for (const [method, address] of [['POST', ''], ['PATCH', '/1'], ['DELETE', '/1'], ['PUT', '/1/entries/1'], ['DELETE', '/1/entries/1']]) {
+    assert.equal((await request(url + address, { method, body: {} })).status, 401);
+  }
+  assert.equal((await request(url)).status, 401);
+  assert.deepEqual(await get(), { groups: [], taken: {} });
+
+  const first = (await send('POST', '', mine)).data.id;
+  const second = (await send('POST', '', { ...mine, party: 'ACME S.R.L.' })).data.id; // the same company
+  await send('PATCH', `/${first}`, { priceCents: 1250 });
+  await send('PATCH', `/${first}`, { unit: 'item' });
+  // At once from two groups: one of them gets it.
+  const both = await Promise.all([send('PUT', `/${first}/entries/1`), send('PUT', `/${second}/entries/1`)]);
+  assert.deepEqual(both.map(({ status }) => status), [200, 409]);
+  assert.equal(both[1].data.error, 'entry_taken');
+  await send('PUT', `/${first}/entries/1`); // again changes nothing
+  await send('PUT', `/${second}/entries/3`);
+  assert.deepEqual(await get(), {
+    groups: [
+      { id: first, number: 1, priceCents: 1250, unit: 'item', entries: [1] },
+      { id: second, number: 2, priceCents: null, unit: 'declaration', entries: [3] },
+    ],
+    taken: {},
+  });
+
+  // The same declarations, reached by their sender.
+  const other = (await send('POST', '', bySender)).data.id;
+  assert.equal((await send('PUT', `/${other}/entries/1`)).data.error, 'entry_taken');
+  await send('PUT', `/${other}/entries/2`);
+  assert.deepEqual((await get()).taken, { 2: { number: 1, role: 'sender', party: 'Sender', month: '2025-12' } });
+  assert.deepEqual(Object.keys((await get(bySender)).taken), ['1', '3']);
+
+  // Of another month, unknown, or no number.
+  for (const entry of ['4', '99', 'x']) {
+    assert.equal((await send('PUT', `/${first}/entries/${entry}`)).data.error, 'entry_not_in_selection');
+  }
+  for (const wrong of [{ priceCents: -1 }, { priceCents: 1.5 }, { priceCents: '5' }, { priceCents: 1e9 }, { unit: 'kilo' }]) {
+    assert.equal((await send('PATCH', `/${first}`, wrong)).data.error, 'invalid_group');
+  }
+  assert.equal((await send('PATCH', '/99', { unit: 'item' })).data.error, 'group_not_found');
+  assert.equal((await send('POST', '', { ...mine, month: '2025' })).data.error, 'invalid_query');
+
+  // Kept over a restart.
+  const again = await startBullet({ directory });
+  const kept = await again.request(`${url}?${new URLSearchParams(mine)}`, { cookie: await again.signIn() });
+  assert.deepEqual(kept.data, await get());
+
+  // Taken out, or its group removed: free again.
+  await send('DELETE', `/${first}/entries/1`);
+  assert.equal((await send('PUT', `/${second}/entries/1`)).status, 200);
+  await send('DELETE', `/${second}`);
+  assert.equal((await send('PUT', `/${first}/entries/3`)).status, 200);
+  assert.deepEqual((await get()).groups.map(({ number, entries }) => [number, entries]), [[1, [3]]]);
+  assert.equal(calls.length, 0);
+});
+
+test('never overwrites a groups file it cannot read', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'bullet-groups-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const file = path.join(directory, 'groups.json');
+  await writeFile(file, '{ broken');
+  const invoicing = createInvoicing({ file, declarations: { findByParty: async () => ({ rows: [], spellings: ['A'] }) } });
+  await assert.rejects(invoicing.addGroup({ kind: 'import', role: 'sender', party: 'A', month: '2025-12' }));
+  assert.equal(await readFile(file, 'utf8'), '{ broken');
+});
+
+test('gives everything about one declaration', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'bullet-details-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const { request, signIn } = await startBullet({ directory });
+  const cookie = await signIn();
+  const source = { BT_ID: '7', BE_CODMRN: ' 26IT7 ', BT_MASSAN: '12.5', _Svincolo: 'SVINCOLATA', BT_DT_INSERT: '2026-01-02 03:04:05.0', EMPTY: '  ', NOTHING: null, OTHER: 0 };
+  await writeFile(path.join(directory, 'import-declarations_real_2026-01-02T10-00-00.json'), JSON.stringify([source]));
+
+  assert.equal((await request('/api/declarations/7')).status, 401);
+  const { data } = await request('/api/declarations/7', { cookie });
+  assert.equal(data.row.mrn, '26IT7');
+  assert.equal(data.row.netMass, 12.5);
+  assert.equal(data.row.release, 'SVINCOLATA');
+  assert.equal(data.row.createdOn, '2026-01-02');
+  assert.deepEqual(data.raw, { BT_ID: '7', BE_CODMRN: '26IT7', BT_MASSAN: '12.5', _Svincolo: 'SVINCOLATA', BT_DT_INSERT: '2026-01-02 03:04:05.0', OTHER: '0' });
+  assert.equal((await request('/api/declarations/8', { cookie })).data.error, 'declaration_not_found');
+  assert.equal((await request('/api/declarations/7?kind=other', { cookie })).data.error, 'invalid_query');
+  assert.equal((await request('/api/declarations/7?kind=export', { cookie })).data.error, 'no_download');
+  // The lists stay as small as they were.
+  assert.equal('netMass' in (await request('/api/declarations', { cookie })).data.rows[0], false);
+});
+
 test('gives each row the same outcome that decides its colour in App2Do', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'bullet-outcome-'));
   t.after(() => rm(directory, { recursive: true }));
@@ -863,7 +1015,7 @@ test('documents exactly the routes that exist', async () => {
     .filter((layer) => layer.route)
     .flatMap(({ route }) => Object.keys(route.methods).map((method) => `${method} ${route.path}`));
   const documented = Object.entries(openapi.paths).flatMap(([path, methods]) =>
-    Object.keys(methods).map((method) => `${method} ${path}`),
+    Object.keys(methods).map((method) => `${method} ${path.replaceAll(/\{(\w+)\}/g, ':$1')}`),
   );
   assert.deepEqual(documented.sort(), routes.sort());
 

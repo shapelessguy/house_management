@@ -49,5 +49,23 @@ export const getSync = () => request('/sync');
 /** Brings the server's copy of a list up to date: { full, changes: { added, changed, removed } | null }. */
 export const downloadDeclarations = (kind, mode) => request('/app2do/declarations/download', { kind, mode });
 
+/** For invoicing, `role` is 'sender' or 'recipient': { parties: [{ name, months: { '2026-12': 5 } }] }. */
+export const getParties = (query) => request(`/invoicing/parties?${new URLSearchParams(query)}`);
+
+/** All declarations of a party in a month: { party, month, rows }. */
+export const findByParty = (query) => request(`/invoicing/declarations?${new URLSearchParams(query)}`);
+
+/** Groups of a selection { kind, role, party, month }: { groups, taken }, see the API docs. */
+export const getGroups = (selection) => request(`/invoicing/groups?${new URLSearchParams(selection)}`);
+export const addGroup = (selection) => request('/invoicing/groups', selection);
+/** `values`: { priceCents, unit }, or one of them. */
+export const updateGroup = (id, values) => request(`/invoicing/groups/${id}`, values, 'PATCH');
+export const removeGroup = (id) => request(`/invoicing/groups/${id}`, undefined, 'DELETE');
+export const addEntry = (id, entry) => request(`/invoicing/groups/${id}/entries/${entry}`, undefined, 'PUT');
+export const removeEntry = (id, entry) => request(`/invoicing/groups/${id}/entries/${entry}`, undefined, 'DELETE');
+
+/** Everything about one declaration: { row, raw }, where `raw` has App2Do's own fields. */
+export const getDeclaration = (id, query) => request(`/declarations/${id}?${new URLSearchParams(query)}`);
+
 /** Searches the last downloaded declarations: { mode, downloadedAt, total, matching, rows, ... }. */
 export const findDeclarations = (query) => request(`/declarations?${new URLSearchParams(query)}`);

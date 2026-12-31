@@ -98,6 +98,22 @@ const COLUMNS = {
 };
 export const COLUMN_NAMES = Object.keys(COLUMNS);
 
+// Only in the details of a declaration.
+const DETAILS = {
+  netMass: ['BT_MASSAN', number],
+  release: ['_Svincolo', text],
+  documents: ['strDocumentiConcat', text],
+  createdOn: ['BT_DT_INSERT', date],
+  createdBy: ['BT_USER_NAME_INS', text],
+  updatedBy: ['BT_USER_NAME_AGG', text],
+};
+export const DETAIL_NAMES = Object.keys(DETAILS);
+
+// The companies of a declaration, by their id in App2Do's address book: the same company is often
+// spelled in several ways.
+const PARTY_IDS = { sender: 'BT_C2_AT_ID', recipient: 'BT_C8_AT_ID' };
+export const PARTY_ROLES = Object.keys(PARTY_IDS);
+
 /** The chosen list has not been downloaded yet. */
 export class NoDownloadError extends Error {}
 
@@ -137,11 +153,53 @@ export function createDeclarationsTable({ directory }) {
     return cache[list];
   }
 
+  async function loadParties(kind, role) {
+    const file = await loadNewest(kind, 'real');
+    const entries = await file.entries;
+    file.parties ??= {};
+    file.parties[role] ??= groupByParty(entries, role);
+    return { downloadedAt: file.downloadedAt, parties: file.parties[role] };
+  }
+
+  /** For invoicing: every company of the real list, with its number of declarations per month. */
+  async function getParties({ kind, role }) {
+    const { downloadedAt, parties } = await loadParties(kind, role);
+    return {
+      downloadedAt,
+      parties: [...parties.values()]
+        .map(({ name, entries }) => ({ name, months: countMonths(entries) }))
+        .sort((a, b) => compare(a.name, b.name, 'asc')),
+    };
+  }
+
+  /** All real declarations one company had accepted in a month ('2026-12'), newest first. */
+  async function findByParty({ kind, role, party, month }) {
+    const { downloadedAt, parties } = await loadParties(kind, role);
+    // Any of its spellings will do: the most common one may change.
+    const found = parties.get(party) ?? [...parties.values()].find(({ names }) => names.has(party));
+    const rows = (found?.entries ?? []).map(({ row }) => row).filter(({ acceptedOn }) => acceptedOn.startsWith(month));
+    rows.sort((a, b) => compare(a.acceptedOn, b.acceptedOn, 'desc') || b.id - a.id);
+    return { downloadedAt, party: found?.name ?? party, spellings: found ? [...found.names] : [party], month, rows };
+  }
+
+  /** Everything about one declaration, or null: { row, raw }. `raw` has App2Do's own fields that are not empty. */
+  async function getDeclaration({ kind, mode, id }) {
+    const entries = await (await loadNewest(kind, mode)).entries;
+    const entry = entries.find(({ row }) => row.id === id);
+    if (!entry) return null;
+    const { row, source } = entry;
+    const details = Object.entries(DETAILS).map(([name, [sourceName, read]]) => [name, read(source[sourceName])]);
+    const raw = Object.entries(source)
+      .map(([name, value]) => [name, text(value)])
+      .filter(([, value]) => value !== '');
+    return { row: { ...row, ...Object.fromEntries(details) }, raw: Object.fromEntries(raw) };
+  }
+
   /**
    * `search`: every word must appear somewhere in the row.
    * `filters`: the same, but within one column: { sender: 'acme' }.
    */
-  return async function findDeclarations({
+  async function findDeclarations({
     kind = 'import',
     mode = 'real',
     search = '',
@@ -176,7 +234,42 @@ export function createDeclarationsTable({ directory }) {
       pageSize,
       rows: matching.slice(start, start + pageSize).map((entry) => entry.row),
     };
-  };
+  }
+
+  return { findDeclarations, getDeclaration, getParties, findByParty };
+}
+
+/** Name -> { name, names, entries }. A company goes by its most common spelling. */
+function groupByParty(entries, role) {
+  const byId = new Map();
+  for (const entry of entries) {
+    const name = entry.row[role];
+    const id = entry.partyIds[role] || `name ${name}`;
+    if (!byId.has(id)) byId.set(id, { names: new Map(), entries: [] });
+    const group = byId.get(id);
+    group.names.set(name, (group.names.get(name) ?? 0) + 1);
+    group.entries.push(entry);
+  }
+  // Two ids of the same name can't be told apart on the page, so they count as one.
+  const parties = new Map();
+  for (const group of byId.values()) {
+    const [name] = [...group.names].sort(([a, x], [b, y]) => (a === '') - (b === '') || y - x || collator.compare(a, b))[0];
+    if (!parties.has(name)) parties.set(name, { name, names: new Set(), entries: [] });
+    const party = parties.get(name);
+    for (const spelling of group.names.keys()) party.names.add(spelling);
+    party.entries.push(...group.entries);
+  }
+  return parties;
+}
+
+/** { '2026-12': 5 } */
+function countMonths(entries) {
+  const months = {};
+  for (const { row } of entries) {
+    const month = row.acceptedOn.slice(0, 7);
+    if (month) months[month] = (months[month] ?? 0) + 1;
+  }
+  return months;
 }
 
 /** For the legend: the outcomes present in the file, most common first. */
@@ -206,7 +299,8 @@ function toEntry(source) {
     }
     columnTexts[name] = searchable.join('\n').toLowerCase();
   }
-  return { row, columnTexts, searchText: Object.values(columnTexts).join('\n') };
+  const partyIds = Object.fromEntries(PARTY_ROLES.map((role) => [role, text(source[PARTY_IDS[role]])]));
+  return { row, source, partyIds, columnTexts, searchText: Object.values(columnTexts).join('\n') };
 }
 
 const collator = new Intl.Collator('it', { numeric: true });
