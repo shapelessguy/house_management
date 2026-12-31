@@ -58,7 +58,7 @@ export const openapi = {
       'Users sign in with their Bullet account; the session is an httpOnly cookie. ' +
       'The server has its own App2Do account (in `.env`), shared by all Bullet users.\n\n' +
       '**"Try it out" makes real requests:** `/api/app2do/connect` signs in to the App2Do this server ' +
-      "is configured for. The server can only sign in and out of App2Do, read or switch its mode, and read the import declarations; it cannot send any.",
+      "is configured for. The server can only sign in and out of App2Do, read or switch its mode, and read declarations; it cannot send any.",
   },
   tags: [
     { name: 'Session', description: 'Bullet users' },
@@ -294,6 +294,67 @@ export const openapi = {
           400: errorResponse('Invalid parameters', 'invalid_query'),
           401: loginRequired,
           404: errorResponse('No such declaration, or its list has not been downloaded yet', 'declaration_not_found', 'no_download'),
+        },
+      },
+    },
+    '/api/form-layout': {
+      get: {
+        tags: ['Data'],
+        summary: "The layout of App2Do's declaration form",
+        description: "Taken from the public files of App2Do's own form, without signing in, and compared with them once a day. See `server/src/formLayout.js`.",
+        security: session,
+        responses: {
+          200: {
+            description: 'The last good layout',
+            content: json({
+              type: 'object',
+              properties: {
+                pages: { type: 'object', description: 'The parts of `head`, `security`, `values`, `item` and `foot`' },
+                checkedAt: { type: 'string', format: 'date-time' },
+                changedAt: { type: 'string', format: 'date-time' },
+                warnings: {
+                  type: 'array',
+                  items: { type: 'string', enum: ['rules', 'values', 'call', 'unreadable'] },
+                  description: 'What App2Do changed that Bullet does not follow by itself',
+                },
+              },
+            }),
+          },
+          401: loginRequired,
+          502: errorResponse("App2Do's form could not be read yet", 'no_form_layout'),
+        },
+      },
+    },
+    '/api/declarations/{id}/form': {
+      get: {
+        tags: ['App2Do'],
+        summary: "All of one declaration, as App2Do's own form shows it",
+        description: 'Reads it from App2Do now, whichever mode App2Do is in. Only for declarations in the downloaded list. Changes nothing in App2Do.',
+        security: session,
+        parameters: [
+          pathId('id'),
+          { name: 'kind', in: 'query', schema: { type: 'string', enum: ['import', 'export'], default: 'import' } },
+          { name: 'mode', in: 'query', schema: { type: 'string', enum: ['virtual', 'real'], default: 'real' } },
+        ],
+        responses: {
+          200: {
+            description: 'The declaration',
+            content: json({
+              type: 'object',
+              properties: {
+                declaration: {
+                  type: 'object',
+                  description: "App2Do's own fields that are not empty; the items are in `tblArticoli`",
+                },
+              },
+            }),
+          },
+          400: errorResponse('Invalid parameters', 'invalid_query'),
+          401: loginRequired,
+          403: errorResponse('The App2Do account may not read declarations', 'app2do_no_access'),
+          404: errorResponse('No such declaration, or its list has not been downloaded yet', 'declaration_not_found', 'no_download'),
+          409: notConnected,
+          502: errorResponse('App2Do did not answer as expected', 'app2do_unavailable'),
         },
       },
     },

@@ -24,16 +24,6 @@ export const COLUMNS = [
   { name: 'updatedOn', label: 'Ultima modifica', show: showDate },
 ];
 
-/** Only in the details of a declaration. */
-export const DETAILS = [
-  { name: 'netMass', label: 'Massa netta', show: showNumber },
-  { name: 'release', label: 'Svincolo' },
-  { name: 'documents', label: 'Documenti' },
-  { name: 'createdOn', label: 'Inserita il', show: showDate },
-  { name: 'createdBy', label: 'Inserita da' },
-  { name: 'updatedBy', label: 'Modificata da' },
-];
-
 export function showValue({ name, show }, row) {
   const value = row[name];
   if (value === null || value === undefined || value === '') return '';

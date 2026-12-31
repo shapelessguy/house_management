@@ -139,7 +139,7 @@ export default function Invoicing({ shown, allSync, onSessionEnded }) {
   return (
     <div className="invoicing">
       {openId !== null && (
-        <Details kind={kind} mode="real" id={openId} onClose={() => setOpenId(null)} onSessionEnded={onSessionEnded} />
+        <Details key={`${kind} ${openId}`} kind={kind} mode="real" id={openId} onClose={() => setOpenId(null)} onSessionEnded={onSessionEnded} />
       )}
       <section className="invoicing-choice" aria-label={texts.choices}>
         <div className="group">

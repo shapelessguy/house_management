@@ -25,6 +25,8 @@ let declarations; // the fake's list, instead of five fixed ones
 let listsDown; // the fake's lists answer with an error
 let openCountOff; // the fake counts every declaration as not released
 let duplicateRow; // the fake repeats a declaration, as when a save shifts the pages
+let layout; // the form's layout
+let form; // the fake's single declaration
 let user; // overrides for the fake's user info
 const fakeApp2Do = createServer(async (req, res) => {
   let raw = '';
@@ -52,6 +54,10 @@ const fakeApp2Do = createServer(async (req, res) => {
   if (method === '/LimesWS/common/updateAmbiente') {
     if (!ignoreModeChange) otherData = Number(body.flgAmbienteReale);
     return json(true);
+  }
+  if (method === '/LimesWS/dau/getBolletta') {
+    if (!req.headers.authorization) return res.writeHead(500).end();
+    return form ? json(form) : res.writeHead(204).end();
   }
   if (method === '/LimesWS/dau/GetJQGridRowsRiepilogoBollette') {
     const [, listType] = /FNT_RiepilogoBolle\('(\w+)'/.exec(body.strJSON);
@@ -104,6 +110,8 @@ beforeEach(() => {
   listsDown = false;
   openCountOff = false;
   duplicateRow = false;
+  form = null;
+  layout = { pages: null };
   user = {};
 });
 
@@ -125,6 +133,7 @@ async function startBullet({ username = 'account', password = 'service-password'
     downloadDeclarations: downloads.download,
     sync,
     declarations: declarationsTable,
+    formLayout: { get: async () => layout },
     invoicing: createInvoicing({ file: path.join(directory, 'invoicing-groups.json'), declarations: declarationsTable }),
     authenticate,
     basePath,
@@ -1024,11 +1033,60 @@ test('gives each row the same outcome that decides its colour in App2Do', async 
   assert.deepEqual(data.outcomes[0], { key: 'notReleasable', label: 'Non svincolabile', count: 2 });
 });
 
+test('reads all of one declaration from App2Do, and does nothing else there', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'bullet-form-'));
+  t.after(() => rm(directory, { recursive: true }));
+  for (const [kind, mode] of [['import', 'real'], ['export', 'virtual']]) {
+    await writeFile(path.join(directory, `${kind}-declarations_${mode}_2026-01-02T10-00-00.json`), '[{"BT_ID":7}]');
+  }
+  const { request, signIn } = await startBullet({ directory });
+  assert.equal((await request('/api/declarations/7/form')).status, 401);
+  const cookie = await signIn();
+  const read = async (address) => {
+    const { status, data } = await request(address, { cookie });
+    return data.error ? [status, data.error] : data.declaration;
+  };
+  assert.equal((await request('/api/form-layout')).status, 401);
+  assert.deepEqual(await read('/api/form-layout'), [502, 'no_form_layout']);
+  layout = { pages: {}, warnings: [] };
+  assert.deepEqual((await request('/api/form-layout', { cookie })).data, layout);
+  assert.deepEqual(await read('/api/declarations/7/form'), [409, 'app2do_not_connected']);
+  await request('/api/app2do/connect', { body: {}, cookie });
+
+  calls = [];
+  form = { BT_ID: '7', BT_FLG_AMBIENTE_REALE: '1', BT_X5: '', BT_C2A: 'à', tblSigilli: [], tblArticoli: [{ BA_S32A: '1', BA_Y1: '', tblContainer: [{ BC_CONTENIT: 'C', BC_TIPO: null }] }] };
+  assert.deepEqual(await read('/api/declarations/7/form?kind=import&mode=real'), {
+    BT_ID: '7',
+    BT_FLG_AMBIENTE_REALE: '1',
+    BT_C2A: 'à',
+    tblArticoli: [{ BA_S32A: '1', tblContainer: [{ BC_CONTENIT: 'C' }] }],
+  });
+  assert.deepEqual(calls.map(({ method }) => method), ['GetUserCredentialSingleWin', '/LimesWS/dau/getBolletta']);
+  assert.deepEqual(calls[1].body, { IdBolletta: '7', tipoProceduraSerialize: '' });
+
+  // Never shows a declaration of the other environment, or another one, as this one.
+  assert.deepEqual(await read('/api/declarations/7/form?kind=export&mode=virtual'), [502, 'app2do_unavailable']);
+  form = { BT_ID: '8', tblArticoli: [] };
+  assert.deepEqual(await read('/api/declarations/7/form'), [502, 'app2do_unavailable']);
+  form = null;
+  assert.deepEqual(await read('/api/declarations/7/form'), [404, 'declaration_not_found']);
+
+  // Outside our list App2Do is not even asked.
+  calls = [];
+  for (const id of ['8', 'x', "7'"]) assert.deepEqual(await read(`/api/declarations/${id}/form`), [404, 'declaration_not_found']);
+  assert.deepEqual(await read('/api/declarations/7/form?mode=x'), [400, 'invalid_query']);
+  assert.equal(calls.length, 0);
+});
+
 test('never sends App2Do methods outside the allowed list', async () => {
   const blocked = [
     'common/UpdateAmbiente',
     'TableAccess/Update',
     'dau/sendBolletta',
+    'dau/insertSessioneBolletta',
+    'dau/saveBolletta',
+    'dau/GetBolletta',
+    'TableAccess/GetRecByKey',
     'dau/sendDi',
     'dau/eliminaBolletta',
     'dau/GetJQGridRowsRiepilogoBollette/../sendBolletta',

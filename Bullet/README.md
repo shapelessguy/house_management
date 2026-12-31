@@ -59,7 +59,8 @@ There are two separate logins:
 App2Do has no public API documentation: the calls in `server/src/app2do.js`
 follow what its own login page does, and may break if that page changes.
 
-Sessions live in memory, so restarting the server logs everyone out. It then signs in to App2Do again.
+A Bullet login lasts 5 hours, also when the server restarts: `data/sessions.json` keeps the user name, the end
+and a hash of each session's id. After a restart the server signs in to App2Do again.
 
 ## API docs
 
@@ -71,7 +72,7 @@ New routes must be added to `server/src/openapi.js`; a test fails otherwise.
 
 App2Do handles real customs declarations. The server can only call the methods in
 `ALLOWED_METHODS` (`server/src/app2do.js`): login, one-time code, logout, reading or
-switching the mode, and reading the declarations lists. Everything else is refused before a request is made.
+switching the mode, reading the declarations lists, and reading a single declaration. Everything else is refused before a request is made.
 
 `GET /api/app2do/mode` answers `virtual`, `real` or `unknown`; treat `unknown` as real.
 `PUT /api/app2do/mode` takes `{"mode": "virtual"}` or `{"mode": "real", "confirmReal": true}`.
@@ -86,7 +87,7 @@ mode by itself.
 The page has a tab for the declarations and one for invoicing ("Fatturazioni"). There one picks import or
 export, one or more senders or recipients and a month, and sees all real declarations accepted then. Companies are told
 apart by their id in App2Do, since their names are spelled in several ways. The browser remembers the choices.
-The `+` of a declaration puts it in the selected group, and a click on the rest opens a window with all its data.
+The `+` of a declaration puts it in the selected group, and a click on the rest opens a window with all its data (see below).
 At the right the declarations go into groups with a price per declaration, item or container; one is in a
 single group at most. A group belongs to its list and month and may mix companies; it shows up with any of
 them. The groups are shared by all Bullet users and kept in `data/invoicing-groups.json`.
@@ -94,6 +95,23 @@ them. The groups are shared by all Bullet users and kept in `data/invoicing-grou
 The flag at the top right switches between Italian (the default) and English, and the browser remembers
 the choice. The gear beside the row colours picks the table's columns, also remembered by the browser;
 Stato and Esito are hidden at first. All texts are in `client/src/translations.js`; what comes from App2Do is not translated.
+
+## A declaration in App2Do's form
+
+A click on a declaration, in either tab, opens it with the pages of App2Do's own form: Testata, Sicurezza,
+Valori, Articoli and Piede. Sicurezza (some old declarations) and Valori (imports) only show where App2Do
+uses them. It is read from App2Do at that moment (`dau/getBolletta`) and can't be changed.
+Bullet leaves out `insertSessioneBolletta`, with which App2Do's page records that somebody is working on it.
+
+The layout is not ours: `server/src/formLayout.js` reads it from the public files of App2Do's form (fields,
+places, widths, frames, labels, and for which types they show), once a day, and keeps it in `data/app2do-form.json`. So new,
+moved or renamed fields appear by themselves. Values without a place in the form are not shown.
+Fields that App2Do's code hides at times only show when they hold something. The colours are Bullet's own.
+Every field is the control it is in App2Do (combobox, input, checkbox), locked, so that the same form can
+later serve to fill in a declaration.
+If App2Do's files can't be read, the last good layout stays. Three things are written out in Bullet: the rules
+that hide fields, the formulas of Valori, and the call itself. When App2Do changes its code for one of those,
+the window shows a warning: compare the two, then update `REVIEWED` in `formLayout.js`.
 
 ## Downloading the declarations
 

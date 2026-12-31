@@ -1240,7 +1240,7 @@ th input {
 }
 
 .details {
-  width: min(56rem, calc(100vw - 2rem));
+  width: min(102rem, calc(100vw - 2rem));
   max-width: none;
   padding: 0;
   overflow: hidden;
@@ -1249,6 +1249,8 @@ th input {
 .details-content {
   display: flex;
   flex-direction: column;
+  /* The same height on every page, so the tabs stay in place. */
+  height: calc(100vh - 4rem);
   max-height: calc(100vh - 4rem);
 }
 
@@ -1281,24 +1283,279 @@ th input {
   overflow: auto;
 }
 
-.details dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
-  gap: 0.75rem 1.25rem;
+.details .tabs {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* App2Do's form: tables within tables, in its own proportions. Its colours are not copied. */
+.form-title,
+.form-page {
+  --form-line: color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.form-page {
+  min-width: 72rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.form-page table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.form-page td {
+  padding: 0.0625rem;
+  border: 0;
+  vertical-align: middle;
+}
+
+/* A table within a cell starts where the boxes of the other rows do. */
+.form-page td:not(.form-boxed):has(> table) {
+  padding: 0;
+}
+
+.form-page .form-boxed {
+  padding: 0.125rem 0.25rem;
+  border: 1px solid var(--form-line);
+}
+
+.form-page .form-top {
+  vertical-align: top;
+}
+
+.form-page .form-fixed {
+  table-layout: fixed;
+  line-height: 1.1; /* its labels may need two lines */
+}
+
+.form-page .form-fixed td {
+  white-space: normal;
+}
+
+.form-page :not(.form-fixed) > tbody > tr > td > .form-label wbr {
+  display: none;
+}
+
+.form-fixed .form-value {
+  width: 100% !important; /* over App2Do's own, which differ from company to company */
+}
+
+.form-pairs > tbody > tr > td:first-child {
+  width: 30%;
+}
+
+.form-page fieldset {
+  min-width: 0;
+  margin: 0.125rem 0 0.375rem;
+  padding: 0.125rem 0.625rem 0.375rem;
+  border: 1px solid var(--form-line);
+}
+
+.form-page legend {
+  padding: 0 0.25rem;
+}
+
+/* The switch between two companies, such as sender and seller. */
+.form-page .form-tab {
+  width: 50%;
+  max-width: 0; /* so that a long name is cut instead of widening the column */
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.form-tab label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.125rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form-tab input {
+  flex: none;
+  width: 0.9375rem;
+  min-height: 0;
+  height: 0.9375rem;
   margin: 0;
 }
 
-.details dt {
-  color: color-mix(in srgb, var(--text) 70%, transparent);
+.form-tab label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.form-label,
+.form-sign {
+  vertical-align: middle;
+}
+
+.form-tab .form-label {
+  vertical-align: baseline;
+}
+
+.form-sign {
+  margin: 0 0.125rem;
+}
+
+.form-value {
+  display: inline-block;
+  box-sizing: border-box;
+  contain: inline-size; /* its text never widens the column, as with App2Do's inputs */
+  width: 100%;
+  min-width: 1.75rem;
+  min-height: 0;
+  max-width: 100%;
+  height: 1.4375rem;
+  margin: 0;
+  padding: 0.0625rem 0.25rem;
+  overflow: hidden;
+  border: 1px solid var(--form-line);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--bg) 60%, var(--card));
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.form-value:focus-visible {
+  outline-offset: -1px; /* on the box's own border */
+}
+
+select.form-value {
+  min-width: 2.75rem; /* room for the arrow */
+  contain-intrinsic-inline-size: 9rem; /* like an input, where the column leaves it open */
+  padding-right: 1.125rem;
+  /* Drawn here, as browsers each put the text and the arrow of a combobox elsewhere. */
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 0.5625rem center, right 0.3125rem center;
+  background-repeat: no-repeat;
+  background-size: 0.25rem 0.25rem;
+}
+
+select.form-value:disabled {
+  color: inherit; /* locked, but as easy to read as the rest */
+  opacity: 1;
+}
+
+.form-lines {
+  height: auto;
+  overflow: auto;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+.form-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.form-check {
+  width: 1rem;
+  min-height: 1rem;
+  height: 1rem;
+  margin: 0.125rem 0.25rem 0.125rem 0;
+  vertical-align: middle;
+}
+
+.form-page .form-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 0;
+  margin: 0.125rem 0.25rem 0.125rem 0;
+  padding: 0.25rem 0.625rem;
   font-size: 0.8125rem;
 }
 
-.details dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+.form-light {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  font-size: 0.75rem;
 }
 
-.details summary {
-  margin: 1.25rem 0 0.75rem;
-  cursor: pointer;
+.form-light.on {
+  border-color: transparent;
+  background: #1fbf3a;
+  color: #000;
+}
+
+/* The bar above App2Do's form. */
+.form-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0 0 2px;
+  font-size: 0.875rem;
+}
+
+.form-title > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.form-reference {
+  width: 16rem;
+}
+
+.form-title strong {
+  font-size: 1rem;
+}
+
+.content .form-warning {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--time);
+  border-radius: 6px;
+}
+
+/* Below the amounts it is about. */
+.content .form-computed {
+  margin: 1rem 0 0;
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.form-items {
+  display: flex;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+}
+
+.form-list h3 {
+  margin: 1rem 0 0.375rem;
+  font-size: 0.9375rem;
+}
+
+.form-list-scroll {
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.form-list table {
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.form-list th,
+.form-list td {
+  padding: 0.1875rem 0.75rem 0.1875rem 0.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
+  text-align: left;
 }

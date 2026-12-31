@@ -362,6 +362,7 @@ export default function DeclarationsTable({ allSync, onSessionEnded }) {
               </table>
               {openId !== null && (
                 <Details
+                  key={`${result.kind} ${result.mode} ${openId}`}
                   kind={result.kind}
                   mode={result.mode}
                   id={openId}

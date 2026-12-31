@@ -71,5 +71,21 @@ export const removeEntry = (id, entry) => request(`/invoicing/groups/${id}/entri
 /** Everything about one declaration: { row, raw }, where `raw` has App2Do's own fields. */
 export const getDeclaration = (id, query) => request(`/declarations/${id}?${new URLSearchParams(query)}`);
 
+/** All of one declaration, read from App2Do now, with App2Do's own field names. */
+export const readDeclaration = async (id, query) =>
+  (await request(`/declarations/${id}/form?${new URLSearchParams(query)}`)).declaration;
+
+let layout = null;
+/** App2Do's form: { pages, checkedAt, warnings }. Asked once an hour, as it rarely changes. */
+export function getFormLayout() {
+  if (layout && Date.now() - layout.askedAt < 60 * 60 * 1000) return layout.answer;
+  const asked = { askedAt: Date.now(), answer: request('/form-layout') };
+  layout = asked;
+  asked.answer.catch(() => {
+    if (layout === asked) layout = null;
+  });
+  return asked.answer;
+}
+
 /** Searches the last downloaded declarations: { mode, downloadedAt, total, matching, rows, ... }. */
 export const findDeclarations = (query) => request(`/declarations?${new URLSearchParams(query)}`);

@@ -90,6 +90,14 @@ export function createApp2DoConnection({ app2do, username, password }) {
     };
   }
 
+  /** All of one declaration, or null. Reads who the login is first, as App2Do's page does. */
+  async function readDeclaration({ kind, mode, id }) {
+    if (status() !== 'connected') throw new App2DoNotConnectedError('Not connected to App2Do');
+    const { auth } = current;
+    await noteMode(auth, () => app2do.getListAccess('DAU/BolletteRiepilogo.html', auth));
+    return app2do.getDeclaration({ kind, mode, id }, auth);
+  }
+
   async function signIn() {
     const result = await app2do.login(username, password);
     if (!result) {
@@ -167,6 +175,7 @@ export function createApp2DoConnection({ app2do, username, password }) {
     },
 
     openLists,
+    readDeclaration,
 
     async disconnect() {
       const auth = current?.auth;

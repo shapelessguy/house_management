@@ -22,6 +22,9 @@ const ALLOWED_METHODS = new Set([
   // Reads the declarations list. The 'dau' service also holds the methods that SEND
   // declarations (sendBolletta, sendDi, sendFlusso, ...): never add those.
   'dau/GetJQGridRowsRiepilogoBollette',
+  // Reads one declaration. App2Do's page also calls insertSessioneBolletta when it opens one, which
+  // records that somebody is working on it: we only read, so that one stays out.
+  'dau/getBolletta',
 ]);
 
 /** Our own code tried to call an App2Do method that is not allowed. */
@@ -209,6 +212,26 @@ export function createApp2DoClient({ baseUrl = DEFAULT_BASE_URL, timeoutMs = REQ
       return (await queryDeclarations({ kind, mode, access, page: 1, pageSize: 1, search }, auth)).total;
     },
 
+    /**
+     * All of one declaration, as App2Do's own form gets it, with its items in `tblArticoli`.
+     * Returns null when App2Do has none with this id.
+     */
+    async getDeclaration({ kind, mode, id }, auth) {
+      const { data } = await call(
+        'dau/getBolletta',
+        { IdBolletta: toId(id, 'declaration id'), tipoProceduraSerialize: '' },
+        auth,
+        { page: `DAU/BollettaNuova.html?f=${LIST_TYPES[kind]}&tracciato=X` },
+      );
+      if (!data?.BT_ID) return null;
+      const flag = String(data.BT_FLG_AMBIENTE_REALE ?? '');
+      const otherMode = flag !== '' && toMode(flag) !== mode;
+      if (String(data.BT_ID) !== String(id) || otherMode || !Array.isArray(data.tblArticoli ?? [])) {
+        throw new App2DoUnavailableError('App2Do sent another declaration than asked for');
+      }
+      return withoutEmpty(data);
+    },
+
     /** Returns whether App2Do accepted the change. Check with getMode() afterwards. */
     async setMode(mode, auth) {
       const flag = { virtual: '0', real: '1' }[mode];
@@ -217,6 +240,17 @@ export function createApp2DoClient({ baseUrl = DEFAULT_BASE_URL, timeoutMs = REQ
       return data === true || data === 'true';
     },
   };
+}
+
+/** Most of the hundreds of fields are empty: leaves those out, also in the tables within. */
+function withoutEmpty(value) {
+  if (Array.isArray(value)) return value.map(withoutEmpty);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, part]) => part !== null && part !== '' && !(Array.isArray(part) && part.length === 0))
+      .map(([name, part]) => [name, withoutEmpty(part)]),
+  );
 }
 
 /** App2Do answers partly in UTF-8 and partly (the lists) in Windows-1252. */

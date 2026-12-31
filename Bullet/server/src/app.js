@@ -21,6 +21,7 @@ export function createApp({
   connection,
   downloadDeclarations,
   declarations,
+  formLayout,
   invoicing,
   sync,
   authenticate,
@@ -179,6 +180,25 @@ export function createApp({
     const found = await declarations.getDeclaration({ kind, mode, id: Number(req.params.id) });
     if (!found) return res.status(404).json({ error: 'declaration_not_found' });
     res.json(found);
+  });
+
+  app.get('/api/form-layout', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    const layout = await formLayout.get();
+    if (!layout.pages) return res.status(502).json({ error: 'no_form_layout' });
+    res.json(layout);
+  });
+
+  // Asks App2Do, and only for a declaration that is in our copy of the list.
+  app.get('/api/declarations/:id/form', async (req, res) => {
+    if (!req.session) return res.status(401).json({ error: 'login_required' });
+    const { kind = 'import', mode = 'real' } = req.query;
+    if (!KINDS.includes(kind) || !MODES.includes(mode)) return res.status(400).json({ error: 'invalid_query' });
+    const id = Number(req.params.id);
+    const listed = await declarations.getDeclaration({ kind, mode, id });
+    const declaration = listed && (await connection.readDeclaration({ kind, mode, id }));
+    if (!declaration) return res.status(404).json({ error: 'declaration_not_found' });
+    res.json({ declaration });
   });
 
   app.get('/api/invoicing/parties', async (req, res) => {
